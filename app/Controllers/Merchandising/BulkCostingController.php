@@ -62,6 +62,8 @@ class BulkCostingController extends BaseController
         try {
             $costingId = $this->service->createCosting($data, (int) ($this->auth->user()['user_id'] ?? $this->auth->user()['id'] ?? 0));
             $this->json(['success' => true, 'costing_id' => $costingId, 'message' => 'Bulk costing created successfully.']);
+        } catch (\DomainException $e) {
+            $this->json(['success' => false, 'message' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
             $this->json(['success' => false, 'message' => 'Failed to create bulk costing: ' . $e->getMessage()], 500);
         }
@@ -162,6 +164,8 @@ class BulkCostingController extends BaseController
                 return;
             }
             $this->json(['success' => false, 'message' => 'Failed to update bulk costing.'], 500);
+        } catch (\DomainException $e) {
+            $this->json(['success' => false, 'message' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
             $this->json(['success' => false, 'message' => 'Error: ' . $e->getMessage()], 500);
         }

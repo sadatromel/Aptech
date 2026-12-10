@@ -22,6 +22,8 @@
             font-size: 18px;
             font-weight: bold;
             margin-bottom: 2px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
         }
         .report-title {
             font-size: 14px;
@@ -119,7 +121,7 @@
     </div>
 
     <div class="header">
-        <div class="company-name">APTECH CASUALS LTD.</div>
+        <div class="company-name">{{ costing.factory_name ?: (settings.company_name ?? '') }}</div>
         <div class="report-title">COST / BUDGET SHEET</div>
     </div>
 
@@ -181,6 +183,7 @@
                 <th>Item Description</th>
                 <th>Fabric Ref</th>
                 <th>Source</th>
+                <th>UOM</th>
                 <th>Cons</th>
                 <th>Qty</th>
                 <th>Unit Price $</th>
@@ -194,6 +197,7 @@
                 <td>{{ item.item_name }} - {{ item.description }}</td>
                 <td>{{ item.fabric_ref }}</td>
                 <td>{{ item.material_source }}</td>
+                <td>{{ item.uom }}</td>
                 <td class="text-right">{{ item.consumption }}</td>
                 <td class="text-right">{{ item.quantity|number_format(2) }}</td>
                 <td class="text-right">{{ item.unit_price|number_format(4) }}</td>
@@ -209,8 +213,8 @@
         <thead>
             <tr>
                 <th>Item Description</th>
-                <th>Ref</th>
                 <th>Source</th>
+                <th>UOM</th>
                 <th>Cons</th>
                 <th>Qty</th>
                 <th>Unit Price $</th>
@@ -222,8 +226,8 @@
             {% for item in costing.accessories %}
             <tr>
                 <td>{{ item.description }}</td>
-                <td>N/A</td>
                 <td>{{ item.material_source }}</td>
+                <td>{{ item.uom }}</td>
                 <td class="text-right">{{ item.consumption }}</td>
                 <td class="text-right">{{ item.quantity|number_format(2) }}</td>
                 <td class="text-right">{{ item.unit_price|number_format(4) }}</td>

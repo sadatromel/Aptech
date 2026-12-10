@@ -69,10 +69,10 @@
 
             <div class="card shadow-md border-0 mb-4">
                 <div class="card-body">
-                    <form class="row gy-3 gx-3 align-items-end" method="get" action="/merchandising/production-orders">
+                    <form class="row gy-3 gx-3 align-items-end" method="get" action="{{ BASE_URL }}/merchandising/production-orders">
                         <div class="col-md-3">
                             <label class="form-label">Search</label>
-                            <input type="text" class="form-control" name="search" placeholder="PO number, allocation" value="{{ filters.search }}">
+                            <input type="text" class="form-control" name="search" placeholder="PO number, allocation, style" value="{{ filters.search }}">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label">Status</label>
@@ -137,12 +137,26 @@
                                             {% if po.allocation_number %}
                                                 <div class="text-muted small">Alloc: {{ po.allocation_number }}</div>
                                             {% endif %}
+                                            {% if po.costing_ids is not empty %}
+                                                {% for cid in po.costing_ids %}
+                                                    <a href="{{ BASE_URL }}/merchandising/costing/{{ cid }}" class="badge bg-success-subtle text-success border border-success-subtle text-decoration-none mt-1" title="Open costing sheet">
+                                                        <i class="fas fa-file-invoice-dollar me-1"></i>Costing #{{ cid }}
+                                                    </a>
+                                                {% endfor %}
+                                            {% else %}
+                                                <div><span class="badge bg-light text-muted border mt-1">Not costed</span></div>
+                                            {% endif %}
                                         </td>
                                         <td>
                                             {{ po.style_code }}
                                             <div class="text-muted small">{{ po.style_name }}</div>
                                         </td>
-                                        <td>{{ po.buyer_name ?: '—' }}</td>
+                                        <td>
+                                            {{ po.buyer_name ?: '—' }}
+                                            {% if po.factory_name %}
+                                                <div class="text-muted small"><i class="fas fa-industry me-1"></i>{{ po.factory_name }}</div>
+                                            {% endif %}
+                                        </td>
                                         <td>
                                             <strong>{{ po.quantity_ordered|number_format }}</strong>
                                             <div class="text-muted small">{{ po.line_items_count }} SKUs</div>
@@ -222,7 +236,7 @@
                         <div id="poAlert" class="alert d-none"></div>
                         <div class="row g-3 mb-3">
                             <div class="col-md-3">
-                                <label class="form-label">Factory</label>
+                                <label class="form-label">Factory <span class="text-danger">*</span></label>
                                 <select class="form-select" name="factory_id" required>
                                     <option value="">Select Factory</option>
                                     {% for factory in dropdowns.factories %}
@@ -240,11 +254,11 @@
                                 </select>
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label">Style</label>
+                                <label class="form-label">Style <span class="text-danger">*</span></label>
                                 <select class="form-select" name="style_id" required>
                                     <option value="">Select style</option>
                                     {% for style in dropdowns.styles %}
-                                        <option value="{{ style.style_id }}">{{ style.style_code }} • {{ style.style_name }}</option>
+                                        <option value="{{ style.style_id }}" data-buyer="{{ style.buyer_id }}">{{ style.style_code }} • {{ style.style_name }}</option>
                                     {% endfor %}
                                 </select>
                             </div>
@@ -253,11 +267,11 @@
                                 <input type="text" class="form-control" name="allocation_number">
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label">Order Date</label>
+                                <label class="form-label">Order Date <span class="text-danger">*</span></label>
                                 <input type="date" class="form-control" name="order_date" value="{{ 'now'|date('Y-m-d') }}" required>
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label">Shipment Date</label>
+                                <label class="form-label">Shipment Date <span class="text-danger">*</span></label>
                                 <input type="date" class="form-control" name="required_date" id="requiredDateInput" required>
                             </div>
                             <div class="col-md-3">
@@ -925,6 +939,9 @@
         // --- Event Listeners ---
 
         poForm.querySelector('[name="style_id"]').addEventListener('change', function() {
+            // Buyer follows the style it belongs to
+            const buyerId = this.selectedOptions[0]?.dataset.buyer;
+            if (buyerId) poForm.buyer_id.value = buyerId;
             fetchStyleSizes(this.value);
         });
 
@@ -1051,6 +1068,10 @@
 
                 switchToFormTab(true);
                 document.getElementById('poSubmitBtn').textContent = 'Update PO';
+                if ((order.costing_ids || []).length) {
+                    poAlert.className = 'alert alert-info';
+                    poAlert.innerHTML = `<i class="fas fa-link me-2"></i>Used by costing sheet #${order.costing_ids.join(', #')}. Saving will update quantity, price, style and shipment date on those sheets.`;
+                }
                 poForm.po_id.value = order.po_id;
                 poForm.buyer_id.value = order.buyer_id || '';
                 poForm.style_id.value = order.style_id;
@@ -1295,10 +1316,14 @@
                 'Avg Unit Price': `${symbol}${avgPrice.toFixed(2)}`,
                 'Total Value': `${symbol}${totalVal.toFixed(2)}`,
                 'Order Date': po.order_date,
-                'Required Date': po.required_date,
+                'Shipment Date': po.required_date || '—',
+                'Ex-Factory Date': po.ex_factory_date || '—',
                 'Priority': po.priority,
                 'Status': po.status,
-                'Currency': po.currency_code ? `${po.currency_code} (Rate: ${po.conversion_rate})` : '—'
+                'Currency': po.currency_code ? `${po.currency_code} (Rate: ${po.conversion_rate ?? '—'})` : '—',
+                'Costing': (po.costings || []).length
+                    ? po.costings.map(c => `<a href="${BASE_URL}/merchandising/costing/${c.costing_id}">#${c.costing_id} ${c.costing_name || ''}</a> <span class="badge bg-light text-muted border">${c.status}</span>`).join('<br>')
+                    : '<span class="text-muted">Not costed yet</span>'
             };
             Object.entries(meta).forEach(([label, value]) => {
                 container.insertAdjacentHTML('beforeend', `<dt class="col-3">${label}</dt><dd class="col-9">${value}</dd>`);

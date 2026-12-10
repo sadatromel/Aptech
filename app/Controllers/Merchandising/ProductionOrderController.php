@@ -231,6 +231,8 @@ class ProductionOrderController extends BaseController
         try {
             $this->service->deleteOrder($poId);
             $this->json(['success' => true, 'message' => 'Production order deleted.']);
+        } catch (\DomainException $e) {
+            $this->json(['success' => false, 'message' => $e->getMessage()], 409);
         } catch (\Throwable $e) {
             error_log("ProductionOrder Delete Error: " . $e->getMessage());
             $this->json(['success' => false, 'message' => $e->getMessage()], 500);

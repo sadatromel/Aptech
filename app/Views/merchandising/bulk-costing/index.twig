@@ -1,816 +1,815 @@
-﻿{% extends 'layouts/app.twig' %}
+{% extends 'layouts/app.twig' %}
 
 {% block title %}Bulk Costing — RMG PRO ERP{% endblock %}
 
 {% block styles %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css">
 <style>
-    :root {
-        --text-muted: var(--text-tertiary);
-    }
+/* ─────────────────────────────────────────────
+   Bulk costing — page tokens.
+   Surfaces, ink and lines come from the app theme (theme.css), so light/dark
+   follow the theme switch and the primary colour set in Settings.
+───────────────────────────────────────────── */
+.bc, .bc-modal {
+    --bc-surface:     var(--bg-card, #ffffff);
+    --bc-sunken:      var(--bg-secondary, #f9fafb);
+    --bc-track:       var(--bg-tertiary, #f3f4f6);
+    --bc-line:        var(--border-color, #e5e7eb);
+    --bc-line-strong: var(--border-medium, #d1d5db);
+    --bc-ink:         var(--text-primary, #111827);
+    --bc-ink-2:       var(--text-secondary, #4b5563);
+    --bc-ink-3:       var(--text-tertiary, #6b7280);
+    --bc-accent:      var(--primary, #4361ee);
+    --bc-good:        var(--success, #10b981);
+    --bc-warn:        var(--warning, #f59e0b);
+    --bc-bad:         var(--danger, #ef4444);
+    --bc-radius:      10px;
 
-    /* ===== ANIMATION ===== */
-    .bulk-costing-page { animation: bcFadeIn 0.5s ease-out; }
-    @keyframes bcFadeIn {
-        from { opacity: 0; transform: translateY(10px); }
-        to   { opacity: 1; transform: translateY(0); }
-    }
+    /* Cost categories — validated categorical palette (light steps) */
+    --cat-fabric:    #257de0;
+    --cat-accessory: #f47230;
+    --cat-wash:      #00b894;
+    --cat-embl:      #f2a600;
+    --cat-other:     #ee7fac;
+}
+[data-theme="dark"] .bc, [data-theme="dark"] .bc-modal {
+    --bc-surface: var(--bg-card, #1e293b);
+    --cat-fabric:    #338ced;
+    --cat-accessory: #e76624;
+    --cat-wash:      #00a888;
+    --cat-embl:      #d28e05;
+    --cat-other:     #e24d8b;
+}
 
-    /* ===== STAT CARDS - PREMIUM GRADIENT STYLE ===== */
-    .stat-card {
-        padding: 1.5rem;
-        border-radius: 1.25rem !important;
-        border: none;
-        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        position: relative;
-        overflow: hidden;
-        color: white;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        min-height: 140px;
-    }
-    .stat-card:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 15px 30px rgba(0,0,0,0.15);
-    }
-    .stat-card i.position-absolute {
-        font-size: 4rem;
-        opacity: 0.15;
-        right: 20px;
-        top: 50%;
-        transform: translateY(-50%);
-        transition: all 0.5s ease;
-    }
-    .stat-card:hover i.position-absolute {
-        transform: translateY(-50%) scale(1.1);
-        opacity: 0.25;
-    }
-    .stat-card .sc-label {
-        font-size: 0.75rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 1.2px;
-        opacity: 0.85;
-        margin-bottom: 0.5rem;
-        color: white !important;
-    }
-    .stat-card h2 {
-        font-size: 2.5rem;
-        font-weight: 800;
-        margin-bottom: 0;
-        line-height: 1;
-        color: white !important;
-    }
+.bc { color: var(--bc-ink); font-variant-numeric: tabular-nums; }
+.bc .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bc .ink-3 { color: var(--bc-ink-3) !important; }
 
-    /* ===== TABLE & CONTAINERS ===== */
-    .table-container {
-        background: var(--card-bg, #fff);
-        border-radius: 1.25rem;
-        border: none;
-        box-shadow: 0 4px 20px rgba(0,0,0,0.05);
-        overflow: hidden;
-        margin-bottom: 2rem;
-    }
-    #costingListTable thead th {
-        background-color: var(--bs-tertiary-bg);
-        border: none;
-        text-transform: uppercase;
-        font-size: 0.68rem;
-        font-weight: 700;
-        letter-spacing: 0.8px;
-        color: var(--text-muted);
-        padding: 1.25rem 1rem;
-    }
-    #costingListTable tbody tr {
-        transition: all 0.2s ease;
-        border-bottom: 1px solid rgba(0,0,0,0.03);
-    }
-    #costingListTable tbody tr:hover {
-        background-color: var(--primary-light) !important;
-    }
-    #costingListTable td {
-        padding: 1.1rem 1rem;
-        border: none;
-    }
+/* ── Page head ── */
+.bc-head { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; justify-content: space-between; margin: 1.5rem 0 1.25rem; }
+.bc-head h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 .25rem; color: var(--bc-ink); }
+.bc-head .breadcrumb { margin: 0; font-size: .85rem; }
+.bc-head .breadcrumb a { color: var(--bc-ink-3); text-decoration: none; }
+.bc-head .breadcrumb a:hover { color: var(--bc-accent); }
+.bc-head .breadcrumb-item.active { color: var(--bc-ink-2); }
 
-    /* ===== PREMIUM BADGES ===== */
-    .badge-status-premium {
-        font-weight: 700;
-        padding: 0.4em 1.2em;
-        border-radius: 50px;
-        letter-spacing: 0.5px;
-        font-size: 0.68rem;
-        text-transform: uppercase;
-        display: inline-flex;
-        align-items: center;
-        gap: 0.4rem;
-    }
-    .badge-success-premium { background-color: rgba(25, 135, 84, 0.1) !important; color: #198754 !important; border: 1px solid rgba(25, 135, 84, 0.2); }
-    .badge-warning-premium { background-color: rgba(242, 153, 74, 0.1) !important; color: #f2994a !important; border: 1px solid rgba(242, 153, 74, 0.2); }
-    .badge-info-premium { background-color: rgba(30, 60, 114, 0.1) !important; color: #1e3c72 !important; border: 1px solid rgba(30, 60, 114, 0.2); }
+/* ── Buttons ── */
+.bc .btn-bc { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; font-size: .9rem; padding: .55rem 1.1rem; border-radius: 8px !important; }
+.bc .btn-bc-primary { background: var(--bc-accent); border: 1px solid var(--bc-accent); color: #fff; }
+.bc .btn-bc-primary:hover, .bc .btn-bc-primary:focus-visible { filter: brightness(1.08); color: #fff; }
+.bc .btn-bc-quiet { background: transparent; border: 1px solid var(--bc-line-strong); color: var(--bc-ink-2); }
+.bc .btn-bc-quiet:hover { border-color: var(--bc-ink-3); color: var(--bc-ink); background: var(--bc-sunken); }
+.bc .btn:focus-visible, .bc .nav-link:focus-visible, .bc .bc-icon-btn:focus-visible, .bc-modal .btn:focus-visible {
+    outline: 2px solid var(--bc-accent); outline-offset: 2px; box-shadow: none;
+}
 
-    /* ===== FILTERS & LABELS ===== */
-    .filter-card {
-        background: var(--card-bg, #fff);
-        border-radius: 1.25rem !important;
-        border: none;
-        box-shadow: 0 4px 20px rgba(0,0,0,0.05);
-    }
-    .form-label-premium {
-        font-size: 0.65rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.8px;
-        color: var(--text-muted);
-        margin-bottom: 0.5rem;
-        display: block;
-    }
+/* ── Overview strip ── */
+.bc-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--bc-surface); border: 1px solid var(--bc-line); border-radius: var(--bc-radius); margin-bottom: 1.5rem; }
+.bc-stat { padding: 1rem 1.25rem; }
+.bc-stat + .bc-stat { border-left: 1px solid var(--bc-line); }
+.bc-stat dt { font-size: .82rem; font-weight: 500; color: var(--bc-ink-3); margin-bottom: .2rem; }
+.bc-stat dd { font-size: 1.45rem; font-weight: 650; margin: 0; color: var(--bc-ink); line-height: 1.2; }
+.bc-stat dd small { font-size: .8rem; font-weight: 500; color: var(--bc-ink-3); margin-right: .25rem; }
+@media (max-width: 767.98px) {
+    .bc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .bc-stat:nth-child(3) { border-left: 0; }
+    .bc-stat:nth-child(n+3) { border-top: 1px solid var(--bc-line); }
+}
 
-    /* ===== ENTRY FORM SECTIONS ===== */
-    .form-section-card {
-        background: var(--card-bg, #fff);
-        border-radius: 1.25rem !important;
-        border: none;
-        box-shadow: 0 4px 15px rgba(0,0,0,0.04);
-        margin-bottom: 2rem;
-        overflow: hidden;
-    }
-    .form-section-card .section-header-bar {
-        background-color: var(--bs-tertiary-bg);
-        border-bottom: 1px solid rgba(0,0,0,0.03);
-        padding: 1rem 1.5rem;
-    }
-    .form-section-card .section-title {
-        font-size: 0.75rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.8px;
-        color: var(--primary);
-    }
-    .costing-table thead th {
-        background-color: rgba(0,0,0,0.02);
-        font-size: 0.68rem;
-        font-weight: 700;
-        color: var(--text-muted);
-        text-transform: uppercase;
-        letter-spacing: 1px;
-        padding: 0.75rem;
-        border-bottom: 2px solid rgba(0,0,0,0.05);
-    }
+/* ── Tabs (segmented) ── */
+.bc-tabs { display: inline-flex; gap: 2px; padding: 3px; background: var(--bc-track); border-radius: 9px; margin-bottom: 1rem; border: 0; }
+.bc-tabs .nav-link { border: 0; border-radius: 7px; padding: .45rem 1rem; font-size: .9rem; font-weight: 600; color: var(--bc-ink-2); background: transparent; display: inline-flex; align-items: center; gap: .5rem; }
+.bc-tabs .nav-link:hover { color: var(--bc-ink); }
+.bc-tabs .nav-link.active { background: var(--bc-surface); color: var(--bc-ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.bc-tabs .count { font-size: .75rem; font-weight: 600; color: var(--bc-ink-3); background: var(--bc-sunken); border-radius: 999px; padding: 0 .45rem; }
 
-    /* ===== STICKY SUMMARY BAR ===== */
-    .sticky-summary-bar {
-        position: sticky;
-        bottom: 1rem;
-        z-index: 100;
-        background: var(--card-bg, #fff);
-        border-radius: 1.25rem;
-        padding: 1.25rem 2rem;
-        margin: 0 0 2rem 0;
-        box-shadow: 0 -10px 25px rgba(0,0,0,0.1), 0 10px 25px rgba(0,0,0,0.1);
-        border: 1px solid rgba(99, 102, 241, 0.1);
-    }
-    .summary-value-block .sv-label {
-        font-size: 0.65rem;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 1px;
-        color: var(--text-muted);
-        margin-bottom: 0.25rem;
-    }
-    .summary-value-block .sv-amount {
-        font-size: 1.5rem;
-        font-weight: 900;
-        color: var(--primary);
-    }
+/* ── Panels ── */
+.bc-panel { background: var(--bc-surface); border: 1px solid var(--bc-line); border-radius: var(--bc-radius); margin-bottom: 1.25rem; }
+.bc-panel-head { display: flex; align-items: center; gap: .75rem; padding: .85rem 1.25rem; border-bottom: 1px solid var(--bc-line); }
+.bc-panel-head h2 { font-size: 1rem; font-weight: 650; margin: 0; color: var(--bc-ink); }
+.bc-panel-head .meta { font-size: .82rem; color: var(--bc-ink-3); }
+.bc-panel-head .subtotal { margin-left: auto; font-size: .9rem; font-weight: 600; color: var(--bc-ink-2); }
+.bc-panel-head .subtotal .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: .4rem; vertical-align: 1px; }
+.bc-panel-body { padding: 1.1rem 1.25rem 1.25rem; }
 
-    /* ===== BUYER AVATAR ===== */
-    .buyer-avatar-premium {
-        width: 32px; height: 32px;
-        border-radius: 10px;
-        display: flex; align-items: center; justify-content: center;
-        font-size: 0.8rem; font-weight: 800;
-        background: var(--primary-light);
-        color: var(--primary);
-        border: 1px solid rgba(99, 102, 241, 0.1);
-    }
+/* ── Form controls (light; dark uses the app's dark-mode inputs) ── */
+.bc .form-label { font-size: .82rem; font-weight: 600; color: var(--bc-ink-2); margin-bottom: .35rem; }
+.bc .form-label .hint { font-weight: 400; color: var(--bc-ink-3); }
+.bc .form-label .req { color: var(--bc-bad); }
+.bc .form-control, .bc .form-select { background-color: var(--bc-surface); border: 1px solid var(--bc-line-strong); color: var(--bc-ink); border-radius: 7px !important; font-size: .9rem; }
+.bc .form-control::placeholder { color: var(--bc-ink-3); opacity: .75; }
+.bc .form-control:focus, .bc .form-select:focus { border-color: var(--bc-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bc-accent) 22%, transparent); }
+.bc .input-group-text { background: var(--bc-sunken); border-color: var(--bc-line-strong); color: var(--bc-ink-3); font-size: .85rem; }
 
-    [data-theme="dark"] .table-container, 
-    [data-theme="dark"] .filter-card,
-    [data-theme="dark"] .form-section-card,
-    [data-theme="dark"] .sticky-summary-bar { background: #1e293b; }
-    [data-theme="dark"] .costing-table thead th { background-color: rgba(255,255,255,0.05); }
+/* Values taken from the production order: shown as text, not as editable boxes */
+.bc .form-control.is-derived,
+[data-theme="dark"] .bc .form-control.is-derived {
+    background-color: transparent !important; border-color: transparent !important;
+    padding-left: 0; padding-right: 0; color: var(--bc-ink) !important; box-shadow: none !important; cursor: default;
+}
 
-    /* ===== TOAST ===== */
-    .toast-container { z-index: 1095; }
+/* ── Select2 (Style / PO number) themed from tokens ── */
+.bc .select2-container--bootstrap-5 .select2-selection { background-color: var(--bc-surface); border: 1px solid var(--bc-line-strong); border-radius: 7px; min-height: 38px; color: var(--bc-ink); }
+[data-theme="dark"] .bc .select2-container--bootstrap-5 .select2-selection { background-color: #0f1117; border-color: #2d3748; }
+.bc .select2-container--bootstrap-5.select2-container--focus .select2-selection,
+.bc .select2-container--bootstrap-5.select2-container--open .select2-selection { border-color: var(--bc-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bc-accent) 22%, transparent); }
+.bc .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__rendered .select2-selection__choice {
+    background: var(--bc-sunken); border: 1px solid var(--bc-line); color: var(--bc-ink); font-size: .8rem; border-radius: 6px; padding: .2rem .5rem;
+}
+.bc .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__rendered .select2-selection__choice .select2-selection__choice__remove { filter: var(--bc-remove-filter, none); }
+[data-theme="dark"] .bc { --bc-remove-filter: invert(1) brightness(1.6); }
+.bc .select2-container--bootstrap-5 .select2-search__field { color: var(--bc-ink); }
+.bc .select2-container--bootstrap-5 .select2-search__field::placeholder { color: var(--bc-ink-3); }
+.bc .select2-container--bootstrap-5 .select2-selection__clear { filter: var(--bc-remove-filter, none); }
+.select2-container--bootstrap-5 .select2-dropdown { background-color: var(--bg-card, #fff); border-color: var(--border-medium, #d1d5db); color: var(--text-primary, #111827); }
+.select2-container--bootstrap-5 .select2-dropdown .select2-results__options .select2-results__option { color: var(--text-primary, #111827); font-size: .85rem; }
+.select2-container--bootstrap-5 .select2-dropdown .select2-results__options .select2-results__option.select2-results__option--highlighted { background-color: color-mix(in srgb, var(--primary) 16%, transparent); color: var(--text-primary, #111827); }
+.select2-container--bootstrap-5 .select2-dropdown .select2-results__options .select2-results__option.select2-results__option--selected,
+.select2-container--bootstrap-5 .select2-dropdown .select2-results__options .select2-results__option[aria-selected=true]:not(.select2-results__option--highlighted) { background-color: var(--bg-secondary, #f9fafb); color: var(--text-primary, #111827); }
+.select2-container--bootstrap-5 .select2-dropdown .select2-search .select2-search__field { background: var(--bg-primary, #fff); border-color: var(--border-medium, #d1d5db); color: var(--text-primary, #111827); }
 
-    /* form-control-sm overrides for tighter costing tables */
-    .costing-table .form-control-sm,
-    .costing-table .form-select-sm {
-        font-size: 0.8rem;
-        padding: 0.28rem 0.5rem;
-        border-radius: 6px;
-    }
+/* ── Tables ── */
+.bc .table { --bs-table-bg: transparent; --bs-table-color: var(--bc-ink); --bs-table-border-color: var(--bc-line); --bs-table-hover-bg: var(--bc-sunken); --bs-table-hover-color: var(--bc-ink); margin: 0; color: var(--bc-ink); }
+[data-theme="dark"] .bc .table thead, body.dark-mode .bc .table thead { background: transparent !important; }
+.bc .table thead th { font-size: .8rem; font-weight: 600; color: var(--bc-ink-3); background: var(--bc-sunken); border-bottom: 1px solid var(--bc-line); padding: .6rem .75rem; white-space: nowrap; vertical-align: bottom; }
+.bc .table td { border-color: var(--bc-line); padding: .55rem .75rem; vertical-align: middle; }
+.bc .table tbody tr:last-child td { border-bottom: 0; }
+.bc .costing-table td { padding: .35rem .4rem; }
+.bc .costing-table td:first-child, .bc .costing-table th:first-child { padding-left: 1.25rem; }
+.bc .costing-table .form-control-sm { font-size: .85rem; padding: .3rem .5rem; }
+.bc .costing-table .total-display, .bc .costing-table .amount-display { text-align: right; font-weight: 600; }
+.bc .costing-table th.r, .bc .costing-table td.r { text-align: right; }
 
-    /* ===== PER-ROW +/× BUTTONS ===== */
-    .row-action-btns {
-        display: inline-flex;
-        gap: 3px;
-        align-items: center;
-    }
-    .btn-row-add,
-    .btn-row-del {
-        width: 24px;
-        height: 24px;
-        border: none;
-        border-radius: 6px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 0.65rem;
-        cursor: pointer;
-        transition: all 0.15s ease;
-        padding: 0;
-        line-height: 1;
-    }
-    .btn-row-add {
-        background: rgba(99,102,241,0.1);
-        color: var(--primary, #6366f1);
-    }
-    .btn-row-add:hover {
-        background: var(--primary, #6366f1);
-        color: #fff;
-        transform: scale(1.1);
-    }
-    .btn-row-del {
-        background: rgba(220,53,69,0.1);
-        color: #dc3545;
-    }
-    .btn-row-del:hover {
-        background: #dc3545;
-        color: #fff;
-        transform: scale(1.1);
-    }
+/* List table */
+#costingListTable td { padding: .8rem .75rem; }
+#costingListTable td:first-child, #costingListTable th:first-child { padding-left: 1.25rem; }
+#costingListTable td:last-child, #costingListTable th:last-child { padding-right: 1.25rem; }
+#costingListTable .primary-line { font-weight: 600; color: var(--bc-ink); }
+#costingListTable .secondary-line { font-size: .82rem; color: var(--bc-ink-3); }
+.bc-po-tag { display: inline-block; font-size: .78rem; font-weight: 600; padding: .1rem .45rem; border-radius: 5px; border: 1px solid var(--bc-line); color: var(--bc-ink-2); background: var(--bc-sunken); margin: 0 .25rem .25rem 0; }
+.bc-po-tag.is-unlinked { border-style: dashed; color: var(--bc-warn); }
+
+/* Status */
+.bc-status { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; font-weight: 600; padding: .15rem .55rem; border-radius: 999px; border: 1px solid currentColor; }
+.bc-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.bc-status--approved { color: var(--bc-good); }
+.bc-status--draft    { color: var(--bc-warn); }
+.bc-status--rejected { color: var(--bc-bad); }
+.bc-status--new      { color: var(--bc-ink-3); }
+
+/* Toolbar (filters) */
+.bc-toolbar { display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(140px, .8fr) minmax(200px, 2fr) auto; gap: .75rem; align-items: end; padding: 1rem 1.25rem; border-bottom: 1px solid var(--bc-line); }
+@media (max-width: 991.98px) { .bc-toolbar { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 575.98px) { .bc-toolbar { grid-template-columns: 1fr; } }
+
+/* Icon buttons (row actions) */
+.bc-icon-btn { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--bc-ink-3); font-size: .85rem; text-decoration: none; }
+.bc-icon-btn:hover { background: var(--bc-sunken); border-color: var(--bc-line); color: var(--bc-ink); }
+.bc-icon-btn.is-danger:hover { color: var(--bc-bad); }
+.row-action-btns { display: inline-flex; gap: 2px; }
+.btn-row-add, .btn-row-del { width: 26px; height: 26px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--bc-ink-3); display: inline-flex; align-items: center; justify-content: center; font-size: .72rem; padding: 0; }
+.btn-row-add:hover { color: var(--bc-accent); border-color: var(--bc-line); background: var(--bc-sunken); }
+.btn-row-del:hover { color: var(--bc-bad); border-color: var(--bc-line); background: var(--bc-sunken); }
+.bc-panel-head .btn-row-add { width: auto; height: 30px; padding: 0 .65rem; gap: .35rem; font-size: .82rem; font-weight: 600; color: var(--bc-ink-2); border-color: var(--bc-line); }
+.bc-panel-head .btn-row-add:hover { color: var(--bc-accent); }
+
+/* Empty states */
+.bc-empty { text-align: center; padding: 2.5rem 1rem; color: var(--bc-ink-3); }
+.bc-empty strong { display: block; color: var(--bc-ink); font-size: 1rem; margin-bottom: .25rem; }
+#table-style .empty-row td { color: var(--bc-ink-3); padding: 1.5rem 1.25rem; text-align: left; }
+
+/* Template loader (accessories) */
+#template-loader-area { gap: .4rem; align-items: center; }
+#template-loader-area .form-select { min-width: 190px; font-size: .82rem; padding-top: .25rem; padding-bottom: .25rem; }
+
+/* ── Summary rail: the sheet's economics ── */
+.bc-rail { position: sticky; top: 76px; background: var(--bc-surface); border: 1px solid var(--bc-line); border-radius: var(--bc-radius); }
+.bc-rail-section { padding: 1rem 1.25rem; }
+.bc-rail-section + .bc-rail-section { border-top: 1px solid var(--bc-line); }
+.bc-rail h2 { font-size: 1rem; font-weight: 650; margin: 0; color: var(--bc-ink); }
+.bc-ledger { margin: 0; }
+.bc-ledger > div { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; font-size: .9rem; }
+.bc-ledger dt { font-weight: 500; color: var(--bc-ink-2); }
+.bc-ledger dd { margin: 0; font-weight: 600; color: var(--bc-ink); white-space: nowrap; }
+.bc-ledger .is-deduction dd { color: var(--bc-ink-2); font-weight: 500; }
+.bc-ledger .is-total { border-top: 1px solid var(--bc-line); margin-top: .3rem; padding-top: .55rem; }
+.bc-deductions { margin: .25rem 0 .5rem; padding: .5rem .75rem; background: var(--bc-sunken); border-radius: 8px; }
+.bc-deduction { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .2rem 0; }
+.bc-deduction label { font-size: .82rem; color: var(--bc-ink-2); margin: 0; }
+.bc-deduction .input-group { width: 96px; flex: none; }
+.bc-deduction .input-group-text { padding: 0 .45rem; }
+.bc-deduction .form-control { padding: .2rem .45rem; font-size: .85rem; }
+
+.bc-profit { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
+.bc-profit .label { font-size: .9rem; font-weight: 600; color: var(--bc-ink-2); }
+.bc-profit .value { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.01em; color: var(--bc-ink); line-height: 1.15; }
+.bc-profit .value .cur-code { font-size: .9rem; font-weight: 600; color: var(--bc-ink-3); margin-right: .2rem; }
+.bc-margin { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; font-weight: 600; margin-top: .35rem; }
+.bc-margin i { font-size: .75rem; }
+.bc-margin.is-good { color: var(--bc-good); }
+.bc-margin.is-thin { color: var(--bc-warn); }
+.bc-margin.is-loss { color: var(--bc-bad); }
+.bc-margin.is-idle { color: var(--bc-ink-3); }
+
+/* Cost bar: net order value split into cost categories; the track is what remains */
+.bc-costbar { display: flex; gap: 2px; height: 8px; border-radius: 999px; background: var(--bc-track); overflow: hidden; margin: .85rem 0 .75rem; }
+.bc-costbar span { display: block; height: 100%; min-width: 0; }
+.bc-costbar span:first-child { border-radius: 999px 0 0 999px; }
+.bc-costbar span:last-child { border-radius: 0 999px 999px 0; }
+.bc-costbar span:only-child { border-radius: 999px; }
+.bc-legend { list-style: none; margin: 0; padding: 0; font-size: .85rem; }
+.bc-legend li { display: grid; grid-template-columns: 10px 1fr auto 3.2rem; gap: .5rem; align-items: center; padding: .22rem 0; color: var(--bc-ink-2); }
+.bc-legend .swatch { width: 10px; height: 10px; border-radius: 3px; }
+.bc-legend .amt { color: var(--bc-ink); font-weight: 600; text-align: right; }
+.bc-legend .share { color: var(--bc-ink-3); text-align: right; }
+.bc-legend li.is-zero { opacity: .55; }
+.bc-legend li.is-remaining .swatch { background: var(--bc-track); box-shadow: inset 0 0 0 1px var(--bc-line-strong); }
+
+.bc-rail-actions { display: grid; grid-template-columns: 1fr 2fr; gap: .5rem; }
+.bc-rail-actions .btn-bc { justify-content: center; }
+
+/* ── Editor layout: side rail only where the cost tables keep their room ── */
+.bc-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+.bc-editor-main { min-width: 0; }
+@media (min-width: 1600px) {
+    .bc-editor { grid-template-columns: minmax(0, 1fr) 340px; }
+    .bc-dock { display: none !important; }
+}
+@media (max-width: 1599.98px) {
+    .bc-rail { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .bc-rail-title { grid-column: 1 / -1; }
+    .bc-rail-section + .bc-rail-section { border-top: 0; }
+    .bc-rail > .bc-rail-section:not(.bc-rail-title) { border-top: 1px solid var(--bc-line); }
+    .bc-rail > .bc-rail-section:not(.bc-rail-title) + .bc-rail-section { border-left: 1px solid var(--bc-line); }
+    .bc-rail-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+    .bc-rail-actions .btn-bc { min-width: 140px; }
+}
+@media (max-width: 991.98px) {
+    .bc-rail { grid-template-columns: minmax(0, 1fr); }
+    .bc-rail > .bc-rail-section:not(.bc-rail-title) + .bc-rail-section { border-left: 0; }
+}
+
+/* Sticky totals dock (below 1600px) */
+.bc-dock {
+    position: sticky; bottom: .75rem; z-index: 20; margin-top: 1.25rem;
+    display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+    padding: .65rem 1rem; background: var(--bc-surface); border: 1px solid var(--bc-line-strong);
+    border-radius: var(--bc-radius); box-shadow: 0 8px 24px rgba(0,0,0,.14);
+}
+.bc-dock dl { display: flex; gap: 1.75rem; margin: 0 auto 0 0; flex-wrap: wrap; }
+.bc-dock dl > div { display: flex; flex-direction: column; }
+.bc-dock dt { font-size: .75rem; font-weight: 500; color: var(--bc-ink-3); }
+.bc-dock dd { margin: 0; font-weight: 650; color: var(--bc-ink); }
+.bc-dock dd .cur-code { font-weight: 500; color: var(--bc-ink-3); font-size: .8rem; }
+.bc-dock .bc-margin { margin: 0 0 0 .35rem; font-size: .8rem; }
+
+/* Codes (style, PO) never break mid-code */
+.bc .code { white-space: nowrap; }
+.bc .costing-table td { font-size: .875rem; }
+/* Below these widths the tables scroll sideways instead of crushing their inputs */
+.bc #table-style { min-width: 760px; }
+.bc #table-fabric { min-width: 1100px; }
+.bc #table-accessory { min-width: 940px; }
+.bc #table-other { min-width: 860px; }
+.bc #table-wash, .bc #table-embl { min-width: 470px; }
+
+/* Numeric inputs: no spinners, so the digits get the room */
+.bc .costing-table input[type=number], .bc-deduction input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+.bc .costing-table input[type=number]::-webkit-inner-spin-button, .bc .costing-table input[type=number]::-webkit-outer-spin-button,
+.bc-deduction input[type=number]::-webkit-inner-spin-button, .bc-deduction input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* Native controls (date picker icon, scrollbars) follow the theme */
+.bc { color-scheme: light; }
+[data-theme="dark"] .bc { color-scheme: dark; }
+
+/* Global dark link colour must not tint the icon buttons */
+.bc a.bc-icon-btn, [data-theme="dark"] .bc a.bc-icon-btn { color: var(--bc-ink-3) !important; }
+.bc a.bc-icon-btn:hover { color: var(--bc-ink) !important; }
+
+/* Toast stays above the sticky rail */
+.toast-container { z-index: 1095; }
+
+@media (prefers-reduced-motion: reduce) {
+    .bc *, .bc *::before, .bc *::after { transition: none !important; animation: none !important; }
+}
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="container-fluid px-4 pb-5 bulk-costing-page">
+{# Overview figures for the listed sheets #}
+{% set list_currencies = [] %}
+{% set list_value = 0 %}
+{% for c in costings %}
+    {% set code = c.currency ?: 'USD' %}
+    {% if code not in list_currencies %}{% set list_currencies = list_currencies|merge([code]) %}{% endif %}
+    {% set list_value = list_value + c.order_value %}
+{% endfor %}
 
-    {# ─── Page Header ─── #}
-    <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center mt-4 mb-3">
+<div class="container-fluid px-4 pb-5 bc">
+
+    <header class="bc-head">
         <div>
-            <h1 class="h3 mb-1 fw-bold">Bulk Costing</h1>
+            <h1>Bulk costing</h1>
             <nav aria-label="breadcrumb">
-                <ol class="breadcrumb mb-0">
-                    <li class="breadcrumb-item"><a href="{{ BASE_URL }}/dashboard" class="text-decoration-none">Dashboard</a></li>
-                    <li class="breadcrumb-item"><a href="{{ BASE_URL }}/merchandising" class="text-decoration-none">Merchandising</a></li>
-                    <li class="breadcrumb-item active fw-medium">Costing Analysis</li>
+                <ol class="breadcrumb">
+                    <li class="breadcrumb-item"><a href="{{ BASE_URL }}/dashboard">Dashboard</a></li>
+                    <li class="breadcrumb-item"><a href="{{ BASE_URL }}/merchandising">Merchandising</a></li>
+                    <li class="breadcrumb-item active" aria-current="page">Bulk costing</li>
                 </ol>
             </nav>
         </div>
         <div id="top-actions">
-            <button class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold" onclick="switchToTab('entry')" id="new-costing-btn">
-                <i class="fas fa-plus me-2"></i>New Costing Sheet
+            <button type="button" class="btn btn-bc btn-bc-primary" onclick="switchToTab('entry')" id="new-costing-btn">
+                <i class="fas fa-plus" aria-hidden="true"></i>New costing sheet
             </button>
         </div>
-    </div>
+    </header>
 
-    {# ─── Stat Cards ─── #}
-    <div class="row g-3 mb-4">
-        <div class="col-md-4">
-            <div class="stat-card shadow-sm" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
-                <i class="fas fa-file-invoice-dollar position-absolute"></i>
-                <p class="sc-label">Total Costing</p>
-                <h2>{{ stats.total }}</h2>
-            </div>
+    <dl class="bc-stats" aria-label="Costing overview">
+        <div class="bc-stat"><dt>Costing sheets</dt><dd class="num">{{ stats.total }}</dd></div>
+        <div class="bc-stat"><dt>Approved</dt><dd class="num">{{ stats.active }}</dd></div>
+        <div class="bc-stat"><dt>In draft</dt><dd class="num">{{ stats.draft }}</dd></div>
+        <div class="bc-stat">
+            <dt>Net order value{{ filters.search or filters.style_id or filters.status ? ' (filtered)' : '' }}</dt>
+            <dd class="num">
+                {% if list_currencies|length == 1 %}
+                    <small>{{ list_currencies[0] }}</small>{{ list_value|number_format(0) }}
+                {% elseif list_currencies|length > 1 %}
+                    <small>Mixed currencies</small>
+                {% else %}
+                    <small>—</small>
+                {% endif %}
+            </dd>
         </div>
-        <div class="col-md-4">
-            <div class="stat-card shadow-sm" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);">
-                <i class="fas fa-check-circle position-absolute"></i>
-                <p class="sc-label">Approved Sheets</p>
-                <h2>{{ stats.active }}</h2>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="stat-card shadow-sm" style="background: linear-gradient(135deg, #f2994a 0%, #f2c94c 100%);">
-                <i class="fas fa-pencil-alt position-absolute"></i>
-                <p class="sc-label">Draft Mode</p>
-                <h2>{{ stats.draft }}</h2>
-            </div>
-        </div>
-    </div>
+    </dl>
 
-    {# ─── Tabs ─── #}
-    <ul class="nav costing-tabs" id="costingTabs" role="tablist">
-        <li class="nav-item">
-            <button class="nav-link active" id="list-tab" data-bs-toggle="tab" data-bs-target="#list-pane" type="button" role="tab" onclick="setMode('list')">
-                <i class="fas fa-table-list me-2"></i>Browse Library
-                <span class="badge bg-primary bg-opacity-10 text-primary ms-2" style="font-size:0.7rem;">{{ stats.total }}</span>
+    <ul class="nav bc-tabs" id="costingTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="list-tab" data-bs-toggle="tab" data-bs-target="#list-pane" type="button" role="tab" aria-controls="list-pane" aria-selected="true" onclick="setMode('list')">
+                <i class="fas fa-table-list" aria-hidden="true"></i>Costing sheets <span class="count">{{ stats.total }}</span>
             </button>
         </li>
-        <li class="nav-item">
-            <button class="nav-link" id="entry-tab" data-bs-toggle="tab" data-bs-target="#entry-pane" type="button" role="tab" onclick="setMode('entry')">
-                <i class="fas fa-file-pen me-2"></i>Costing Editor
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="entry-tab" data-bs-toggle="tab" data-bs-target="#entry-pane" type="button" role="tab" aria-controls="entry-pane" aria-selected="false" onclick="setMode('entry')">
+                <i class="fas fa-file-pen" aria-hidden="true"></i>Costing editor
             </button>
         </li>
     </ul>
 
     <div class="tab-content" id="costingTabsContent">
 
-        {# ══════════════════════════ TAB 1: LIST ══════════════════════════ #}
-        <div class="tab-pane fade show active" id="list-pane" role="tabpanel">
+        {# ══════════ List ══════════ #}
+        <div class="tab-pane fade show active" id="list-pane" role="tabpanel" aria-labelledby="list-tab">
+            <div class="bc-panel">
+                <form action="{{ BASE_URL }}/merchandising/costing" method="GET" class="bc-toolbar" role="search">
+                    <div>
+                        <label class="form-label" for="f_style">Style</label>
+                        <select class="form-select" name="style_id" id="f_style">
+                            <option value="">All styles</option>
+                            {% for style in dropdowns.styles %}
+                                <option value="{{ style.style_id }}" {% if filters.style_id == style.style_id %}selected{% endif %}>{{ style.style_code }} — {{ style.style_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="f_status">Status</label>
+                        <select class="form-select" name="status" id="f_status">
+                            <option value="" {% if not filters.status %}selected{% endif %}>Any status</option>
+                            <option value="draft" {% if filters.status == 'draft' %}selected{% endif %}>Draft</option>
+                            <option value="approved" {% if filters.status == 'approved' %}selected{% endif %}>Approved</option>
+                            <option value="rejected" {% if filters.status == 'rejected' %}selected{% endif %}>Rejected</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="f_search">Search</label>
+                        <input type="search" class="form-control" name="search" id="f_search" value="{{ filters.search }}" placeholder="Sheet name, allocation, style, buyer or factory">
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-bc btn-bc-primary">Filter</button>
+                        {% if filters.search or filters.style_id or filters.status %}
+                            <a href="{{ BASE_URL }}/merchandising/costing" class="btn btn-bc btn-bc-quiet">Clear</a>
+                        {% endif %}
+                    </div>
+                </form>
 
-            {# Filter Bar #}
-            <div class="card filter-card mb-4">
-                <div class="card-body p-4">
-                    <form action="{{ BASE_URL }}/merchandising/costing" method="GET" class="row g-3 align-items-end">
-                        <div class="col-md-3">
-                            <label class="form-label-premium">Target Style</label>
-                            <select class="form-select bg-light border-0" name="style_id">
-                                <option value="">All Collections</option>
-                                {% for style in dropdowns.styles %}
-                                    <option value="{{ style.style_id }}" {% if filters.style_id == style.style_id %}selected{% endif %}>{{ style.style_code }} — {{ style.style_name }}</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label-premium">Review Status</label>
-                            <select class="form-select bg-light border-0" name="status">
-                                <option value="" {% if not filters.status %}selected{% endif %}>Any Status</option>
-                                <option value="approved" {% if filters.status == 'approved' %}selected{% endif %}>Approved</option>
-                                <option value="draft" {% if filters.status == 'draft' %}selected{% endif %}>Draft</option>
-                            </select>
-                        </div>
-                        <div class="col-md-5">
-                            <label class="form-label-premium">Keyword Search</label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-light border-0"><i class="fas fa-search text-muted small"></i></span>
-                                <input type="text" class="form-control bg-light border-0 ps-0" name="search" value="{{ filters.search }}" placeholder="Search factory, buyer, article...">
-                            </div>
-                        </div>
-                        <div class="col-md-2 d-flex gap-2">
-                            <button type="submit" class="btn btn-primary rounded-pill flex-grow-1 shadow-sm">
-                                <i class="fas fa-filter me-1"></i>Apply
-                            </button>
-                            <a href="{{ BASE_URL }}/merchandising/costing" class="btn btn-outline-secondary rounded-pill shadow-sm" title="Reset">
-                                <i class="fas fa-undo"></i>
-                            </a>
-                        </div>
-                    </form>
-                </div>
-            </div>
-
-            {# List Table #}
-            <div class="table-container mb-4">
                 <div class="table-responsive">
-                    <table class="table align-middle mb-0" id="costingListTable">
+                    <table class="table table-hover align-middle" id="costingListTable">
                         <thead>
                             <tr>
-                                <th class="ps-4">FACTORY</th>
-                                <th>STYLE</th>
-                                <th>PARTNER</th>
-                                <th>ALLOC NO</th>
-                                <th>DATE</th>
-                                <th>STATUS</th>
-                                <th class="text-end pe-4">ACTIONS</th>
+                                <th scope="col">Factory &amp; contract</th>
+                                <th scope="col">Style</th>
+                                <th scope="col">Buyer</th>
+                                <th scope="col">Production orders</th>
+                                <th scope="col" class="text-end">Net order value</th>
+                                <th scope="col" class="text-end">Profit</th>
+                                <th scope="col">Sheet date</th>
+                                <th scope="col">Status</th>
+                                <th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th>
                             </tr>
                         </thead>
                         <tbody>
-                            {% if costings is not empty %}
-                                {% for costing in costings %}
-                                    <tr>
-                                        <td class="ps-4">
-                                            <div class="fw-bold" style="font-size:0.9rem;">{{ costing.factory_name ?? '—' }}</div>
-                                            {% if costing.sc_no %}
-                                                <div class="text-muted small">SC: {{ costing.sc_no }}</div>
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            <div class="fw-bold" style="font-size:0.9rem;">{{ costing.style_code }}</div>
-                                            <div class="text-muted small text-truncate" style="max-width:140px;">{{ costing.style_name }}</div>
-                                        </td>
-                                        <td>
-                                            <div class="d-flex align-items-center gap-2">
-                                                <div class="buyer-avatar-premium">{{ costing.buyer_name|slice(0,1)|upper }}</div>
-                                                <span class="fw-semibold">{{ costing.buyer_name ?? '—' }}</span>
-                                            </div>
-                                        </td>
-                                        <td>
-                                            {% if costing.allocation_no %}
-                                                <span class="badge bg-light text-muted border fw-bold" style="font-size:0.7rem; letter-spacing: 0.5px;">{{ costing.allocation_no }}</span>
-                                            {% else %}
-                                                <span class="text-muted small">—</span>
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            <div class="small fw-bold opacity-75">
-                                                <i class="far fa-calendar-alt text-muted me-1"></i>
-                                                {{ costing.costing_date|date('d M Y') }}
-                                            </div>
-                                        </td>
-                                        <td>
-                                            {% if costing.status == 'approved' %}
-                                                <span class="badge-status-premium badge-success-premium"><i class="fas fa-circle" style="font-size:0.4rem;"></i>Approved</span>
-                                            {% else %}
-                                                <span class="badge-status-premium badge-warning-premium"><i class="fas fa-circle" style="font-size:0.4rem;"></i>Draft</span>
-                                            {% endif %}
-                                        </td>
-                                        <td class="text-end pe-4">
-                                            <div class="btn-group btn-group-sm shadow-sm rounded-pill bg-white border p-1">
-                                                <button class="btn btn-link text-primary px-2" onclick="loadEdit({{ costing.costing_id }})" title="Edit Costing">
-                                                    <i class="fas fa-pen"></i>
-                                                </button>
-                                                <a href="{{ BASE_URL }}/merchandising/bulk-costing/{{ costing.costing_id }}/report" target="_blank" class="btn btn-link text-success px-2" title="Print Report">
-                                                    <i class="fas fa-print"></i>
-                                                </a>
-                                                <button class="btn btn-link text-danger px-2" onclick="deleteCosting({{ costing.costing_id }}, '{{ costing.style_code }}')" title="Delete">
-                                                    <i class="fas fa-trash-alt"></i>
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                {% endfor %}
+                            {% for costing in costings %}
+                                {% set margin = costing.order_value > 0 ? (costing.profit_amount / costing.order_value * 100) : 0 %}
+                                <tr>
+                                    <td>
+                                        <div class="primary-line">{{ costing.factory_name ?? '—' }}</div>
+                                        <div class="secondary-line">
+                                            {{ costing.sc_no ? 'SC ' ~ costing.sc_no : 'No sales contract' }}{% if costing.allocation_no %}, allocation {{ costing.allocation_no }}{% endif %}
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="primary-line code">{{ costing.style_code ?? "—" }}</div>
+                                        <div class="secondary-line">{{ costing.style_name }}</div>
+                                    </td>
+                                    <td>{{ costing.buyer_name ?? '—' }}</td>
+                                    <td>
+                                        {% for o in costing.orders %}
+                                            <span class="bc-po-tag {{ o.po_id ? '' : 'is-unlinked' }}" title="{{ o.po_id ? 'Linked production order' : 'Not linked to a production order' }}">{{ o.po_number }}</span>
+                                        {% else %}
+                                            <span class="ink-3">None</span>
+                                        {% endfor %}
+                                    </td>
+                                    <td class="text-end num">
+                                        <span class="ink-3">{{ costing.currency ?: 'USD' }}</span> <strong>{{ costing.order_value|number_format(2) }}</strong>
+                                    </td>
+                                    <td class="text-end num">
+                                        <div class="{{ costing.profit_amount < 0 ? 'text-danger' : '' }}" style="font-weight:600;">{{ costing.profit_amount|number_format(2) }}</div>
+                                        <div class="secondary-line">{{ margin|number_format(1) }}% margin</div>
+                                    </td>
+                                    <td class="num">{{ costing.costing_date ? costing.costing_date|date('d M Y') : '—' }}</td>
+                                    <td>
+                                        {% set st = costing.status ?: 'draft' %}
+                                        <span class="bc-status bc-status--{{ st }}">{{ st|capitalize }}</span>
+                                    </td>
+                                    <td class="text-end">
+                                        <div class="d-inline-flex gap-1">
+                                            <button type="button" class="bc-icon-btn" onclick="loadEdit({{ costing.costing_id }})" title="Edit sheet" aria-label="Edit costing sheet {{ costing.costing_id }}">
+                                                <i class="fas fa-pen" aria-hidden="true"></i>
+                                            </button>
+                                            <a href="{{ BASE_URL }}/merchandising/bulk-costing/{{ costing.costing_id }}/report" target="_blank" rel="noopener" class="bc-icon-btn" title="Print report" aria-label="Print costing sheet {{ costing.costing_id }}">
+                                                <i class="fas fa-print" aria-hidden="true"></i>
+                                            </a>
+                                            <button type="button" class="bc-icon-btn is-danger" onclick="deleteCosting({{ costing.costing_id }}, '{{ costing.style_code|e('js') }}')" title="Delete sheet" aria-label="Delete costing sheet {{ costing.costing_id }}">
+                                                <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
                             {% else %}
                                 <tr>
-                                    <td colspan="7" class="text-center py-5">
-                                        <div class="py-5 opacity-50">
-                                            <i class="fas fa-file-invoice-dollar fa-4x mb-3"></i>
-                                            <h4 class="fw-light">No costing records</h4>
-                                            <p class="small mb-4">Adjust filters or start a new costing entry.</p>
+                                    <td colspan="9">
+                                        <div class="bc-empty">
                                             {% if filters.search or filters.style_id or filters.status %}
-                                                <a href="{{ BASE_URL }}/merchandising/costing" class="btn btn-outline-primary btn-sm rounded-pill px-4">
-                                                    Reset All Filters
-                                                </a>
+                                                <strong>No costing sheets match these filters</strong>
+                                                Change the filters or <a href="{{ BASE_URL }}/merchandising/costing">clear them</a>.
+                                            {% else %}
+                                                <strong>No costing sheets yet</strong>
+                                                Start one from your production orders with <a href="#" onclick="switchToTab('entry'); return false;">New costing sheet</a>.
                                             {% endif %}
                                         </div>
                                     </td>
                                 </tr>
-                            {% endif %}
+                            {% endfor %}
                         </tbody>
                     </table>
                 </div>
             </div>
+        </div>
 
-        </div>{# /list-pane #}
-
-        {# ══════════════════════════ TAB 2: ENTRY FORM ══════════════════════════ #}
-        <div class="tab-pane fade" id="entry-pane" role="tabpanel">
+        {# ══════════ Editor ══════════ #}
+        <div class="tab-pane fade" id="entry-pane" role="tabpanel" aria-labelledby="entry-tab">
             <form id="bulkCostingForm" autocomplete="off">
                 <input type="hidden" name="current_id" id="current_id" value="">
+                <datalist id="dl-sources">
+                    <option value="Local">
+                    <option value="Import">
+                    <option value="Buyer nominated">
+                    <option value="In-house">
+                </datalist>
+                <datalist id="dl-suppliers">
+                    {% for v in dropdowns.suppliers %}<option value="{{ v }}">{% endfor %}
+                </datalist>
 
-                {# ── Header Info ── #}
-                <div class="form-section-card">
-                    <div class="section-header-bar d-flex justify-content-between align-items-center">
-                        <span class="section-title"><i class="fas fa-info-circle me-2"></i>Header Information</span>
-                        <span class="badge bg-light text-muted border" id="form-status-badge">NEW SHEET</span>
-                    </div>
-                    <div class="section-body p-4">
-                        <div class="row g-4">
-                            <div class="col-md-4">
-                                <label class="form-label-premium">Production Factory <span class="text-danger">*</span></label>
-                                <select class="form-select bg-light border-0" name="factory_id" id="factory_id" required>
-                                    <option value="">Select Factory Partner</option>
-                                    {% for factory in dropdowns.factories %}
-                                        <option value="{{ factory.factory_id }}">{{ factory.factory_name }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label-premium">Customer / Buyer Partner</label>
-                                <select class="form-select bg-light border-0" name="buyer_id" id="buyer_id">
-                                    <option value="">Select Partner</option>
-                                    {% for buyer in dropdowns.buyers %}
-                                        <option value="{{ buyer.buyer_id }}">{{ buyer.buyer_name }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="col-md-3">
-                                <label class="form-label-premium">Allocation Number</label>
-                                <input type="text" class="form-control bg-light border-0" name="allocation_no" id="allocation_no" placeholder="e.g. ALLOC/25/001">
-                            </div>
-                            <div class="col-md-3">
-                                <label class="form-label-premium">Sales Contract (SC)</label>
-                                <input type="text" class="form-control bg-light border-0" name="sc_no" id="sc_no" placeholder="SC-REF-123">
-                            </div>
-                            <div class="col-md-3">
-                                <label class="form-label-premium">Internal Job No</label>
-                                <input type="text" class="form-control bg-light border-0" name="job_no" id="job_no">
-                            </div>
-                            <div class="col-md-3">
-                                <label class="form-label-premium">Sheet Date</label>
-                                <input type="date" class="form-control bg-light border-0" name="costing_date" id="costing_date" value="{{ 'now'|date('Y-m-d') }}">
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <div class="bc-editor">
+                    <div class="bc-editor-main">
 
-                {# ── Commission & Deductions ── #}
-                <div class="form-section-card">
-                    <div class="section-header-bar d-flex justify-content-between align-items-center">
-                        <span class="section-title"><i class="fas fa-hand-holding-dollar me-2"></i>Commissions & Taxes</span>
-                        <span class="text-muted small opacity-75">Applied to gross value</span>
-                    </div>
-                    <div class="section-body p-4">
-                        <div class="row g-4 align-items-end">
-                            <div class="col-md-3">
-                                <label class="form-label-premium">Local Agent %</label>
-                                <div class="input-group">
-                                    <input type="number" step="0.01" min="0" max="100" class="form-control bg-light border-0" name="local_commission_pct" id="local_commission_pct" value="0.00" onchange="calcTotal()">
-                                    <span class="input-group-text bg-light border-0">%</span>
-                                </div>
+                        {# ── Sheet details ── #}
+                        <section class="bc-panel" aria-labelledby="h-details">
+                            <div class="bc-panel-head">
+                                <h2 id="h-details">Sheet details</h2>
+                                <span class="bc-status bc-status--new ms-auto" id="form-status-badge">New</span>
                             </div>
-                            <div class="col-md-3">
-                                <label class="form-label-premium">Foreign Agent %</label>
-                                <div class="input-group">
-                                    <input type="number" step="0.01" min="0" max="100" class="form-control bg-light border-0" name="foreign_commission_pct" id="foreign_commission_pct" value="0.00" onchange="calcTotal()">
-                                    <span class="input-group-text bg-light border-0">%</span>
-                                </div>
-                            </div>
-                            <div class="col-md-3">
-                                <label class="form-label-premium">Early Bank Charges %</label>
-                                <div class="input-group">
-                                    <input type="number" step="0.01" min="0" max="100" class="form-control bg-light border-0" name="early_payment_cost_pct" id="early_payment_cost_pct" value="0.00" onchange="calcTotal()">
-                                    <span class="input-group-text bg-light border-0">%</span>
-                                </div>
-                            </div>
-                            <div class="col-md-3">
-                                <label class="form-label-premium text-primary">Calculated Order Value</label>
-                                <div class="input-group shadow-sm rounded">
-                                    <span class="input-group-text bg-primary text-white border-0">$</span>
-                                    <input type="number" class="form-control fw-bold border-0 bg-primary-light" id="display_order_value" readonly name="order_value" style="color:var(--primary);">
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                            <div class="bc-panel-body">
+                                <div class="row g-3">
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="factory_id">Production factory <span class="req">*</span></label>
+                                        <select class="form-select" name="factory_id" id="factory_id" required>
+                                            <option value="">Select factory</option>
+                                            {% for factory in dropdowns.factories %}
+                                                <option value="{{ factory.factory_id }}">{{ factory.factory_name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="buyer_id">Buyer</label>
+                                        <select class="form-select" name="buyer_id" id="buyer_id">
+                                            <option value="">Select buyer</option>
+                                            {% for buyer in dropdowns.buyers %}
+                                                <option value="{{ buyer.buyer_id }}">{{ buyer.buyer_name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="costing_date">Sheet date</label>
+                                        <input type="date" class="form-control" name="costing_date" id="costing_date" value="{{ 'now'|date('Y-m-d') }}">
+                                    </div>
 
-                {# ── Style & Order ── #}
-                <div class="form-section-card">
-                    <div class="section-header-bar d-flex justify-content-between align-items-center">
-                        <span class="section-title"><i class="fas fa-tags me-2"></i>Multiple Style &amp; Order Lines</span>
-                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold" data-bs-toggle="collapse" data-bs-target="#orderEntryArea">
-                            <i class="fas fa-plus me-1"></i>Add Order
-                        </button>
-                    </div>
-                    
-                    {# New Entry Facility #}
-                    <div class="collapse show" id="orderEntryArea">
-                        <div class="p-4 bg-light border-bottom">
-                            <div class="row g-3 align-items-end">
-                                <div class="col-md-3">
-                                    <label class="form-label-premium">Target Style</label>
-                                    <select class="form-select form-select-sm select2" id="entry_style_id">
-                                        <option value="">Select Style...</option>
-                                        {% for style in dropdowns.styles %}
-                                            <option value="{{ style.style_id }}" data-code="{{ style.style_code }}" data-name="{{ style.style_name }}" data-buyer="{{ style.buyer_id }}">{{ style.style_code }} — {{ style.style_name }}</option>
-                                        {% endfor %}
-                                    </select>
-                                </div>
-                                <div class="col-md-2">
-                                    <label class="form-label-premium">Order No</label>
-                                    <input type="text" class="form-control form-control-sm" id="entry_order_no" placeholder="PO-123">
-                                </div>
-                                <div class="col-md-1">
-                                    <label class="form-label-premium">Qty</label>
-                                    <input type="number" class="form-control form-control-sm" id="entry_quantity" placeholder="0">
-                                </div>
-                                <div class="col-md-2">
-                                    <label class="form-label-premium">Unit Price</label>
-                                    <div class="input-group input-group-sm">
-                                        <span class="input-group-text">$</span>
-                                        <input type="number" step="0.0001" class="form-control" id="entry_unit_price" placeholder="0.0000">
+                                    <div class="col-lg-6">
+                                        <label class="form-label" for="hdr_style_ids">Style <span class="hint">(one or more)</span></label>
+                                        <select class="form-select" id="hdr_style_ids" multiple data-placeholder="All styles">
+                                            {% for style in dropdowns.costing_styles %}
+                                                <option value="{{ style.style_id }}">{{ style.style_code }} — {{ style.style_name }} ({{ style.po_count }} PO)</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-lg-6">
+                                        <label class="form-label" for="hdr_po_ids">PO number <span class="req">*</span> <span class="hint">(one or more)</span></label>
+                                        <select class="form-select" id="hdr_po_ids" multiple data-placeholder="Select production orders"></select>
+                                        {% if dropdowns.production_orders is empty %}
+                                            <div class="form-text text-danger">There are no production orders yet. <a href="{{ BASE_URL }}/merchandising/production-orders">Create one first</a>.</div>
+                                        {% endif %}
+                                    </div>
+
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="allocation_no">Allocation number</label>
+                                        <input type="text" class="form-control" name="allocation_no" id="allocation_no" placeholder="Filled from the selected POs">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="sc_no">Sales contract</label>
+                                        <input type="text" class="form-control" name="sc_no" id="sc_no" placeholder="e.g. SC-2026-014">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="job_no">Internal job number</label>
+                                        <input type="text" class="form-control" name="job_no" id="job_no" placeholder="Optional">
                                     </div>
                                 </div>
-                                <div class="col-md-2">
-                                    <label class="form-label-premium">Shipment Date</label>
-                                    <input type="date" class="form-control form-control-sm" id="entry_shipment_date">
+                            </div>
+                        </section>
+
+                        {# ── Production orders ── #}
+                        <section class="bc-panel" aria-labelledby="h-orders">
+                            <div class="bc-panel-head">
+                                <h2 id="h-orders">Production orders</h2>
+                                <span class="meta d-none d-md-inline">Quantity, price and shipment date come from each PO</span>
+                                <span class="subtotal num"><span class="cur-code">USD</span> <span id="subtotal-style">0.00</span></span>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table costing-table" id="table-style">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Style</th>
+                                            <th scope="col" style="width:150px">PO number</th>
+                                            <th scope="col" class="r" style="width:95px">Quantity</th>
+                                            <th scope="col" class="r" style="width:100px">Unit price</th>
+                                            <th scope="col" class="r" style="width:125px">Amount</th>
+                                            <th scope="col" style="width:125px">Shipment date</th>
+                                            <th scope="col" style="width:44px"><span class="visually-hidden">Remove</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </section>
+
+                        {# ── Fabric ── #}
+                        <section class="bc-panel" aria-labelledby="h-fabric">
+                            <div class="bc-panel-head">
+                                <h2 id="h-fabric">Fabric</h2>
+                                <span class="meta d-none d-md-inline">Quantity = Cons. × <span class="order-qty-ref">0</span> pcs ordered</span>
+                                <span class="subtotal num"><span class="swatch" style="background:var(--cat-fabric)"></span><span class="cur-code">USD</span> <span id="subtotal-fabric">0.00</span></span>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table costing-table" id="table-fabric">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Item</th>
+                                            <th scope="col">Description</th>
+                                            <th scope="col" style="width:90px">Ref</th>
+                                            <th scope="col" style="width:100px">Source</th>
+                                            <th scope="col" style="width:74px">Unit</th>
+                                            <th scope="col" style="width:76px">Cons.</th>
+                                            <th scope="col" style="width:84px">Quantity</th>
+                                            <th scope="col" style="width:84px">Price</th>
+                                            <th scope="col" class="r" style="width:104px">Total</th>
+                                            <th scope="col" style="width:130px">Supplier</th>
+                                            <th scope="col" style="width:60px"><span class="visually-hidden">Row actions</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </section>
+
+                        {# ── Accessories ── #}
+                        <section class="bc-panel" aria-labelledby="h-accessory">
+                            <div class="bc-panel-head flex-wrap">
+                                <h2 id="h-accessory">Trims &amp; accessories</h2>
+                                <span class="meta d-none d-md-inline">Quantity = Cons. × <span class="order-qty-ref">0</span> pcs ordered</span>
+                                <div id="template-loader-area" class="d-none">
+                                    <label class="visually-hidden" for="trims_template_id">Trims template</label>
+                                    <select class="form-select form-select-sm" id="trims_template_id">
+                                        <option value="">Load a trims template</option>
+                                    </select>
+                                    <button type="button" class="btn-row-add" onclick="applyTrimsTemplate()">Apply</button>
                                 </div>
-                                <div class="col-md-2">
-                                    <button type="button" class="btn btn-primary btn-sm w-100 fw-bold" onclick="addStyleOrderLine()">
-                                        <i class="fas fa-plus-circle me-1"></i>Add To List
-                                    </button>
+                                <span class="subtotal num"><span class="swatch" style="background:var(--cat-accessory)"></span><span class="cur-code">USD</span> <span id="subtotal-accessory">0.00</span></span>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table costing-table" id="table-accessory">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Description</th>
+                                            <th scope="col" style="width:100px">Source</th>
+                                            <th scope="col" style="width:74px">Unit</th>
+                                            <th scope="col" style="width:76px">Cons.</th>
+                                            <th scope="col" style="width:84px">Quantity</th>
+                                            <th scope="col" style="width:84px">Price</th>
+                                            <th scope="col" class="r" style="width:104px">Total</th>
+                                            <th scope="col" style="width:130px">Supplier</th>
+                                            <th scope="col" style="width:60px"><span class="visually-hidden">Row actions</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </section>
+
+                        {# ── Wash & embellishment ── #}
+                        <div class="row g-4">
+                            <div class="col-lg-6">
+                                <section class="bc-panel h-100 mb-0" aria-labelledby="h-wash">
+                                    <div class="bc-panel-head">
+                                        <h2 id="h-wash">Wash</h2>
+                                        <span class="meta d-none d-xxl-inline">Quantity = <span class="order-qty-ref">0</span> pcs ordered</span>
+                                        <span class="subtotal num"><span class="swatch" style="background:var(--cat-wash)"></span><span class="cur-code">USD</span> <span id="subtotal-wash">0.00</span></span>
+                                    </div>
+                                    <div class="table-responsive">
+                                        <table class="table costing-table" id="table-wash">
+                                            <thead><tr>
+                                                <th scope="col">Wash type</th>
+                                                <th scope="col" style="width:90px">Quantity</th>
+                                                <th scope="col" style="width:95px">Price</th>
+                                                <th scope="col" class="r" style="width:110px">Total</th>
+                                                <th scope="col" style="width:64px"><span class="visually-hidden">Row actions</span></th>
+                                            </tr></thead>
+                                            <tbody></tbody>
+                                        </table>
+                                    </div>
+                                </section>
+                            </div>
+                            <div class="col-lg-6">
+                                <section class="bc-panel h-100 mb-0" aria-labelledby="h-embl">
+                                    <div class="bc-panel-head">
+                                        <h2 id="h-embl">Embellishment</h2>
+                                        <span class="meta d-none d-xxl-inline">Quantity = <span class="order-qty-ref">0</span> pcs ordered</span>
+                                        <span class="subtotal num"><span class="swatch" style="background:var(--cat-embl)"></span><span class="cur-code">USD</span> <span id="subtotal-embl">0.00</span></span>
+                                    </div>
+                                    <div class="table-responsive">
+                                        <table class="table costing-table" id="table-embl">
+                                            <thead><tr>
+                                                <th scope="col">Treatment</th>
+                                                <th scope="col" style="width:90px">Quantity</th>
+                                                <th scope="col" style="width:95px">Price</th>
+                                                <th scope="col" class="r" style="width:110px">Total</th>
+                                                <th scope="col" style="width:64px"><span class="visually-hidden">Row actions</span></th>
+                                            </tr></thead>
+                                            <tbody></tbody>
+                                        </table>
+                                    </div>
+                                </section>
+                            </div>
+                        </div>
+
+                        {# ── Other & CM ── #}
+                        <section class="bc-panel mt-4" aria-labelledby="h-other">
+                            <div class="bc-panel-head">
+                                <h2 id="h-other">Other costs &amp; CM</h2>
+                                <span class="subtotal num"><span class="swatch" style="background:var(--cat-other)"></span><span class="cur-code">USD</span> <span id="subtotal-other">0.00</span></span>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table costing-table" id="table-other">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Description</th>
+                                            <th scope="col" style="width:80px">Unit</th>
+                                            <th scope="col" style="width:95px">Quantity</th>
+                                            <th scope="col" style="width:100px">Price</th>
+                                            <th scope="col" class="r" style="width:120px">Total</th>
+                                            <th scope="col" style="width:150px">Supplier</th>
+                                            <th scope="col" style="width:64px"><span class="visually-hidden">Row actions</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </section>
+                    </div>
+
+                    {# ── Summary rail (side rail ≥1600px, full-width panel below) ── #}
+                    <aside class="bc-editor-rail" aria-labelledby="h-summary">
+                        <div class="bc-rail">
+                            <div class="bc-rail-section bc-rail-title">
+                                <h2 id="h-summary">Sheet summary</h2>
+                            </div>
+
+                            <div class="bc-rail-section">
+                                <dl class="bc-ledger">
+                                    <div><dt>Gross order value</dt><dd class="num"><span class="cur-code">USD</span> <span id="summary_gross">0.00</span></dd></div>
+                                </dl>
+                                <div class="bc-deductions" role="group" aria-label="Commission and charges, percent of gross value">
+                                    <div class="bc-deduction">
+                                        <label for="local_commission_pct" title="Local agent commission">Local agent</label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="number" step="0.01" min="0" max="100" class="form-control text-end" name="local_commission_pct" id="local_commission_pct" value="0.00" oninput="calcTotal()">
+                                            <span class="input-group-text">%</span>
+                                        </div>
+                                    </div>
+                                    <div class="bc-deduction">
+                                        <label for="foreign_commission_pct" title="Foreign agent commission">Foreign agent</label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="number" step="0.01" min="0" max="100" class="form-control text-end" name="foreign_commission_pct" id="foreign_commission_pct" value="0.00" oninput="calcTotal()">
+                                            <span class="input-group-text">%</span>
+                                        </div>
+                                    </div>
+                                    <div class="bc-deduction">
+                                        <label for="early_payment_cost_pct" title="Early payment bank charges">Bank charges</label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="number" step="0.01" min="0" max="100" class="form-control text-end" name="early_payment_cost_pct" id="early_payment_cost_pct" value="0.00" oninput="calcTotal()">
+                                            <span class="input-group-text">%</span>
+                                        </div>
+                                    </div>
                                 </div>
+                                <dl class="bc-ledger">
+                                    <div class="is-deduction"><dt>Commission &amp; charges</dt><dd class="num">− <span class="cur-code">USD</span> <span id="summary_deduction">0.00</span></dd></div>
+                                    <div class="is-total"><dt>Net order value</dt><dd class="num"><span class="cur-code">USD</span> <span id="summary_order_value">0.00</span></dd></div>
+                                    <div><dt>Total cost</dt><dd class="num"><span class="cur-code">USD</span> <span id="summary_total_cost">0.00</span></dd></div>
+                                </dl>
+                                <input type="hidden" name="order_value" id="display_order_value">
+                                <input type="hidden" name="total_costing_value" id="hidden_total_cost">
+                                <input type="hidden" name="profit_amount" id="hidden_profit">
                             </div>
-                        </div>
-                    </div>
 
-                    <div class="section-body pb-2">
-                        <div class="table-responsive">
-                            <table class="table table-bordered costing-table" id="table-style">
-                                <thead>
-                                    <tr>
-                                        <th>Style Information</th>
-                                        <th width="150">Order No</th>
-                                        <th width="100">Qty (pcs)</th>
-                                        <th width="110">Unit Price $</th>
-                                        <th width="110">Amount $</th>
-                                        <th width="140">Shipment Date</th>
-                                        <th width="38"></th>
-                                    </tr>
-                                </thead>
-                                <tbody></tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-
-                {# ── Fabrics ── #}
-                <div class="form-section-card">
-                    <div class="section-header-bar d-flex justify-content-between align-items-center">
-                        <span class="section-title"><i class="fas fa-layer-group me-2"></i>Fabric Consumption</span>
-                        <div class="row-action-btns">
-                            <button type="button" class="btn btn-row-add" onclick="addRow('fabric')" title="Add Row"><i class="fas fa-plus"></i></button>
-                        </div>
-                    </div>
-                    <div class="section-body p-0 pb-2">
-                        <div class="table-responsive">
-                            <table class="table table-hover costing-table mb-0" id="table-fabric">
-                                <thead>
-                                    <tr>
-                                        <th class="ps-4">Item Name</th>
-                                        <th>Description</th>
-                                        <th width="80">Ref</th>
-                                        <th width="70">UOM</th>
-                                        <th width="80">Cons.</th>
-                                        <th width="80">Qty</th>
-                                        <th width="90">Price</th>
-                                        <th width="100">Total $</th>
-                                        <th width="38" class="pe-4"></th>
-                                    </tr>
-                                </thead>
-                                <tbody></tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-
-                {# ── Accessories ── #}
-                <div class="form-section-card">
-                    <div class="section-header-bar d-flex justify-content-between align-items-center flex-wrap gap-2">
-                        <div class="d-flex align-items-center gap-3">
-                            <span class="section-title"><i class="fas fa-puzzle-piece me-2"></i>Materials & Accessories</span>
-                            <div id="template-loader-area" class="d-none align-items-center gap-2 bg-light p-1 rounded-pill border shadow-sm px-2">
-                                <i class="fas fa-file-invoice text-primary ms-1"></i>
-                                <select class="form-select form-select-sm border-0 bg-transparent" id="trims_template_id" style="min-width: 180px; font-size: 0.75rem; box-shadow: none;">
-                                    <option value="">-- Load Trims Template --</option>
-                                </select>
-                                <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1" onclick="applyTrimsTemplate()" style="font-size: 0.7rem; font-weight: 700;">
-                                    <i class="fas fa-magic me-1"></i>Apply
-                                </button>
-                            </div>
-                        </div>
-                        <div class="row-action-btns">
-                            <button type="button" class="btn btn-row-add" onclick="addRow('accessory')" title="Add Row"><i class="fas fa-plus"></i></button>
-                        </div>
-                    </div>
-                    <div class="section-body p-0 pb-2">
-                        <div class="table-responsive">
-                            <table class="table table-hover costing-table mb-0" id="table-accessory">
-                                <thead>
-                                    <tr>
-                                        <th class="ps-4">Description</th>
-                                        <th width="70">UOM</th>
-                                        <th width="80">Cons.</th>
-                                        <th width="80">Qty</th>
-                                        <th width="90">Price</th>
-                                        <th width="100">Total $</th>
-                                        <th width="38" class="pe-4"></th>
-                                    </tr>
-                                </thead>
-                                <tbody></tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-
-                {# ── Wash & Embellishment side by side ── #}
-                <div class="row g-4">
-                    <div class="col-lg-6">
-                        <div class="form-section-card h-100">
-                            <div class="section-header-bar d-flex justify-content-between align-items-center">
-                                <span class="section-title"><i class="fas fa-tint me-2"></i>Wash Treatment</span>
-                                <button type="button" class="btn btn-row-add" onclick="addRow('wash')" title="Add Row"><i class="fas fa-plus"></i></button>
-                            </div>
-                            <div class="section-body p-0 pb-2">
-                                <div class="table-responsive">
-                                    <table class="table table-hover costing-table mb-0" id="table-wash">
-                                        <thead><tr>
-                                            <th class="ps-4">Wash Type</th>
-                                            <th width="80">Qty</th>
-                                            <th width="90">Price</th>
-                                            <th width="100">Total $</th>
-                                            <th width="38" class="pe-4"></th>
-                                        </tr></thead>
-                                        <tbody></tbody>
-                                    </table>
+                            <div class="bc-rail-section">
+                                <div class="bc-profit">
+                                    <span class="label">Profit</span>
+                                    <span class="value num"><span class="cur-code">USD</span><span id="summary_profit">0.00</span></span>
                                 </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-lg-6">
-                        <div class="form-section-card h-100">
-                            <div class="section-header-bar d-flex justify-content-between align-items-center">
-                                <span class="section-title"><i class="fas fa-star me-2"></i>Embellishment</span>
-                                <button type="button" class="btn btn-row-add" onclick="addRow('embl')" title="Add Row"><i class="fas fa-plus"></i></button>
-                            </div>
-                            <div class="section-body p-0 pb-2">
-                                <div class="table-responsive">
-                                    <table class="table table-hover costing-table mb-0" id="table-embl">
-                                        <thead><tr>
-                                            <th class="ps-4">Treatment</th>
-                                            <th width="80">Qty</th>
-                                            <th width="90">Price</th>
-                                            <th width="100">Total $</th>
-                                            <th width="38" class="pe-4"></th>
-                                        </tr></thead>
-                                        <tbody></tbody>
-                                    </table>
+                                <div class="text-end">
+                                    <span class="bc-margin is-idle" id="summary_margin_wrap">
+                                        <i class="fas fa-circle-info" aria-hidden="true"></i><span id="summary_margin_text">Add POs and costs to see the margin</span>
+                                    </span>
+                                    <span id="summary_margin" class="d-none">0.0</span>
                                 </div>
+
+                                <div class="bc-costbar" id="cost-bar" role="img" aria-label="Cost split of net order value"></div>
+                                <ul class="bc-legend" id="cost-legend"></ul>
+                            </div>
+
+                            <div class="bc-rail-section bc-rail-actions">
+                                <button type="button" class="btn btn-bc btn-bc-quiet" onclick="switchToTab('list')">Discard</button>
+                                <button type="submit" class="btn btn-bc btn-bc-primary" id="save-btn">Save sheet</button>
                             </div>
                         </div>
-                    </div>
+                    </aside>
                 </div>
 
-                {# ── Other & CM ── #}
-                <div class="form-section-card mt-4">
-                    <div class="section-header-bar d-flex justify-content-between align-items-center">
-                        <span class="section-title"><i class="fas fa-ellipsis-h me-2"></i>Other Costs & CM</span>
-                        <button type="button" class="btn btn-row-add" onclick="addRow('other')" title="Add Row"><i class="fas fa-plus"></i></button>
-                    </div>
-                    <div class="section-body p-0 pb-2">
-                        <div class="table-responsive">
-                            <table class="table table-hover costing-table mb-0" id="table-other">
-                                <thead>
-                                    <tr>
-                                        <th class="ps-4">Description</th>
-                                        <th width="70">UOM</th>
-                                        <th width="80">Qty</th>
-                                        <th width="90">Price</th>
-                                        <th width="100">Total $</th>
-                                        <th width="38" class="pe-4"></th>
-                                    </tr>
-                                </thead>
-                                <tbody></tbody>
-                            </table>
-                        </div>
-                    </div>
+                {# Compact summary that stays in view below 1600px, where the rail sits under the form #}
+                <div class="bc-dock" aria-label="Sheet totals">
+                    <dl>
+                        <div><dt>Net order value</dt><dd class="num"><span class="cur-code">USD</span> <span id="dock_net">0.00</span></dd></div>
+                        <div><dt>Total cost</dt><dd class="num"><span class="cur-code">USD</span> <span id="dock_cost">0.00</span></dd></div>
+                        <div><dt>Profit</dt><dd class="num"><span class="cur-code">USD</span> <span id="dock_profit">0.00</span> <span class="bc-margin is-idle" id="dock_margin"></span></dd></div>
+                    </dl>
+                    <a href="#h-summary" class="btn btn-bc btn-bc-quiet">Summary</a>
+                    <button type="submit" class="btn btn-bc btn-bc-primary">Save</button>
                 </div>
-
-                {# ── Sticky Summary ── #}
-                <div class="sticky-summary-bar mt-4 shadow-lg border">
-                    <div class="d-flex align-items-center flex-wrap gap-4">
-                        <div class="summary-value-block">
-                            <div class="sv-label text-danger fw-bold">Calculated Cost</div>
-                            <div class="sv-amount text-danger">$ <span id="summary_total_cost">0.00</span></div>
-                            <input type="hidden" name="total_costing_value" id="hidden_total_cost">
-                        </div>
-                        <div class="vr opacity-10"></div>
-                        <div class="summary-value-block">
-                            <div class="sv-label text-success fw-bold">Effective Value</div>
-                            <div class="sv-amount text-success">$ <span id="summary_order_value">0.00</span></div>
-                        </div>
-                        <div class="vr opacity-10"></div>
-                        <div class="summary-value-block">
-                            <div class="sv-label text-primary fw-bold">Projected Profit</div>
-                            <div class="sv-amount text-primary">$ <span id="summary_profit">0.00</span></div>
-                            <input type="hidden" name="profit_amount" id="hidden_profit">
-                        </div>
-                        <div class="vr opacity-10"></div>
-                        <div class="summary-value-block">
-                            <div class="sv-label fw-bold" style="color:#6366f1;">Gross Margin</div>
-                            <div class="sv-amount" style="color:#6366f1;"><span id="summary_margin">0.0</span>%</div>
-                        </div>
-                        <div class="ms-auto d-flex gap-2">
-                            <button type="button" class="btn btn-outline-secondary rounded-pill px-4 shadow-sm" onclick="switchToTab('list')">
-                                <i class="fas fa-times me-2"></i>Discard
-                            </button>
-                            <button type="submit" class="btn btn-primary rounded-pill px-5 fw-bold shadow-sm" id="save-btn">
-                                <i class="fas fa-cloud-upload-alt me-2"></i>Publish Sheet
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
             </form>
-        </div>{# /entry-pane #}
+        </div>
 
-    </div>{# /tab-content #}
+    </div>
 </div>
 
-{# ─── Delete Confirm Modal ─── #}
-<div class="modal fade" id="deleteModal" tabindex="-1">
+{# ─── Delete confirmation ─── #}
+<div class="modal fade bc-modal" id="deleteModal" tabindex="-1" aria-labelledby="deleteModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-sm">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-body text-center p-4">
-                <div class="text-danger mb-3"><i class="fas fa-exclamation-triangle fa-3x opacity-75"></i></div>
-                <h5 class="mb-1 fw-bold">Delete Costing?</h5>
-                <p class="text-muted small mb-4">This will permanently delete the costing sheet for <strong id="delete-sheet-label"></strong>. This cannot be undone.</p>
-                <div class="d-flex justify-content-center gap-2">
-                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" class="btn btn-danger rounded-pill px-4 fw-bold" id="confirmDeleteBtn">
-                        <i class="fas fa-trash me-1"></i>Delete
-                    </button>
+        <div class="modal-content" style="border:1px solid var(--bc-line); border-radius:12px;">
+            <div class="modal-body p-4">
+                <h2 class="h5 fw-semibold mb-2" id="deleteModalTitle">Delete this costing sheet?</h2>
+                <p class="mb-4" style="color:var(--bc-ink-2); font-size:.9rem;">The sheet for <strong id="delete-sheet-label"></strong> and all its cost lines will be deleted. The production orders are not affected.</p>
+                <div class="d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Keep sheet</button>
+                    <button type="button" class="btn btn-danger fw-semibold" id="confirmDeleteBtn">Delete sheet</button>
                 </div>
             </div>
         </div>
@@ -819,16 +818,18 @@
 
 {# ─── Toast ─── #}
 <div class="toast-container position-fixed bottom-0 end-0 p-3">
-    <div id="systemToast" class="toast align-items-center text-white border-0" role="alert" aria-live="assertive" aria-atomic="true">
+    <div id="systemToast" class="toast align-items-center text-white border-0" role="status" aria-live="polite" aria-atomic="true">
         <div class="d-flex">
             <div class="toast-body fw-semibold" id="systemToastBody"></div>
-            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
         </div>
     </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
 /* ─────────────────────────────────────────────
    BULK COSTING — Interaction Script
@@ -836,6 +837,28 @@
 let counters = { style: 0, fabric: 0, accessory: 0, wash: 0, embl: 0, other: 0 };
 let currentMode = 'list';
 let deleteTargetId = null;
+
+// Production orders that can feed a costing (source of style / qty / price / shipment date)
+const PRODUCTION_ORDERS = {{ dropdowns.production_orders|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }};
+const PO_BY_ID = Object.fromEntries(PRODUCTION_ORDERS.map(po => [String(po.po_id), po]));
+let sheetCurrency = null;
+
+function esc(v) {
+    return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// Source and supplier cells: free text, with suggestions from #dl-sources / #dl-suppliers
+function sourceCell(group, count, data) {
+    return `<td><input type="text" class="form-control form-control-sm" list="dl-sources" name="${group}[${count}][material_source]" value="${esc(data?.material_source || '')}" placeholder="Source" aria-label="Source"></td>`;
+}
+function supplierCell(group, count, data) {
+    return `<td><input type="text" class="form-control form-control-sm" list="dl-suppliers" name="${group}[${count}][supplier_name]" value="${esc(data?.supplier_name || '')}" placeholder="Supplier" aria-label="Supplier"></td>`;
+}
+
+function setCurrency(code) {
+    sheetCurrency = code || null;
+    document.querySelectorAll('.cur-code').forEach(el => el.textContent = code || 'USD');
+}
 
 const toastEl   = document.getElementById('systemToast');
 const toastBody = document.getElementById('systemToastBody');
@@ -889,46 +912,67 @@ function addRow(type, data = null, afterTr = null) {
     const acts = rowActions(type);
 
     if (type === 'style') {
-        html = `<tr>
+        if (!data) return; // order lines only come from a production order
+        const linked = !!data.po_id;
+        const qty = Number(data.quantity || 0);
+        const price = Number(data.unit_price || 0);
+        const ship = data.shipment_date ? new Date(data.shipment_date + 'T00:00:00') : null;
+        html = `<tr data-po-id="${esc(data.po_id || '')}">
             <td>
-                <div class="fw-bold" style="font-size:0.85rem;">${data?.style_code || 'N/A'}</div>
-                <div class="text-muted small">${data?.style_name || 'N/A'}</div>
-                <input type="hidden" name="styles[${count}][style_id]" value="${data?.style_id || ''}">
+                <div class="fw-semibold code">${esc(data.style_code || 'Unknown style')}</div>
+                <div class="small ink-3">${esc(data.style_name || '')}${data.buyer_name ? ', ' + esc(data.buyer_name) : ''}</div>
+                <input type="hidden" name="styles[${count}][po_id]" value="${esc(data.po_id || '')}">
+                <input type="hidden" name="styles[${count}][style_id]" value="${esc(data.style_id || '')}">
+                <input type="hidden" name="styles[${count}][order_no]" value="${esc(data.po_number || data.order_no || '')}">
+                <input type="hidden" class="qty-input" value="${qty}">
+                <input type="hidden" class="price-input" value="${price}">
             </td>
-            <td><input type="text" class="form-control form-control-sm" name="styles[${count}][order_no]" value="${data?.order_no || ''}" placeholder="Order No"></td>
-            <td><input type="number" class="form-control form-control-sm qty-input" name="styles[${count}][quantity]" value="${data?.quantity || ''}" onchange="calcTotal()" placeholder="0"></td>
-            <td><input type="number" step="0.0001" class="form-control form-control-sm price-input" name="styles[${count}][unit_price]" value="${data?.unit_price || ''}" onchange="calcTotal()" placeholder="0.0000"></td>
-            <td><input type="text" class="form-control form-control-sm amount-display readonly-cell" readonly placeholder="0.00"></td>
-            <td><input type="date" class="form-control form-control-sm" name="styles[${count}][shipment_date]" value="${data?.shipment_date || ''}"></td>
+            <td>
+                <span class="fw-semibold code">${esc(data.po_number || data.order_no || '')}</span>
+                ${linked ? '' : '<div class="small text-danger mt-1"><i class="fas fa-unlink me-1" aria-hidden="true"></i>Not linked to a PO. Remove it and pick the PO again.</div>'}
+            </td>
+            <td class="r num">${qty.toLocaleString()}</td>
+            <td class="r num">${price.toFixed(4)}</td>
+            <td class="r num fw-semibold amount-display">0.00</td>
+            <td class="num">${ship && !isNaN(ship) ? ship.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}</td>
             <td class="text-center">
-                <button type="button" class="btn-row-del" onclick="removeRow(this)" title="Remove row">
-                    <i class="fas fa-times"></i>
+                <button type="button" class="btn-row-del" onclick="deselectOrder('${esc(data.po_id || '')}')" title="Remove ${esc(data.po_number || 'PO')}" aria-label="Remove ${esc(data.po_number || 'PO')}">
+                    <i class="fas fa-times" aria-hidden="true"></i>
                 </button>
             </td>
         </tr>`;
     } else if (type === 'fabric') {
         html = `<tr>
-            <td><input type="text" class="form-control form-control-sm" name="fabrics[${count}][item_name]" value="${data?.item_name || ''}" placeholder="Item name"></td>
-            <td><input type="text" class="form-control form-control-sm" name="fabrics[${count}][description]" value="${data?.description || ''}" placeholder="Description"></td>
-            <td><input type="text" class="form-control form-control-sm" name="fabrics[${count}][fabric_ref]" value="${data?.fabric_ref || ''}" placeholder="Ref"></td>
-            <td><input type="text" class="form-control form-control-sm" name="fabrics[${count}][uom]" value="${data?.uom || 'Yds'}" placeholder="Yds"></td>
-            <td><input type="number" step="0.0001" class="form-control form-control-sm cons-input" name="fabrics[${count}][consumption]" value="${data?.consumption || ''}" onchange="calcTotal()" placeholder="0"></td>
-            <td><input type="number" step="0.01" class="form-control form-control-sm qty-row-input" name="fabrics[${count}][quantity]" value="${data?.quantity || ''}" onchange="calcTotal()" placeholder="0"></td>
-            <td><input type="number" step="0.001" class="form-control form-control-sm price-row-input" name="fabrics[${count}][unit_price]" value="${data?.unit_price || ''}" onchange="calcTotal()" placeholder="0.000"></td>
-            <td><input type="text" class="form-control form-control-sm total-display readonly-cell" readonly placeholder="0.00"></td>
+            <td><input type="text" class="form-control form-control-sm" name="fabrics[${count}][item_name]" value="${esc(data?.item_name || '')}" placeholder="e.g. Cotton twill"></td>
+            <td><input type="text" class="form-control form-control-sm" name="fabrics[${count}][description]" value="${esc(data?.description || '')}" placeholder="Description"></td>
+            <td><input type="text" class="form-control form-control-sm" name="fabrics[${count}][fabric_ref]" value="${esc(data?.fabric_ref || '')}" placeholder="Ref"></td>
+            ${sourceCell('fabrics', count, data)}
+            <td><input type="text" class="form-control form-control-sm" name="fabrics[${count}][uom]" value="${esc(data?.uom || 'Yds')}" placeholder="Yds"></td>
+            <td><input type="number" step="0.0001" class="form-control form-control-sm cons-input" name="fabrics[${count}][consumption]" value="${data?.consumption ? +data.consumption : ''}" oninput="calcTotal()" placeholder="0"></td>
+            <td><input type="number" class="form-control form-control-sm qty-row-input is-derived text-end" name="fabrics[${count}][quantity]" value="${data?.quantity ? +data.quantity : ''}" readonly tabindex="-1" title="Cons. × order quantity, rounded up" placeholder="0"></td>
+            <td><input type="number" step="0.001" class="form-control form-control-sm price-row-input" name="fabrics[${count}][unit_price]" value="${data?.unit_price ? +data.unit_price : ''}" oninput="calcTotal()" placeholder="0.000"></td>
+            <td><input type="text" class="form-control form-control-sm total-display is-derived" tabindex="-1" aria-label="Row total" readonly placeholder="0.00"></td>
+            ${supplierCell('fabrics', count, data)}
             <td class="text-center">${acts}</td>
         </tr>`;
     } else {
         const nameField = type === 'wash' ? 'wash_type' : (type === 'embl' ? 'embl_name' : 'description');
         const hasUom    = (type === 'accessory' || type === 'other');
         const hasCons   = (type === 'accessory');
+        const hasSupplier = (type === 'accessory' || type === 'other');
         html = `<tr>
-            <td><input type="text" class="form-control form-control-sm" name="${type}s[${count}][${nameField}]" value="${data?.[nameField] || ''}" placeholder="${type === 'wash' ? 'Wash type' : type === 'embl' ? 'Embl. name' : 'Description'}"></td>
-            ${hasUom  ? `<td><input type="text" class="form-control form-control-sm" name="${type}s[${count}][uom]" value="${data?.uom || 'Pcs'}" placeholder="UOM"></td>` : ''}
-            ${hasCons ? `<td><input type="number" step="0.0001" class="form-control form-control-sm cons-input" name="${type}s[${count}][consumption]" value="${data?.consumption || ''}" onchange="calcTotal()" placeholder="0"></td>` : ''}
-            <td><input type="number" class="form-control form-control-sm qty-row-input" name="${type}s[${count}][quantity]" value="${data?.quantity || ''}" onchange="calcTotal()" placeholder="0"></td>
-            <td><input type="number" step="0.01" class="form-control form-control-sm price-row-input" name="${type}s[${count}][unit_price]" value="${data?.unit_price || ''}" onchange="calcTotal()" placeholder="0.00"></td>
-            <td><input type="text" class="form-control form-control-sm total-display readonly-cell" readonly placeholder="0.00"></td>
+            <td><input type="text" class="form-control form-control-sm" name="${type}s[${count}][${nameField}]" value="${esc(data?.[nameField] || '')}" placeholder="${type === 'wash' ? 'e.g. Enzyme wash' : type === 'embl' ? 'e.g. Screen print' : (type === 'other' ? 'e.g. CM, testing, freight' : 'e.g. Main label')}"></td>
+            ${hasCons ? sourceCell(`${type}s`, count, data) : ''}
+            ${hasUom  ? `<td><input type="text" class="form-control form-control-sm" name="${type}s[${count}][uom]" value="${esc(data?.uom || 'Pcs')}" placeholder="UOM"></td>` : ''}
+            ${hasCons ? `<td><input type="number" step="0.0001" class="form-control form-control-sm cons-input" name="${type}s[${count}][consumption]" value="${data?.consumption ? +data.consumption : ''}" oninput="calcTotal()" placeholder="0"></td>` : ''}
+            ${hasCons
+                ? `<td><input type="number" class="form-control form-control-sm qty-row-input is-derived text-end" name="${type}s[${count}][quantity]" value="${data?.quantity ? +data.quantity : ''}" readonly tabindex="-1" title="Cons. × order quantity, rounded up" placeholder="0"></td>`
+                : (type === 'wash' || type === 'embl')
+                ? `<td><input type="number" class="form-control form-control-sm qty-row-input is-derived text-end per-garment" name="${type}s[${count}][quantity]" value="${data?.quantity ? +data.quantity : ''}" readonly tabindex="-1" title="One per garment: the order quantity" placeholder="0"></td>`
+                : `<td><input type="number" class="form-control form-control-sm qty-row-input" name="${type}s[${count}][quantity]" value="${data?.quantity ? +data.quantity : ''}" oninput="calcTotal()" placeholder="0"></td>`}
+            <td><input type="number" step="0.01" class="form-control form-control-sm price-row-input" name="${type}s[${count}][unit_price]" value="${data?.unit_price ? +data.unit_price : ''}" oninput="calcTotal()" placeholder="0.00"></td>
+            <td><input type="text" class="form-control form-control-sm total-display is-derived" tabindex="-1" aria-label="Row total" readonly placeholder="0.00"></td>
+            ${hasSupplier ? supplierCell(`${type}s`, count, data) : ''}
             <td class="text-center">${acts}</td>
         </tr>`;
     }
@@ -941,103 +985,287 @@ function addRow(type, data = null, afterTr = null) {
     calcTotal();
 }
 
-// Add style line from entry facility
-function addStyleOrderLine() {
-    const styleEl = document.getElementById('entry_style_id');
-    const orderNo = document.getElementById('entry_order_no').value;
-    const qty = document.getElementById('entry_quantity').value;
-    const price = document.getElementById('entry_unit_price').value;
-    const date = document.getElementById('entry_shipment_date').value;
+/* ── Header: Style (multi) → PO Number (multi) → order lines ── */
+const $styleSel = $('#hdr_style_ids');
+const $poSel    = $('#hdr_po_ids');
+let poSelectionOrder = []; // keeps lines in the order POs were picked
 
-    if (!styleEl.value) { showToast('Please select a style.', 'warning'); return; }
-    if (!orderNo) { showToast('Please enter an order number.', 'warning'); return; }
-
-    const opt = styleEl.selectedOptions[0];
-    addRow('style', {
-        style_id: styleEl.value,
-        style_code: opt.dataset.code,
-        style_name: opt.dataset.name,
-        order_no: orderNo,
-        quantity: qty,
-        unit_price: price,
-        shipment_date: date
-    });
-
-    // Clear entry
-    document.getElementById('entry_order_no').value = '';
-    document.getElementById('entry_quantity').value = '';
-    document.getElementById('entry_unit_price').value = '';
-    document.getElementById('entry_shipment_date').value = '';
-    $(styleEl).val('').trigger('change');
-    showToast('Order line added!', 'success');
+function poOptionLabel(po) {
+    const costed = po.costing_ids.length ? ` (costed #${po.costing_ids.join(', #')})` : '';
+    return `${po.po_number} — ${po.style_code || '?'} · ${po.buyer_name || 'No buyer'} · ${Number(po.quantity).toLocaleString()} pcs · ${po.currency_code}${costed}`;
 }
 
+// Rebuild PO Number options: POs of the selected styles (all POs when no style is selected)
+function buildPoOptions() {
+    const styles = ($styleSel.val() || []).map(String);
+    const selected = ($poSel.val() || []).map(String);
+    const visible = PRODUCTION_ORDERS.filter(po =>
+        !styles.length || styles.includes(String(po.style_id)) || selected.includes(String(po.po_id)));
+
+    $poSel.empty();
+    visible.forEach(po => {
+        const opt = new Option(poOptionLabel(po), po.po_id, false, selected.includes(String(po.po_id)));
+        $poSel.append(opt);
+    });
+    $poSel.trigger('change.select2');
+}
+
+function selectedOrders() {
+    const ids = ($poSel.val() || []).map(String);
+    poSelectionOrder = poSelectionOrder.filter(id => ids.includes(id)).concat(ids.filter(id => !poSelectionOrder.includes(id)));
+    return poSelectionOrder.map(id => PO_BY_ID[id]).filter(Boolean);
+}
+
+// Rebuild the order-line table and header defaults from the selected POs
+function syncOrderLines() {
+    const orders = selectedOrders();
+    const tbody = document.querySelector('#table-style tbody');
+    tbody.innerHTML = '';
+    counters.style = 0;
+
+    if (!orders.length) {
+        tbody.innerHTML = `<tr class="empty-row"><td colspan="7" class="text-center text-muted py-4">
+            Pick one or more PO numbers in Sheet details. Each PO adds a line here.</td></tr>`;
+        document.getElementById('allocation_no').value = '';
+        setCurrency(null);
+        calcTotal();
+        return;
+    }
+
+    orders.forEach(po => addRow('style', po));
+    setCurrency(orders[0].currency_code);
+
+    const factory = document.getElementById('factory_id');
+    if (!factory.value && orders[0].factory_id) factory.value = orders[0].factory_id;
+
+    const buyer = document.getElementById('buyer_id');
+    if (!buyer.value && orders[0].buyer_id) {
+        buyer.value = orders[0].buyer_id;
+        buyer.dispatchEvent(new Event('change'));
+    }
+
+    document.getElementById('allocation_no').value =
+        [...new Set(orders.map(po => po.allocation_number).filter(Boolean))].join(', ');
+    calcTotal();
+}
+
+function deselectOrder(poId) {
+    $poSel.val(($poSel.val() || []).filter(id => String(id) !== String(poId))).trigger('change');
+}
+
+// Validate each PO as it is picked: one currency per costing; warn on other buyer / already costed
+$poSel.on('select2:select', function (e) {
+    const po = PO_BY_ID[String(e.params.data.id)];
+    if (!po) return;
+    const others = selectedOrders().filter(o => o.po_id !== po.po_id);
+
+    if (others.length && others[0].currency_code !== po.currency_code) {
+        showToast(`${po.po_number} is in ${po.currency_code}; selected POs are in ${others[0].currency_code}. Use one currency per costing.`, 'danger');
+        $poSel.val(($poSel.val() || []).filter(id => String(id) !== String(po.po_id))).trigger('change');
+        return;
+    }
+
+    const buyerVal = document.getElementById('buyer_id').value;
+    if (buyerVal && po.buyer_id && String(po.buyer_id) !== buyerVal) {
+        showToast(`Note: ${po.po_number} belongs to ${po.buyer_name}, a different buyer.`, 'warning');
+    } else if (po.costing_ids.length) {
+        showToast(`Note: ${po.po_number} is already used in costing #${po.costing_ids.join(', #')}.`, 'warning');
+    }
+
+    // Keep the Style field in step with the POs picked
+    const styles = ($styleSel.val() || []).map(String);
+    if (po.style_id && !styles.includes(String(po.style_id))) {
+        $styleSel.val([...styles, String(po.style_id)]).trigger('change.select2');
+    }
+});
+
+$poSel.on('change', syncOrderLines);
+
+// Removing a style drops its POs (clearing all styles clears all POs); adding a style lists its POs
+$styleSel.on('change', function () {
+    const styles = ($styleSel.val() || []).map(String);
+    const keep = ($poSel.val() || []).filter(id => styles.includes(String(PO_BY_ID[String(id)]?.style_id)));
+    $poSel.val(keep);
+    buildPoOptions();
+    syncOrderLines();
+});
+
+// Each cost section keeps at least one row, so its + button is always there:
+// removing the last row replaces it with a blank one (blank rows are not saved).
 function removeRow(btn) {
-    btn.closest('tr').remove();
+    const tr = btn.closest('tr');
+    const tbody = tr.parentElement;
+    const type = tr.closest('table')?.id.replace('table-', '');
+    if (tbody.rows.length === 1 && type && type !== 'style') {
+        addRow(type, null, tr);
+    }
+    tr.remove();
     calcTotal();
 }
 
 /* ── Calculation ── */
+const COST_CATEGORIES = [
+    { type: 'fabric',    label: 'Fabric',             color: 'var(--cat-fabric)' },
+    { type: 'accessory', label: 'Trims & accessories', color: 'var(--cat-accessory)' },
+    { type: 'wash',      label: 'Wash',               color: 'var(--cat-wash)' },
+    { type: 'embl',      label: 'Embellishment',      color: 'var(--cat-embl)' },
+    { type: 'other',     label: 'Other costs & CM',   color: 'var(--cat-other)' },
+];
+const MARGIN_TARGET = 10; // % margin regarded as healthy
+
+function setText(id, text) { const el = document.getElementById(id); if (el) el.textContent = text; }
+
+// Same rule as BulkCostingService::itemQuantity(): rounding first stops float noise (0.3 × 900 = 270.00000000000006) from adding a unit
+function itemQuantity(cons, orderQty) {
+    if (cons <= 0 || orderQty <= 0) return 0;
+    return Math.ceil(Math.round(cons * orderQty * 1e6) / 1e6);
+}
+
 function calcTotal() {
-    let totalOrderValue = 0, totalCostingValue = 0;
+    let grossValue = 0, orderQty = 0;
+    document.querySelectorAll('#table-style tbody tr[data-po-id]').forEach(row => {
+        const qty = parseFloat(row.querySelector('.qty-input')?.value) || 0;
+        const amt = qty * (parseFloat(row.querySelector('.price-input')?.value) || 0);
+        const disp = row.querySelector('.amount-display');
+        if (disp) disp.textContent = fmt(amt);
+        grossValue += amt;
+        orderQty += qty;
+    });
+    setText('subtotal-style', fmt(grossValue));
 
-    document.querySelectorAll('#table-style tbody tr').forEach(row => {
-        const qty   = parseFloat(row.querySelector('.qty-input')?.value) || 0;
-        const price = parseFloat(row.querySelector('.price-input')?.value) || 0;
-        const amt   = qty * price;
-        const disp  = row.querySelector('.amount-display');
-        if (disp) disp.value = amt.toFixed(2);
-        totalOrderValue += amt;
+    // Item quantity = Cons. × total order quantity, rounded up to whole purchase units
+    document.querySelectorAll('.order-qty-ref').forEach(el => el.textContent = orderQty.toLocaleString());
+    COST_CATEGORIES.forEach(({ type }) => {
+        document.querySelectorAll(`#table-${type} tbody tr`).forEach(row => {
+            const consEl = row.querySelector('.cons-input');
+            const qtyEl = row.querySelector('.qty-row-input');
+            if (!qtyEl) return;
+            if (qtyEl.classList.contains('per-garment')) {
+                qtyEl.value = orderQty || ''; // wash / embellishment: one per garment
+            } else if (consEl) {
+                qtyEl.value = itemQuantity(parseFloat(consEl.value) || 0, orderQty) || '';
+            }
+        });
     });
 
-    document.querySelectorAll('.costing-table:not(#table-style) tbody tr').forEach(row => {
-        const qty   = parseFloat(row.querySelector('.qty-row-input')?.value) || 0;
-        const price = parseFloat(row.querySelector('.price-row-input')?.value) || 0;
-        const total = qty * price;
-        const disp  = row.querySelector('.total-display');
-        if (disp) disp.value = total.toFixed(2);
-        totalCostingValue += total;
+    const costs = {};
+    COST_CATEGORIES.forEach(({ type }) => {
+        let sum = 0;
+        document.querySelectorAll(`#table-${type} tbody tr`).forEach(row => {
+            const total = (parseFloat(row.querySelector('.qty-row-input')?.value) || 0) * (parseFloat(row.querySelector('.price-row-input')?.value) || 0);
+            const disp = row.querySelector('.total-display');
+            if (disp) disp.value = fmt(total);
+            sum += total;
+        });
+        costs[type] = sum;
+        setText(`subtotal-${type}`, fmt(sum));
     });
+    const totalCost = Object.values(costs).reduce((a, b) => a + b, 0);
 
     const dedPct = ['local_commission_pct','foreign_commission_pct','early_payment_cost_pct']
-        .reduce((acc, n) => acc + (parseFloat(document.getElementById(n)?.value) || 0), 0);
-    const netOrderValue = totalOrderValue * (1 - dedPct / 100);
-    const profit  = netOrderValue - totalCostingValue;
-    const margin  = netOrderValue > 0 ? (profit / netOrderValue * 100) : 0;
+        .reduce((acc, n) => acc + Math.min(100, Math.max(0, parseFloat(document.getElementById(n)?.value) || 0)), 0);
+    const deduction = grossValue * dedPct / 100;
+    const netValue  = grossValue - deduction;
+    const profit    = netValue - totalCost;
+    const margin    = netValue > 0 ? (profit / netValue * 100) : 0;
 
-    document.getElementById('display_order_value').value  = netOrderValue.toFixed(2);
-    document.getElementById('summary_order_value').innerText = fmt(netOrderValue);
-    document.getElementById('summary_total_cost').innerText  = fmt(totalCostingValue);
-    document.getElementById('summary_profit').innerText      = fmt(profit);
-    document.getElementById('summary_margin').innerText      = margin.toFixed(1);
-    document.getElementById('hidden_total_cost').value = totalCostingValue;
-    document.getElementById('hidden_profit').value     = profit;
+    setText('summary_gross', fmt(grossValue));
+    setText('summary_deduction', fmt(deduction));
+    setText('summary_order_value', fmt(netValue));
+    setText('summary_total_cost', fmt(totalCost));
+    setText('summary_profit', (profit < 0 ? '−' : '') + fmt(Math.abs(profit)));
+    setText('summary_margin', margin.toFixed(1));
+    document.getElementById('display_order_value').value = netValue.toFixed(2);
+    document.getElementById('hidden_total_cost').value   = totalCost.toFixed(2);
+    document.getElementById('hidden_profit').value       = profit.toFixed(2);
 
-    // Colour margin
-    const marginEl = document.getElementById('summary_margin').parentElement;
-    if (margin >= 10) marginEl.style.color = '#198754';
-    else if (margin >= 0) marginEl.style.color = '#d97706';
-    else marginEl.style.color = '#dc3545';
+    // Margin status: icon + words, not colour alone
+    const wrap = document.getElementById('summary_margin_wrap');
+    let state, icon, text;
+    if (netValue <= 0)        { state = 'idle'; icon = 'fa-circle-info';          text = 'Select PO numbers to see the margin'; }
+    else if (totalCost <= 0)  { state = 'idle'; icon = 'fa-circle-info';          text = 'Add cost lines to see the margin'; }
+    else if (profit < 0)      { state = 'loss'; icon = 'fa-circle-xmark';         text = `${margin.toFixed(1)}% margin, costs exceed the net value`; }
+    else if (margin < MARGIN_TARGET) { state = 'thin'; icon = 'fa-triangle-exclamation'; text = `${margin.toFixed(1)}% margin, below ${MARGIN_TARGET}%`; }
+    else                      { state = 'good'; icon = 'fa-circle-check';         text = `${margin.toFixed(1)}% margin`; }
+    wrap.className = `bc-margin is-${state}`;
+    wrap.querySelector('i').className = `fas ${icon}`;
+    setText('summary_margin_text', text);
+
+    // Sticky dock (narrower screens)
+    setText('dock_net', fmt(netValue));
+    setText('dock_cost', fmt(totalCost));
+    setText('dock_profit', (profit < 0 ? '−' : '') + fmt(Math.abs(profit)));
+    const dockMargin = document.getElementById('dock_margin');
+    if (dockMargin) {
+        dockMargin.className = `bc-margin is-${state}`;
+        dockMargin.innerHTML = state === 'idle' ? '' : `<i class="fas ${icon}" aria-hidden="true"></i>${margin.toFixed(1)}%`;
+    }
+
+    renderCostBar(costs, totalCost, netValue);
+}
+
+// Cost split of the net order value; the empty track is what is left as profit
+function renderCostBar(costs, totalCost, netValue) {
+    const bar = document.getElementById('cost-bar');
+    const legend = document.getElementById('cost-legend');
+    const cur = sheetCurrency || 'USD';
+    const base = Math.max(netValue, totalCost); // over budget: the bar fills completely
+    const share = v => base > 0 ? (v / base * 100) : 0;
+
+    bar.innerHTML = COST_CATEGORIES
+        .filter(c => costs[c.type] > 0)
+        .map(c => `<span style="width:${share(costs[c.type]).toFixed(3)}%;background:${c.color}" title="${esc(c.label)}: ${cur} ${fmt(costs[c.type])} (${share(costs[c.type]).toFixed(1)}%)"></span>`)
+        .join('');
+
+    const rows = COST_CATEGORIES.map(c => `
+        <li class="${costs[c.type] > 0 ? '' : 'is-zero'}">
+            <span class="swatch" style="background:${c.color}" aria-hidden="true"></span>
+            <span>${esc(c.label)}</span>
+            <span class="amt num">${fmt(costs[c.type])}</span>
+            <span class="share num">${share(costs[c.type]).toFixed(1)}%</span>
+        </li>`);
+    const remaining = netValue - totalCost;
+    rows.push(`
+        <li class="is-remaining">
+            <span class="swatch" aria-hidden="true"></span>
+            <span>${remaining >= 0 ? 'Left as profit' : 'Over net value'}</span>
+            <span class="amt num">${fmt(Math.abs(remaining))}</span>
+            <span class="share num">${netValue > 0 ? (Math.abs(remaining) / base * 100).toFixed(1) + '%' : '—'}</span>
+        </li>`);
+    legend.innerHTML = rows.join('');
+
+    bar.setAttribute('aria-label', netValue > 0
+        ? `Costs take ${share(totalCost).toFixed(1)}% of the net order value of ${cur} ${fmt(netValue)}`
+        : 'No net order value yet');
 }
 
 function fmt(n) {
     return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+function setStatusBadge(status) {
+    const el = document.getElementById('form-status-badge');
+    const labels = { new: 'New', draft: 'Draft', approved: 'Approved', rejected: 'Rejected' };
+    el.className = `bc-status bc-status--${labels[status] ? status : 'draft'} ms-auto`;
+    el.textContent = labels[status] || 'Draft';
+}
+
 /* ── Reset ── */
 function resetForm() {
     document.getElementById('bulkCostingForm').reset();
     document.getElementById('current_id').value = '';
-    document.getElementById('form-status-badge').textContent = 'NEW';
-    document.getElementById('form-status-badge').className = 'badge bg-light text-muted border';
-    document.getElementById('save-btn').innerHTML = '<i class="fas fa-save me-2"></i>Save Sheet';
+    setStatusBadge('new');
+    document.getElementById('save-btn').textContent = 'Save sheet';
     ['fabric','accessory','wash','embl','other'].forEach(t => {
         document.querySelector(`#table-${t} tbody`).innerHTML = '';
         counters[t] = 0;
     });
-    // For style table, we also clear it (user wants display-only table updated by facility)
-    document.querySelector('#table-style tbody').innerHTML = '';
-    counters['style'] = 0;
+    // Clear header Style / PO Number selections (also empties the order-line table)
+    poSelectionOrder = [];
+    $styleSel.val([]);
+    $poSel.val([]);
+    buildPoOptions();
+    syncOrderLines();
 
     addRow('fabric'); addRow('accessory');
     addRow('wash'); addRow('embl'); addRow('other');
@@ -1055,20 +1283,46 @@ async function loadEdit(id) {
 
         resetForm();
         document.getElementById('current_id').value = id;
-        document.getElementById('form-status-badge').textContent = (data.status === 'approved') ? 'APPROVED' : 'DRAFT';
-        document.getElementById('form-status-badge').className   = (data.status === 'approved')
-            ? 'badge bg-success bg-opacity-10 text-success border border-success border-opacity-25'
-            : 'badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25';
-        document.getElementById('save-btn').innerHTML = '<i class="fas fa-save me-2"></i>Update Sheet';
+        setStatusBadge(data.status || 'draft');
+        document.getElementById('save-btn').textContent = 'Save changes';
 
         const form = document.getElementById('bulkCostingForm');
-        ['factory_id','style_id','buyer_id','allocation_no','sc_no','job_no','costing_date',
+        ['factory_id','buyer_id','allocation_no','sc_no','job_no','costing_date',
          'local_commission_pct','foreign_commission_pct','early_payment_cost_pct'].forEach(f => {
             if (form[f]) form[f].value = data[f] ?? '';
         });
+        if (data.buyer_id) loadTemplatesForBuyer(data.buyer_id);
 
-        // Fill line items
-        const map = { style: data.styles, fabric: data.fabrics, accessory: data.accessories,
+        // Header Style / PO Number from the saved lines (POs show their current values)
+        const lines = (data.styles || []).filter(l => l.po_id);
+        lines.forEach(line => {
+            const key = String(line.po_id);
+            if (!PO_BY_ID[key]) {
+                // PO no longer offered (e.g. cancelled): keep it selectable from the saved line
+                const po = { po_id: line.po_id, po_number: line.po_number || line.order_no, allocation_number: line.allocation_number,
+                             style_id: line.style_id, style_code: line.style_code, style_name: line.style_name,
+                             buyer_id: data.buyer_id, buyer_name: data.buyer_name, factory_id: data.factory_id,
+                             quantity: line.quantity, unit_price: line.unit_price, shipment_date: line.shipment_date,
+                             currency_code: data.currency || 'USD', costing_ids: [] };
+                PRODUCTION_ORDERS.push(po);
+                PO_BY_ID[key] = po;
+            }
+            if (line.style_id && !$styleSel.find(`option[value="${line.style_id}"]`).length) {
+                $styleSel.append(new Option(`${line.style_code || line.style_id} — ${line.style_name || ''}`, line.style_id));
+            }
+        });
+        poSelectionOrder = lines.map(l => String(l.po_id));
+        $styleSel.val([...new Set(lines.map(l => String(l.style_id)).filter(v => v && v !== 'null'))]);
+        $poSel.val(poSelectionOrder);
+        buildPoOptions();
+        $poSel.val(poSelectionOrder).trigger('change.select2');
+        $styleSel.trigger('change.select2');
+        syncOrderLines();
+        // Saved header values win over the PO defaults applied by syncOrderLines
+        ['factory_id','buyer_id','allocation_no'].forEach(f => { if (data[f]) form[f].value = data[f]; });
+
+        // Cost item lines
+        const map = { fabric: data.fabrics, accessory: data.accessories,
                       wash: data.wash_costs, embl: data.embl_costs, other: data.other_costs };
         Object.entries(map).forEach(([t, list]) => {
             const tbody = document.querySelector(`#table-${t} tbody`);
@@ -1076,10 +1330,11 @@ async function loadEdit(id) {
             (list || []).forEach(item => addRow(t, item));
             if (!list || list.length === 0) addRow(t);
         });
+        calcTotal();
 
         switchToTab('entry');
     } catch (e) {
-        showToast('Failed to load costing data. Please try again.', 'danger');
+        showToast('Could not open this costing sheet. Reload the page and try again.', 'danger');
     }
 }
 
@@ -1106,7 +1361,7 @@ document.getElementById('confirmDeleteBtn').addEventListener('click', async () =
         }
     } catch (e) {
         showToast(e.message || 'Delete failed.', 'danger');
-        btn.innerHTML = '<i class="fas fa-trash me-1"></i>Delete';
+        btn.innerHTML = 'Delete sheet';
         btn.disabled = false;
     }
 });
@@ -1144,10 +1399,10 @@ document.getElementById('bulkCostingForm').addEventListener('submit', async func
         });
         const res = await resp.json();
         if (res.success) {
-            showToast(id ? 'Costing sheet updated!' : 'New costing sheet saved!', 'success');
+            showToast(id ? 'Changes saved.' : 'Costing sheet saved.', 'success');
             setTimeout(() => location.reload(), 900);
         } else {
-            throw new Error(res.message || 'Save failed');
+            throw new Error(res.message || 'The sheet was not saved. Check the fields and try again.');
         }
     } catch (err) {
         showToast(err.message, 'danger');
@@ -1156,16 +1411,6 @@ document.getElementById('bulkCostingForm').addEventListener('submit', async func
     }
 });
 
-/* ── Auto-fill Buyer from Style ── */
-document.getElementById('entry_style_id').addEventListener('change', function() {
-    const opt = this.selectedOptions[0];
-    const buyerId = opt?.dataset?.buyer;
-    if (buyerId && !document.getElementById('buyer_id').value) {
-        document.getElementById('buyer_id').value = buyerId;
-        // Trigger buyer_id change manually
-        document.getElementById('buyer_id').dispatchEvent(new Event('change'));
-    }
-});
 
 /* ── Trims Template Integration ── */
 document.getElementById('buyer_id').addEventListener('change', function() {
@@ -1250,6 +1495,14 @@ $(document).ready(function() {
         width: '100%',
         dropdownParent: $('#entry-pane')
     });
+    [$styleSel, $poSel].forEach($el => $el.select2({
+        theme: 'bootstrap-5',
+        width: '100%',
+        placeholder: $el.data('placeholder'),
+        closeOnSelect: false,
+        allowClear: true,
+        dropdownParent: $('#entry-pane')
+    }));
 });
 resetForm();
 </script>
