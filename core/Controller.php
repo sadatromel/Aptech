@@ -148,9 +148,21 @@ abstract class Controller
 
     protected function redirect(string $url): void
     {
-        // Auto-prepend BASE_URL for relative paths (not starting with http/https or /)
+        $base = defined('BASE_URL') ? BASE_URL : '/Aptech';
+
         if (!str_starts_with($url, 'http') && !str_starts_with($url, '/')) {
-            $url = (defined('BASE_URL') ? BASE_URL : '/Aptech') . '/' . $url;
+            // Relative path: "login" -> "{BASE_URL}/login"
+            $url = $base . '/' . $url;
+        } elseif (
+            $base !== ''
+            && str_starts_with($url, '/')
+            && !str_starts_with($url, '//')
+            && $url !== $base
+            && !str_starts_with($url, $base . '/')
+            && !str_starts_with($url, $base . '?')
+        ) {
+            // App-root path: "/login" -> "{BASE_URL}/login" when served from a subfolder
+            $url = $base . $url;
         }
         $this->response->redirect($url)->send();
     }
