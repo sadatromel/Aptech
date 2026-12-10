@@ -174,20 +174,29 @@
                             <span class="badge bg-info">{{ role.user_count }}</span>
                         </td>
                         <td>
-                            <span class="badge bg-success">Active</span>
+                            {% if role.status == 'inactive' %}
+                                <span class="badge bg-secondary">Inactive</span>
+                            {% else %}
+                                <span class="badge bg-success">Active</span>
+                            {% endif %}
                         </td>
-                        <td>{{ role.created_at|date('M d, Y') }}</td>
-                        <td>
-
-                            <button class="btn btn-sm btn-info me-1" onclick="viewRole({{ role.role_id }})" title="View Details">
-                                <i class="fas fa-eye"></i>
-                            </button>
-                            <a href="{{ BASE_URL }}/admin/roles?action=edit&id={{ role.role_id }}" class="btn btn-sm btn-warning me-1" title="Edit Role">
+                        <td>{{ role.created_at ? role.created_at|date('M d, Y') : '' }}</td>
+                        <td class="text-nowrap">
+                            <a href="{{ BASE_URL }}/admin/roles/{{ role.role_id }}/permissions" class="btn btn-sm btn-dark me-1" title="Permissions" aria-label="Permissions for {{ role.role_name }}">
+                                <i class="fas fa-key"></i>
+                            </a>
+                            <a href="{{ BASE_URL }}/admin/roles/{{ role.role_id }}/edit" class="btn btn-sm btn-warning me-1" title="Edit name and description" aria-label="Edit {{ role.role_name }}">
                                 <i class="fas fa-edit"></i>
                             </a>
-                            <button class="btn btn-sm btn-danger delete-role" data-id="{{ role.role_id }}" data-name="{{ role.role_name }}">
-                                <i class="fas fa-trash"></i>
-                            </button>
+                            {% if role.user_count > 0 %}
+                                <span class="d-inline-block" tabindex="0" title="Given to {{ role.user_count }} {{ role.user_count == 1 ? 'user' : 'users' }}: move them to another role before deleting">
+                                    <button type="button" class="btn btn-sm btn-danger" disabled aria-label="Delete {{ role.role_name }} (in use)"><i class="fas fa-trash"></i></button>
+                                </span>
+                            {% else %}
+                                <button type="button" class="btn btn-sm btn-danger delete-role" data-id="{{ role.role_id }}" data-name="{{ role.role_name }}" title="Delete role" aria-label="Delete {{ role.role_name }}">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            {% endif %}
                         </td>
                     </tr>
                     {% endif %}
@@ -212,11 +221,12 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label">Role Name *</label>
-                        <input type="text" class="form-control" name="name" required>
+                        <input type="text" class="form-control" name="name" maxlength="50" required>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Description</label>
-                        <textarea class="form-control" name="description" rows="3"></textarea>
+                        <textarea class="form-control" name="description" rows="3" maxlength="255"></textarea>
+                        <div class="form-text">After creating the role you choose what it can access.</div>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -229,95 +239,73 @@
 </div>
 
 <script>
-// Search functionality
-document.getElementById('roleSearch').addEventListener('input', function() {
-    const searchTerm = this.value.toLowerCase();
-    const rows = document.querySelectorAll('#rolesTable tbody tr');
-    
-    rows.forEach(row => {
-        const roleName = row.dataset.roleName || '';
-        const description = row.dataset.description || '';
-        const matches = roleName.includes(searchTerm) || description.includes(searchTerm);
-        row.style.display = matches ? '' : 'none';
-    });
-});
+(function () {
+    const BASE = {{ BASE_URL|json_encode|raw }};
 
-// Create role
-document.getElementById('createRoleForm').addEventListener('submit', async function(e) {
-    e.preventDefault();
-    
-    const formData = new FormData(this);
-    const data = Object.fromEntries(formData.entries());
-    
-    try {
-        const response = await fetch('{{ BASE_URL }}/admin/roles?action=store', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(data)
-        });
-        
-        const result = await response.json();
-        if (result.success) {
-            alert('Role created successfully!');
-            location.reload();
-        } else {
-            alert('Error: ' + (result.message || 'Failed to create role'));
-        }
-    } catch (error) {
-        alert('An error occurred while creating the role');
-        console.error(error);
+    function notify(icon, title, text) {
+        if (window.Swal) return Swal.fire({ icon, title, text });
+        alert(title + (text ? '\n' + text : ''));
+        return Promise.resolve();
     }
-});
 
-// View role
-function viewRole(roleId) {
-    alert('View role details for ID: ' + roleId);
-}
-
-
-
-// Delete role functionality
-document.querySelectorAll('.delete-role').forEach(button => {
-    button.addEventListener('click', async function() {
-        const roleId = this.dataset.id;
-        const roleName = this.dataset.name;
-        
-        if (!confirm(`Are you sure you want to delete the role "${roleName}"? This action cannot be undone.`)) {
-            return;
+    // Sends a request and returns the JSON answer, or throws with the server's message.
+    async function send(url, method, body) {
+        const res = await fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            body: body ? JSON.stringify(body) : undefined
+        });
+        let data = null;
+        try { data = await res.json(); } catch (_) { /* non-JSON error page */ }
+        if (!res.ok || !data || !data.success) {
+            throw new Error((data && data.message) || 'The server answered ' + res.status + '. Nothing was changed.');
         }
-        
+        return data;
+    }
+
+    // Search
+    document.getElementById('roleSearch').addEventListener('input', function () {
+        const term = this.value.toLowerCase();
+        document.querySelectorAll('#rolesTable tbody tr').forEach(row => {
+            const hit = (row.dataset.roleName || '').includes(term) || (row.dataset.description || '').includes(term);
+            row.style.display = hit ? '' : 'none';
+        });
+    });
+
+    // Create
+    const createForm = document.getElementById('createRoleForm');
+    createForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const btn = this.querySelector('[type="submit"]');
+        btn.disabled = true;
         try {
-            // Use POST with application/x-www-form-urlencoded to match index.php expectation
-            const formData = new URLSearchParams();
-            formData.append('id', roleId);
-            
-            const response = await fetch('{{ BASE_URL }}/admin/roles?action=delete', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                },
-                body: formData
-            });
-            
-            const result = await response.json();
-            if (result.success) {
-                alert(result.message);
-                location.reload();
-            } else {
-                alert('Error: ' + result.message);
-            }
-        } catch (error) {
-            alert('An error occurred while deleting the role');
-            console.error(error);
+            const data = await send(BASE + '/admin/roles', 'POST', Object.fromEntries(new FormData(this)));
+            window.location.href = data.redirect || (BASE + '/admin/roles');
+        } catch (err) {
+            notify('error', 'Role not created', err.message);
+            btn.disabled = false;
         }
     });
-});
 
-// Update stats on page load
-// Update stats on page load - REMOVED (Handled by Controller)
-// document.addEventListener('DOMContentLoaded', function() {
-// });
+    // Delete
+    document.querySelectorAll('.delete-role').forEach(button => {
+        button.addEventListener('click', async function () {
+            const name = this.dataset.name;
+            const text = 'This removes the role and its permissions. It cannot be undone.';
+            const ok = window.Swal
+                ? (await Swal.fire({ icon: 'warning', title: 'Delete ' + name + '?', text, showCancelButton: true,
+                      confirmButtonText: 'Delete role', cancelButtonText: 'Cancel', confirmButtonColor: '#dc3545' })).isConfirmed
+                : confirm('Delete ' + name + '? ' + text);
+            if (!ok) return;
+            try {
+                const data = await send(BASE + '/admin/roles/' + encodeURIComponent(this.dataset.id), 'DELETE');
+                await notify('success', 'Role deleted', data.message);
+                location.reload();
+            } catch (err) {
+                notify('error', 'Role not deleted', err.message);
+            }
+        });
+    });
+})();
 </script>
 {% endblock %}

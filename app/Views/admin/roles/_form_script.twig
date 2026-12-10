@@ -1,0 +1,29 @@
+{# Submits the role create/edit form as JSON. Expects form_id and fail_title. #}
+<script>
+(function () {
+    const form = document.getElementById({{ form_id|json_encode|raw }});
+    if (!form) return;
+    form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const btn = form.querySelector('[type="submit"]');
+        btn.disabled = true;
+        try {
+            const res = await fetch(form.action, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                body: JSON.stringify(Object.fromEntries(new FormData(form)))
+            });
+            let data = null;
+            try { data = await res.json(); } catch (_) { /* non-JSON error page */ }
+            if (!res.ok || !data || !data.success) {
+                throw new Error((data && data.message) || 'The server answered ' + res.status + '. Nothing was changed.');
+            }
+            window.location.href = data.redirect || {{ (BASE_URL ~ '/admin/roles')|json_encode|raw }};
+        } catch (err) {
+            if (window.Swal) Swal.fire({ icon: 'error', title: {{ fail_title|json_encode|raw }}, text: err.message });
+            else alert(err.message);
+            btn.disabled = false;
+        }
+    });
+})();
+</script>

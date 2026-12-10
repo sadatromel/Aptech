@@ -1,80 +1,40 @@
 {% extends "layouts/app.twig" %}
 
-{% block styles %}
-<style>
-    .form-check-label {
-        color: var(--text-primary);
-        cursor: pointer;
-    }
-</style>
-{% endblock %}
+{% block title %}Edit role: {{ role.role_name }} - RMG PRO ERP{% endblock %}
 
 {% block content %}
-<div class="row mb-4">
+<div class="row mb-4 pt-3">
     <div class="col-md-6">
-        <h1>Edit Role</h1>
+        <h1 class="h2">Edit role</h1>
     </div>
     <div class="col-md-6 text-end">
+        <a href="{{ BASE_URL }}/admin/roles/{{ role.role_id }}/permissions" class="btn btn-outline-secondary me-1">
+            <i class="fas fa-key"></i> Permissions
+        </a>
         <a href="{{ BASE_URL }}/admin/roles" class="btn btn-secondary">
-            <i class="fas fa-arrow-left"></i> Back to List
+            <i class="fas fa-arrow-left"></i> Back to roles
         </a>
     </div>
 </div>
 
 <div class="card">
     <div class="card-body">
-        <form action="{{ BASE_URL }}/admin/roles?action=update&id={{ role.role_id }}" method="POST" id="editRoleForm">
-    {{ csrf_field() | raw }}
+        <form action="{{ BASE_URL }}/admin/roles/{{ role.role_id }}" method="POST" id="editRoleForm">
+            {{ csrf_field()|raw }}
             <div class="mb-3">
-                <label for="name" class="form-label">Role Name</label>
-                <input type="text" class="form-control" id="name" name="name" value="{{ role.role_name }}" required>
+                <label for="name" class="form-label">Role name</label>
+                <input type="text" class="form-control" id="name" name="name" value="{{ role.role_name }}" maxlength="50" required>
             </div>
             <div class="mb-3">
                 <label for="description" class="form-label">Description</label>
-                <textarea class="form-control" id="description" name="description" rows="3">{{ role.description }}</textarea>
+                <textarea class="form-control" id="description" name="description" rows="3" maxlength="255">{{ role.description }}</textarea>
             </div>
-            
-            <!-- Permissions handled in dedicated page -->
-            
-            <button type="submit" class="btn btn-primary">Update Role</button>
+            <button type="submit" class="btn btn-primary">Save role</button>
         </form>
     </div>
 </div>
+{% endblock %}
 
-<script>
-document.getElementById('editRoleForm').addEventListener('submit', async function(e) {
-    e.preventDefault();
-    try {
-        const formData = new FormData(this);
-        const data = Object.fromEntries(formData);
-        
-        // Handle checkboxes
-        // Permissions handled via dedicated page now
-        // const permissions = [];
-        // document.querySelectorAll('input[name="permissions[]"]:checked').forEach(cb => {
-        //    permissions.push(cb.value);
-        // });
-        // data.permissions = permissions;
-
-        const response = await fetch(this.action, {
-            method: 'POST', // or PUT if supported
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(data)
-        });
-        
-        const result = await response.json();
-        if (result.success) {
-            alert('Role updated successfully');
-            window.location.href = '{{ BASE_URL }}/admin/roles';
-        } else {
-            alert('Error: ' + result.message);
-        }
-    } catch (error) {
-        alert('An error occurred');
-        console.error(error);
-    }
-});
-</script>
+{% block scripts %}
+{{ include('admin/roles/_form_script.twig', { form_id: 'editRoleForm', fail_title: 'Role not saved' }) }}
 {% endblock %}

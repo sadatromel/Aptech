@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Services\UserPermissionService;
 
 class RoleController extends BaseController
 {
@@ -55,10 +56,7 @@ class RoleController extends BaseController
         $this->requireAuth();
         $this->requireRole('admin');
 
-        // Get permissions
-        $permissions = $this->db->select('permissions', '*');
-
-        $this->view('admin/roles/create', ['permissions' => $permissions]);
+        $this->view('admin/roles/create');
     }
 
     public function store(): void
@@ -67,54 +65,30 @@ class RoleController extends BaseController
         $this->requireAuth();
         $this->requireRole('admin');
 
-        $data = $this->request->all();
-        
-        $rules = [
-            'name' => 'required|max:50',
-            'description' => 'max:255'
-        ];
-
-        $errors = $this->validate($rules, $data);
-
-        if (!empty($errors)) {
-            $this->json(['errors' => $errors], 422);
+        $data = $this->roleInput();
+        $errors = $this->roleErrors($data);
+        if ($errors) {
+            $this->json(['success' => false, 'message' => reset($errors), 'errors' => $errors], 422);
             return;
         }
 
         try {
-            $this->db->beginTransaction();
-
-            // Insert role
             $roleId = $this->db->insert('roles', [
-                'role_name' => $data['name'],
-                'description' => $data['description'] ?? '',
-                'created_at' => date('Y-m-d H:i:s')
+                'role_name'   => $data['name'],
+                'description' => $data['description'],
+                'created_at'  => date('Y-m-d H:i:s'),
             ]);
-
-            // Insert role permissions
-            if (isset($data['permissions'])) {
-                foreach ($data['permissions'] as $permissionId) {
-                    $this->db->insert('role_permissions', [
-                        'role_id' => $roleId,
-                        'permission_id' => $permissionId
-                    ]);
-                }
-            }
-
-            $this->db->commit();
-
-            $this->json([
-                'success' => true,
-                'message' => 'Role created successfully',
-                'role_id' => $roleId
-            ]);
-        } catch (\Exception $e) {
-            $this->db->rollback();
-            $this->json([
-                'success' => false,
-                'message' => 'Failed to create role: ' . $e->getMessage()
-            ], 500);
+        } catch (\Throwable $e) {
+            $this->json(['success' => false, 'message' => 'The role was not created: ' . $e->getMessage()], 500);
+            return;
         }
+
+        $this->json([
+            'success'  => true,
+            'message'  => "Role {$data['name']} created. Choose what it can access next.",
+            'role_id'  => $roleId,
+            'redirect' => BASE_URL . '/admin/roles/' . $roleId . '/permissions',
+        ]);
     }
 
     public function edit(int $id): void
@@ -147,50 +121,71 @@ class RoleController extends BaseController
 
         $isSuperOrSystemAdmin = $this->auth->isSuperAdminOrSystemAdmin();
         if (!$isSuperOrSystemAdmin && $this->auth->isPrivilegedRole($id)) {
-            $this->json(['success' => false, 'message' => 'Access denied.'], 403);
+            $this->json(['success' => false, 'message' => 'You cannot change an administrator role.'], 403);
             return;
         }
 
-        $data = $this->request->all();
-        
-        $rules = [
-            'name' => 'required|max:50',
-            'description' => 'max:255'
-        ];
-
-        $errors = $this->validate($rules, $data);
-
-        if (!$isSuperOrSystemAdmin && !empty($data['name']) && $this->auth->isPrivilegedRole($data['name'])) {
-            $errors['name'] = ['You cannot assign this role name.'];
+        if (!$this->db->get('roles', 'role_id', ['role_id' => $id])) {
+            $this->json(['success' => false, 'message' => 'Role not found.'], 404);
+            return;
         }
 
-        if (!empty($errors)) {
-            $this->json(['errors' => $errors], 422);
+        $data = $this->roleInput();
+        $errors = $this->roleErrors($data, $id);
+        if ($errors) {
+            $this->json(['success' => false, 'message' => reset($errors), 'errors' => $errors], 422);
             return;
         }
 
         try {
-            $this->db->beginTransaction();
-
-            // Update role
             $this->db->update('roles', [
-                'role_name' => $data['name'],
-                'description' => $data['description'] ?? ''
+                'role_name'   => $data['name'],
+                'description' => $data['description'],
             ], ['role_id' => $id]);
-
-            $this->db->commit();
-
-            $this->json([
-                'success' => true,
-                'message' => 'Role updated successfully'
-            ]);
-        } catch (\Exception $e) {
-            $this->db->rollback();
-            $this->json([
-                'success' => false,
-                'message' => 'Failed to update role: ' . $e->getMessage()
-            ], 500);
+        } catch (\Throwable $e) {
+            $this->json(['success' => false, 'message' => 'The role was not saved: ' . $e->getMessage()], 500);
+            return;
         }
+
+        $this->json(['success' => true, 'message' => "Role {$data['name']} saved."]);
+    }
+
+    /** Role name and description from a form post or JSON body, trimmed. */
+    private function roleInput(): array
+    {
+        $data = $this->request->all();
+        return [
+            'name'        => trim((string) ($data['name'] ?? '')),
+            'description' => trim((string) ($data['description'] ?? '')),
+        ];
+    }
+
+    /** @return array<string, string> field => message */
+    private function roleErrors(array $data, ?int $ignoreId = null): array
+    {
+        $errors = [];
+        if ($data['name'] === '') {
+            $errors['name'] = 'Enter a role name.';
+        } elseif (mb_strlen($data['name']) > 50) {
+            $errors['name'] = 'Role names can be at most 50 characters.';
+        } elseif (!$this->auth->isSuperAdminOrSystemAdmin()
+            && in_array(strtolower($data['name']), UserPermissionService::BYPASS_ROLES, true)) {
+            $errors['name'] = 'Only a system administrator can use this role name.';
+        } else {
+            $sql = 'SELECT COUNT(*) FROM roles WHERE LOWER(role_name) = LOWER(?)';
+            $params = [$data['name']];
+            if ($ignoreId !== null) {
+                $sql .= ' AND role_id <> ?';
+                $params[] = $ignoreId;
+            }
+            if ((int) $this->db->query($sql, $params)->fetchColumn() > 0) {
+                $errors['name'] = "A role called {$data['name']} already exists.";
+            }
+        }
+        if (mb_strlen($data['description']) > 255) {
+            $errors['description'] = 'The description can be at most 255 characters.';
+        }
+        return $errors;
     }
 
     public function destroy(int $id): void
@@ -201,17 +196,24 @@ class RoleController extends BaseController
 
         $isSuperOrSystemAdmin = $this->auth->isSuperAdminOrSystemAdmin();
         if (!$isSuperOrSystemAdmin && $this->auth->isPrivilegedRole($id)) {
-            $this->json(['success' => false, 'message' => 'Access denied.'], 403);
+            $this->json(['success' => false, 'message' => 'You cannot delete an administrator role.'], 403);
             return;
         }
 
-        // Check if role is in use
+        $role = $this->db->get('roles', '*', ['role_id' => $id]);
+        if (!$role) {
+            $this->json(['success' => false, 'message' => 'Role not found.'], 404);
+            return;
+        }
+
+        // A role in use cannot be deleted: its users would be left without one.
         $usersWithRole = $this->db->count('users', ['role_id' => $id]);
         if ($usersWithRole > 0) {
             $this->json([
                 'success' => false,
-                'message' => 'Cannot delete role. It is assigned to ' . $usersWithRole . ' users.'
-            ], 400);
+                'message' => "{$role['role_name']} is still given to {$usersWithRole} " . ($usersWithRole === 1 ? 'user' : 'users')
+                    . '. Move them to another role first.'
+            ], 409);
             return;
         }
 
@@ -228,7 +230,7 @@ class RoleController extends BaseController
 
             $this->json([
                 'success' => true,
-                'message' => 'Role deleted successfully'
+                'message' => "Role {$role['role_name']} deleted."
             ]);
         } catch (\Exception $e) {
             $this->db->rollback();
@@ -256,190 +258,29 @@ class RoleController extends BaseController
             return;
         }
 
-        $permissionModel = new \App\Models\Permission();
-        $rolePermissionModel = new \App\Models\RolePermission();
-
-        // Get all permissions (flat list for processing)
-        // We need all raw permissions first to group them manually if we want the "modules" structure
-        // Or we can use the Grouped one and transform it.
-        // Let's use the explicit manual grouping to match the View's expectation of "modules" array with metadata.
-        
-        $all_permissions = $permissionModel->all(); // Assuming all() exists or select('*')
-        if (empty($all_permissions)) {
-             // Fallback if all() not generic
-             $all_permissions = $this->db->select('permissions', '*');
+        $roleSql = "SELECT role_id, role_name FROM roles";
+        if (!$isSuperOrSystemAdmin) {
+            $roleSql .= " WHERE role_id NOT IN (1, 2)
+                          AND LOWER(role_name) NOT IN ('system administrator', 'supper admin', 'super admin', 'super_admin', 'system_administrator')";
         }
+        $roles = $this->db->query($roleSql . " ORDER BY role_name")->fetchAll(\PDO::FETCH_ASSOC);
 
-        // Get role permissions (Matrix)
-        $role_permissions = $rolePermissionModel->getByRole($id);
-        
-        // Flatten role permissions to just ID checks for simple "assigned" check if migrating
-        // BUT wait, the new view uses Matrix checkboxes (View/Create/Edit/Delete).
-        // The view I uploaded in Step 46 uses: 
-        // `data.permissions` array of Permission objects with `assigned` boolean.
-        // AND checks `module.permissions`.
-        
-        // Wait, looking at Step 46 View:
-        // loops `module.permissions`
-        // checks `permission.assigned`
-        // This looks like the OLD Legacy "Capability" view structure?
-        // Let me re-read the View code I wrote in Step 46.
-        
-        // ... `class="permission-card {% if permission.assigned %}selected{% endif %}"`
-        // ... `input type="checkbox" ... {% if permission.assigned %}checked{% endif %}`
-        
-        // This View is for CAPABILITY based permissions (Single checkbox per permission).
-        // It is NOT a Matrix View (View/Create/Edit).
-        
-        // I made a mistake. I said I was converting to Matrix, but I uploaded a View that looks like a "Select Capabilities" grid.
-        // The User Permissions view (Step 45) has columns for View/Add/Edit/Delete.
-        // The Role Permissions view (Step 46) has `permission-card` and `permission-checkbox`.
-        
-        // I should have uploaded a Matrix view for Roles too.
-        // However, if I want to "Proceed in best way", maybe the User really wants the Matrix.
-        
-        // Let's check the User Permissions view (`views/admin/user_permissions/index.twig`) again.
-        // It iterates `grouped_permissions`.
-        
-        // I SHOULD USE THE USER PERMISSIONS VIEW LOGIC FOR ROLES.
-        // The view I uploaded in Step 46 is WRONG for the Matrix goal. It's a "List of Permissions" view.
-        // But wait, my Goal in Step 44 was "columns: role_id, module, page_name, can_view...".
-        // If I use the view from Step 46, it corresponds to "Role has Permission X".
-        // But Permission X is "User Management".
-        // Does "User Management" mean "Can View"?
-        
-        // The user wants "Role Permissions" to match "User Permissions".
-        // User Permissions has granular flags.
-        // So I must update the View to be a Matrix View.
-        
-        // Step 46 View IS NOT a Matrix View. It's a Card Grid.
-        // I need to REPLACE the View with a Matrix View.
-        
-        // So, correct plan:
-        // 1. Update `RoleController` to provide data compatible with a Matrix View (Grouped Permissions).
-        // 2. Update `views/admin/roles/permissions.twig` to be a Matrix View (Clone of User Permissions).
-        
-        // Let's stick with the Controller update in this step, but make it formatted for the Matrix View.
-        // The User Permissions controller uses `grouped_permissions`.
-        // So my PREVIOUS controller code (Step 71) was actually closer to the Matrix goal!
-        // The problem is the View was mismatched (expecting `modules` object).
-        
-        // So I should REVERT to the Matrix data structure in Controller, and passing the correct `stats`.
-        
-        // Module config
-        $module_names = [
-            'user' => 'User Management',
-            'role' => 'Role Management',
-            'permission' => 'Permissions',
-            'dashboard' => 'Dashboard',
-            'settings' => 'System Settings',
-            'report' => 'Reports',
-            'inventory' => 'Inventory Management',
-            'purchase' => 'Purchase Orders',
-            'sale' => 'Sales',
-            'customer' => 'Customer Management',
-            'supplier' => 'Supplier Management',
-            'accounting' => 'Accounting',
-            'hr' => 'Human Resources',
-            'payroll' => 'Payroll',
-            'attendance' => 'Attendance',
-            'leave' => 'Leave Management',
-            'notice' => 'Notice Board',
-            'document' => 'Document Management',
-            'email' => 'Email System',
-            'sms' => 'SMS System',
-            'backup' => 'Backup & Restore',
-            'update' => 'System Updates',
-            'api' => 'API Management',
-            'merchandising' => 'Merchandising',
-            'production' => 'Production',
-            'commercial' => 'Commercial',
-            'finance' => 'Finance',
-            'procurement' => 'Procurement',
-            'store_inventory' => 'Store Inventory',
-            'cutting' => 'Cutting',
-            'sewing' => 'Sewing',
-            'washing' => 'Washing',
-            'packing' => 'Packing',
-            'vehicle_management' => 'Vehicle Management',
-            'visitor' => 'Visitor Management',
-            'transport' => 'Transport'
-        ];
-        
-        $module_icons = [
-            'user' => 'users',
-            'role' => 'user-shield',
-            'permission' => 'key',
-            'dashboard' => 'tachometer-alt',
-            'settings' => 'cog',
-            'report' => 'chart-bar',
-            'inventory' => 'boxes',
-            'purchase' => 'shopping-cart',
-            'sale' => 'cash-register',
-            'customer' => 'users',
-            'supplier' => 'truck-loading',
-            'accounting' => 'calculator',
-            'hr' => 'user-tie',
-            'payroll' => 'money-bill-wave',
-            'attendance' => 'user-clock',
-            'leave' => 'calendar-alt',
-            'notice' => 'bullhorn',
-            'document' => 'file-alt',
-            'email' => 'envelope',
-            'sms' => 'sms',
-            'backup' => 'database',
-            'update' => 'sync',
-            'api' => 'plug',
-            'merchandising' => 'tshirt',
-            'production' => 'industry',
-            'commercial' => 'handshake',
-            'finance' => 'coins',
-            'procurement' => 'clipboard-list',
-            'store_inventory' => 'warehouse',
-            'cutting' => 'cut',
-            'sewing' => 'thread',
-            'washing' => 'tint',
-            'packing' => 'box',
-            'vehicle_management' => 'truck',
-            'visitor' => 'id-badge',
-            'transport' => 'bus'
-        ];
+        $service = new UserPermissionService($this->db);
+        $cells = $service->cellValues($service->roleFlags($id));
+        [$modules, $stats] = $service->matrix($cells, $cells);
 
-        // Get all permissions grouped
-        $grouped_permissions = $permissionModel->getAllGroupedByModule();
-        
-        // Get role permissions (Matrix)
-        $role_permissions = $rolePermissionModel->getByRole($id);
+        $users = $service->roleUsers($id);
+        $customUsers = array_values(array_filter($users, fn ($u) => (bool) $u['has_overrides']));
 
-        // Stats
-        $total_pages = 0;
-        foreach ($grouped_permissions as $perms) {
-            $total_pages += count($perms);
-        }
-
-        $pages_with_access = 0;
-        foreach ($role_permissions as $p) {
-            if (!empty($p['can_view'])) {
-                $pages_with_access++;
-            }
-        }
-        
-        $coverage = $total_pages > 0 ? round(($pages_with_access / $total_pages) * 100) : 0;
-
-        $stats = [
-            'total_pages' => $total_pages,
-            'pages_with_access' => $pages_with_access,
-            'coverage' => $coverage
-        ];
-        
-        // View needs 'role' not 'user'
         $this->view('admin/roles/permissions', [
-            'role' => $role,
-            'grouped_permissions' => $grouped_permissions,
-            'role_permissions' => $role_permissions,
-            'module_names' => $module_names,
-            'module_icons' => $module_icons,
-            'stats' => $stats
+            'role'          => $role,
+            'roles_list'    => $roles,
+            'modules'       => $modules,
+            'actions'       => UserPermissionService::COLUMNS,
+            'stats'         => $stats,
+            'users'         => $users,
+            'custom_users'  => $customUsers,
+            'bypasses_checks' => in_array(strtolower(trim((string) $role['role_name'])), UserPermissionService::BYPASS_ROLES, true),
         ]);
     }
 
@@ -451,41 +292,42 @@ class RoleController extends BaseController
 
         $isSuperOrSystemAdmin = $this->auth->isSuperAdminOrSystemAdmin();
         if (!$isSuperOrSystemAdmin && $this->auth->isPrivilegedRole($id)) {
-            $this->json(['success' => false, 'message' => 'Access denied.'], 403);
+            $this->json(['success' => false, 'message' => 'You cannot change the permissions of an administrator role.'], 403);
             return;
         }
 
-        // Check if database table exists before trying (Handling migration gap)
-        try {
-             $this->db->query("SELECT 1 FROM role_permissions LIMIT 1");
-        } catch (\Exception $e) {
-             // If table doesn't exist, we can't save.
-             // Ideally we should have run the migration, but since we can't run mysql command...
-             if ($this->request->isAjax()) {
-                 $this->json(['success' => false, 'message' => 'Database table role_permissions missing. Please run migration.'], 500);
-                 return;
-             }
+        $role = $this->db->get('roles', '*', ['role_id' => $id]);
+        if (!$role) {
+            $this->json(['success' => false, 'message' => 'Role not found.'], 404);
+            return;
         }
 
-        $permissions_data = $this->request->input('permissions') ?? [];
-        
-        try {
-            $rolePermissionModel = new \App\Models\RolePermission();
-            $rolePermissionModel->updateForRole($id, $permissions_data);
-
-            if ($this->request->isAjax()) {
-                $this->json(['success' => true, 'message' => 'Role permissions updated successfully']);
-            } else {
-                $this->redirect('/admin/roles/permissions?id=' . $id . '&success=1');
-            }
-
-        } catch (\Exception $e) {
-             if ($this->request->isAjax()) {
-                $this->json(['success' => false, 'message' => 'Failed to update permissions: ' . $e->getMessage()], 500);
-            } else {
-                // Handle non-ajax error
-                echo "Error: " . $e->getMessage();
+        $posted = $this->request->input('p');
+        $submitted = [];
+        if (is_array($posted)) {
+            foreach ($posted as $permissionId => $actions) {
+                if (is_array($actions)) {
+                    $submitted[(int) $permissionId] = $actions;
+                }
             }
         }
+
+        try {
+            (new UserPermissionService($this->db))->saveRole($id, $submitted);
+        } catch (\Throwable $e) {
+            error_log('Role permission save failed: ' . $e->getMessage());
+            $this->json(['success' => false, 'message' => 'Permissions were not saved: ' . $e->getMessage()], 500);
+            return;
+        }
+
+        if (!$this->request->isAjax()) {
+            $this->redirect('/admin/roles/' . $id . '/permissions');
+            return;
+        }
+
+        $this->json([
+            'success' => true,
+            'message' => "Permissions saved for the {$role['role_name']} role.",
+        ]);
     }
 }
