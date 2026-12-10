@@ -1,0 +1,114 @@
+{#
+  Permission matrix shared by the user and role permission pages.
+  Expects: modules, actions, form_action, subject_field, subject_id,
+           baseline (compare with role defaults), baseline_name, show_reset.
+#}
+    <div class="pm-layout">
+        <nav class="pm-index" aria-label="Modules">
+            <div class="pm-index-title">Modules</div>
+            {% for module in modules %}
+                <a href="#pm-mod-{{ loop.index }}" data-target="pm-mod-{{ loop.index }}" class="{{ module.granted == 0 ? 'is-empty' }}">
+                    <i class="fas fa-{{ module.icon }}"></i><span>{{ module.title }}</span>
+                    <span class="n" data-count-for="pm-mod-{{ loop.index }}">{{ module.granted }}/{{ module.rows|length }}</span>
+                </a>
+            {% endfor %}
+        </nav>
+
+        <div>
+            <div class="pm-toolbar">
+                <div class="pm-search">
+                    <i class="fas fa-search"></i>
+                    <input type="search" id="pmSearch" class="form-control form-control-sm" placeholder="Find a page or module" aria-label="Find a page or module">
+                </div>
+                <div class="pm-seg" role="group" aria-label="Show">
+                    <button type="button" data-filter="all" aria-pressed="true">All pages</button>
+                    <button type="button" data-filter="granted" aria-pressed="false">With access</button>
+                    <button type="button" data-filter="changed" aria-pressed="false"><span class="pm-dot me-1"></span>{{ baseline ? 'Different from role' : 'Unsaved changes' }}</button>
+                </div>
+                <div class="ms-auto d-flex gap-2">
+                    <button type="button" class="btn-pm" id="pmToggleAll" data-state="open"><i class="fas fa-compress-alt"></i><span>Collapse all</span></button>
+                    <div class="dropdown">
+                        <button type="button" class="btn-pm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Bulk</button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            {% if baseline %}<li><button type="button" class="dropdown-item" data-bulk="role"><i class="fas fa-sitemap me-2"></i>Copy {{ baseline_name }} role defaults</button></li>{% endif %}
+                            <li><button type="button" class="dropdown-item" data-bulk="grant"><i class="fas fa-check-double me-2"></i>Allow everything shown</button></li>
+                            <li><button type="button" class="dropdown-item" data-bulk="revoke"><i class="fas fa-ban me-2"></i>Clear everything shown</button></li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <form id="pmForm" action="{{ form_action }}" method="POST" autocomplete="off">
+                {{ csrf_field()|raw }}
+                <input type="hidden" name="{{ subject_field }}" value="{{ subject_id }}">
+
+                {% for module in modules %}
+                    {%- set mid = 'pm-mod-' ~ loop.index -%}
+                    <section class="pm-module is-open" id="{{ mid }}" data-title="{{ module.title|lower }}">
+                        <div class="pm-module-head">
+                            <button type="button" class="pm-collapse" aria-expanded="true" aria-controls="{{ mid }}-body">
+                                <span class="icon"><i class="fas fa-{{ module.icon }}"></i></span>
+                                <span>
+                                    <span class="title">{{ module.title }}</span>
+                                    <span class="count"><span data-module-count>{{ module.granted }}</span> of {{ module.rows|length }} pages with access</span>
+                                </span>
+                                <i class="fas fa-chevron-down chev"></i>
+                            </button>
+                            <div class="pm-module-actions">
+                                <button type="button" class="btn-pm" data-module-bulk="grant" aria-label="Allow all in {{ module.title }}">Allow all</button>
+                                <button type="button" class="btn-pm" data-module-bulk="revoke" aria-label="Clear all in {{ module.title }}">Clear</button>
+                            </div>
+                        </div>
+                        <div class="pm-module-body table-responsive" id="{{ mid }}-body">
+                            <table class="pm-table">
+                                <colgroup><col>{% for a in actions %}<col class="c-action">{% endfor %}</colgroup>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Page</th>
+                                        {%- for key, a in actions %}
+                                        <th scope="col">
+                                            <label title="Select or clear {{ a.label }} for every page in {{ module.title }}">
+                                                <input type="checkbox" class="form-check-input pm-colall" data-col="{{ key }}" aria-label="{{ a.label }}: all pages in {{ module.title }}">
+                                                <span><i class="fas fa-{{ a.icon }} me-1"></i>{{ a.label }}</span>
+                                            </label>
+                                        </th>
+                                        {%- endfor %}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {%- for row in module.rows %}
+                                    <tr class="pm-row" data-search="{{ (row.label ~ ' ' ~ row.keys|join(' ') ~ ' ' ~ row.hint)|lower }}">
+                                        <th scope="row">
+                                            <div class="pm-label">{{ row.label }}</div>
+                                            {%- if row.hint %}<div class="pm-hint">{{ row.hint }}</div>{% elseif row.type == 'page' and row.keys[0] != row.label %}<div class="pm-hint">{{ row.keys[0] }}</div>{% endif %}
+                                        </th>
+                                        {%- for key, a in actions %}{% set cell = row.cells[key] %}
+                                        <td class="pm-cell{{ baseline and cell and cell.on != cell.role ? ' is-diff' }}">
+                                            {%- if cell -%}
+                                            <input type="checkbox" class="form-check-input pm-check" name="p[{{ cell.id }}][{{ key }}]" value="1" data-col="{{ key }}"{% if baseline %} data-role="{{ cell.role }}"{% endif %}{{ cell.on ? ' checked' }} aria-label="{{ a.label }}: {{ row.label }}">
+                                            {%- else -%}
+                                            <span class="pm-na" title="Not used for this page">&ndash;</span>
+                                            {%- endif -%}
+                                        </td>
+                                        {%- endfor %}
+                                    </tr>
+                                    {%- endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                {% endfor %}
+
+                <div class="pm-empty" id="pmEmpty">No pages match. Try another name or show all pages.</div>
+
+                <div class="pm-savebar" id="pmSavebar">
+                    <span class="status" id="pmDirty" role="status" aria-live="polite">No unsaved changes</span>
+                    <div class="actions">
+                        {% if show_reset %}<button type="button" class="btn-pm when-custom" id="pmReset"><i class="fas fa-undo-alt"></i>Reset to role</button>{% endif %}
+                        <button type="button" class="btn-pm" id="pmDiscard" disabled>Discard</button>
+                        <button type="submit" class="btn-pm btn-pm-primary" id="pmSave" disabled><i class="fas fa-save"></i>Save permissions</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>

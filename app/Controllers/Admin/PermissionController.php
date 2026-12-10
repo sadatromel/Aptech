@@ -5,120 +5,47 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
-use App\Models\Permission;
-use App\Models\RolePermission;
-use App\Models\UserPermission;
+use App\Services\UserPermissionService;
 
+/**
+ * User-wise permissions: overrides on top of the user's role defaults.
+ *
+ * A user with no rows in user_permissions follows the role. Once overrides are
+ * saved, the full matrix is stored (denials included) and the role no longer
+ * applies, which is how checkUserPermission() reads it.
+ */
 class PermissionController extends BaseController
 {
-    private array $moduleNames = [
-        'user' => 'User Management',
-        'role' => 'Role Management',
-        'permission' => 'Permissions',
-        'dashboard' => 'Dashboard',
-        'settings' => 'System Settings',
-        'report' => 'Reports',
-        'inventory' => 'Inventory Management',
-        'purchase' => 'Purchase Orders',
-        'sale' => 'Sales',
-        'customer' => 'Customer Management',
-        'supplier' => 'Supplier Management',
-        'accounting' => 'Accounting',
-        'hr' => 'Human Resources',
-        'payroll' => 'Payroll',
-        'attendance' => 'Attendance',
-        'leave' => 'Leave Management',
-        'notice' => 'Notice Board',
-        'document' => 'Document Management',
-        'email' => 'Email System',
-        'sms' => 'SMS System',
-        'backup' => 'Backup & Restore',
-        'update' => 'System Updates',
-        'api' => 'API Management',
-        'merchandising' => 'Merchandising',
-        'production' => 'Production',
-        'commercial' => 'Commercial',
-        'finance' => 'Finance',
-        'procurement' => 'Procurement',
-        'store_inventory' => 'Store Inventory',
-        'cutting' => 'Cutting',
-        'sewing' => 'Sewing',
-        'washing' => 'Washing',
-        'packing' => 'Packing',
-        'vehicle_management' => 'Vehicle Management',
-        'visitor' => 'Visitor Management',
-        'transport' => 'Transport'
-    ];
+    private ?UserPermissionService $service = null;
 
-    private array $moduleIcons = [
-        'user' => 'users',
-        'role' => 'user-shield',
-        'permission' => 'key',
-        'dashboard' => 'tachometer-alt',
-        'settings' => 'cog',
-        'report' => 'chart-bar',
-        'inventory' => 'boxes',
-        'purchase' => 'shopping-cart',
-        'sale' => 'cash-register',
-        'customer' => 'users',
-        'supplier' => 'truck-loading',
-        'accounting' => 'calculator',
-        'hr' => 'user-tie',
-        'payroll' => 'money-bill-wave',
-        'attendance' => 'user-clock',
-        'leave' => 'calendar-alt',
-        'notice' => 'bullhorn',
-        'document' => 'file-alt',
-        'email' => 'envelope',
-        'sms' => 'sms',
-        'backup' => 'database',
-        'update' => 'sync',
-        'api' => 'plug',
-        'merchandising' => 'tshirt',
-        'production' => 'industry',
-        'commercial' => 'handshake',
-        'finance' => 'coins',
-        'procurement' => 'clipboard-list',
-        'store_inventory' => 'warehouse',
-        'cutting' => 'cut',
-        'sewing' => 'thread',
-        'washing' => 'tint',
-        'packing' => 'box',
-        'vehicle_management' => 'truck',
-        'visitor' => 'id-badge',
-        'transport' => 'bus'
-    ];
+    private function service(): UserPermissionService
+    {
+        return $this->service ??= new UserPermissionService($this->db);
+    }
 
     public function index(?int $userId = null): void
     {
         $this->requireAuth();
         $this->requireRole('admin');
 
-        $targetUserId = $userId ?: (int)($this->request->get('user_id') ?: $this->request->get('id', 0));
+        $targetUserId = $userId ?: (int) ($this->request->get('user_id') ?: $this->request->get('id', 0));
 
-        // Fetch users for selector list
         $isSuperOrSystemAdmin = $this->auth->isSuperAdminOrSystemAdmin();
-        $userQuery = "SELECT u.user_id, u.username, u.first_name, u.last_name, u.email, u.role_id, r.role_name
+        $userQuery = "SELECT u.user_id, u.username, u.first_name, u.last_name, u.email, u.role_id, u.status, r.role_name
                       FROM users u
                       LEFT JOIN roles r ON u.role_id = r.role_id";
         if (!$isSuperOrSystemAdmin) {
             $userQuery .= " WHERE u.role_id NOT IN (1, 2)
-                            AND LOWER(r.role_name) NOT IN ('system administrator', 'supper admin', 'super admin', 'super_admin', 'system_administrator')";
+                            AND LOWER(COALESCE(r.role_name, '')) NOT IN ('system administrator', 'supper admin', 'super admin', 'super_admin', 'system_administrator')";
         }
         $userQuery .= " ORDER BY u.first_name ASC, u.last_name ASC";
         $usersList = $this->db->query($userQuery)->fetchAll(\PDO::FETCH_ASSOC) ?: [];
 
         if ($targetUserId <= 0 && !empty($usersList)) {
-            $targetUserId = (int)$usersList[0]['user_id'];
+            $targetUserId = (int) $usersList[0]['user_id'];
         }
 
-        $user = null;
-        if ($targetUserId > 0) {
-            $stmt = $this->db->prepare("SELECT u.*, r.role_name FROM users u LEFT JOIN roles r ON u.role_id = r.role_id WHERE u.user_id = ?");
-            $stmt->execute([$targetUserId]);
-            $user = $stmt->fetch(\PDO::FETCH_ASSOC);
-        }
-
+        $user = $targetUserId > 0 ? $this->findUser($targetUserId) : null;
         if (!$user) {
             $this->redirect('/admin/users');
             return;
@@ -129,83 +56,27 @@ class PermissionController extends BaseController
             return;
         }
 
-        $permissionModel = new Permission();
-        $userPermissionModel = new UserPermission();
-        $rolePermissionModel = new RolePermission();
+        $service = $this->service();
+        $roleId = !empty($user['role_id']) ? (int) $user['role_id'] : null;
+        $hasOverrides = $service->hasOverrides($targetUserId);
 
-        $groupedPermissions = $permissionModel->getAllGroupedByModule();
-        $userPermissions = $userPermissionModel->getByUser($targetUserId);
-        $rolePermissions = !empty($user['role_id']) ? $rolePermissionModel->getByRole((int)$user['role_id']) : [];
+        $roleCells = $service->cellValues($service->roleFlags($roleId));
+        $effectiveCells = $hasOverrides ? $service->cellValues($service->userFlags($targetUserId)) : $roleCells;
 
-        $hasCustomOverrides = !empty($userPermissions);
-        $effectivePermissions = [];
-
-        foreach ($groupedPermissions as $module => $perms) {
-            foreach ($perms as $perm) {
-                $pageName = $perm['permission_name'];
-                if (isset($userPermissions[$pageName])) {
-                    $effectivePermissions[$pageName] = [
-                        'can_view' => (int)($userPermissions[$pageName]['can_view'] ?? 0),
-                        'can_create' => (int)($userPermissions[$pageName]['can_create'] ?? 0),
-                        'can_edit' => (int)($userPermissions[$pageName]['can_edit'] ?? 0),
-                        'can_delete' => (int)($userPermissions[$pageName]['can_delete'] ?? 0),
-                        'can_approve' => (int)($userPermissions[$pageName]['can_approve'] ?? 0),
-                        'is_custom' => true,
-                    ];
-                } elseif (isset($rolePermissions[$pageName])) {
-                    $effectivePermissions[$pageName] = [
-                        'can_view' => (int)($rolePermissions[$pageName]['can_view'] ?? 0),
-                        'can_create' => (int)($rolePermissions[$pageName]['can_create'] ?? 0),
-                        'can_edit' => (int)($rolePermissions[$pageName]['can_edit'] ?? 0),
-                        'can_delete' => (int)($rolePermissions[$pageName]['can_delete'] ?? 0),
-                        'can_approve' => (int)($rolePermissions[$pageName]['can_approve'] ?? 0),
-                        'is_custom' => false,
-                    ];
-                } else {
-                    $effectivePermissions[$pageName] = [
-                        'can_view' => 0,
-                        'can_create' => 0,
-                        'can_edit' => 0,
-                        'can_delete' => 0,
-                        'can_approve' => 0,
-                        'is_custom' => false,
-                    ];
-                }
-            }
-        }
-
-        // Stats calculation
-        $totalPages = 0;
-        foreach ($groupedPermissions as $perms) {
-            $totalPages += count($perms);
-        }
-
-        $pagesWithAccess = 0;
-        foreach ($effectivePermissions as $p) {
-            if (!empty($p['can_view'])) {
-                $pagesWithAccess++;
-            }
-        }
-
-        $coverage = $totalPages > 0 ? (int)round(($pagesWithAccess / $totalPages) * 100) : 0;
-
-        $stats = [
-            'total_pages' => $totalPages,
-            'pages_with_access' => $pagesWithAccess,
-            'coverage' => $coverage,
-            'has_custom' => $hasCustomOverrides
-        ];
+        [$modules, $matrixStats] = $service->matrix($effectiveCells, $roleCells);
 
         $this->view('admin/permissions/index', [
             'target_user' => $user,
-            'users_list' => $usersList,
-            'grouped_permissions' => $groupedPermissions,
-            'effective_permissions' => $effectivePermissions,
-            'user_permissions' => $userPermissions,
-            'role_permissions' => $rolePermissions,
-            'module_names' => $this->moduleNames,
-            'module_icons' => $this->moduleIcons,
-            'stats' => $stats
+            'users_list'  => $usersList,
+            'modules'     => $modules,
+            'actions'     => UserPermissionService::COLUMNS,
+            'bypasses_checks' => in_array(strtolower(trim((string) ($user['role_name'] ?? ''))), UserPermissionService::BYPASS_ROLES, true),
+            'stats' => [
+                'mode'              => $hasOverrides ? 'custom' : 'role',
+                'total_rows'        => $matrixStats['total_rows'],
+                'rows_with_access'  => $matrixStats['rows_with_access'],
+                'changed_from_role' => $matrixStats['differences'],
+            ],
         ]);
     }
 
@@ -215,36 +86,40 @@ class PermissionController extends BaseController
         $this->requireAuth();
         $this->requireRole('admin');
 
-        $targetUserId = $userId ?: (int)($this->request->input('user_id') ?: $this->request->get('user_id', 0));
-
-        $user = $this->db->get('users', '*', ['user_id' => $targetUserId]);
-        if (!$user) {
-            $this->respond(['success' => false, 'message' => 'User not found.'], 404);
+        $user = $this->authorizeTarget($userId);
+        if ($user === null) {
             return;
         }
 
-        $isSuperOrSystemAdmin = $this->auth->isSuperAdminOrSystemAdmin();
-        if (!$isSuperOrSystemAdmin && $this->auth->isPrivilegedRole($user['role_id'] ?? 0)) {
-            $this->respond(['success' => false, 'message' => 'Access denied.'], 403);
-            return;
+        $posted = $this->request->input('p');
+        $submitted = [];
+        if (is_array($posted)) {
+            foreach ($posted as $id => $actions) {
+                if (is_array($actions)) {
+                    $submitted[(int) $id] = $actions;
+                }
+            }
         }
-
-        $permissionsData = $this->request->input('permissions') ?? [];
 
         try {
-            $userPermissionModel = new UserPermission();
-            $userPermissionModel->updateForUser($targetUserId, $permissionsData);
-
-            $this->respond([
-                'success' => true,
-                'message' => 'User permissions updated successfully.'
-            ]);
+            $result = $this->service()->save(
+                (int) $user['user_id'],
+                !empty($user['role_id']) ? (int) $user['role_id'] : null,
+                $submitted
+            );
         } catch (\Throwable $e) {
-            $this->respond([
-                'success' => false,
-                'message' => 'Failed to update permissions: ' . $e->getMessage()
-            ], 500);
+            error_log('User permission save failed: ' . $e->getMessage());
+            $this->respond(['success' => false, 'message' => 'Permissions were not saved: ' . $e->getMessage()], 500);
+            return;
         }
+
+        $name = trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? '')) ?: $user['username'];
+        $role = $user['role_name'] ?: 'role';
+        $message = $result['mode'] === 'role'
+            ? "Saved. These match the {$role} defaults, so {$name} now follows the role."
+            : "Permissions saved for {$name}.";
+
+        $this->respond(['success' => true, 'message' => $message] + $result);
     }
 
     public function reset(?int $userId = null): void
@@ -253,47 +128,65 @@ class PermissionController extends BaseController
         $this->requireAuth();
         $this->requireRole('admin');
 
-        $targetUserId = $userId ?: (int)($this->request->input('user_id') ?: $this->request->get('user_id', 0));
-
-        $user = $this->db->get('users', '*', ['user_id' => $targetUserId]);
-        if (!$user) {
-            $this->respond(['success' => false, 'message' => 'User not found.'], 404);
-            return;
-        }
-
-        $isSuperOrSystemAdmin = $this->auth->isSuperAdminOrSystemAdmin();
-        if (!$isSuperOrSystemAdmin && $this->auth->isPrivilegedRole($user['role_id'] ?? 0)) {
-            $this->respond(['success' => false, 'message' => 'Access denied.'], 403);
+        $user = $this->authorizeTarget($userId);
+        if ($user === null) {
             return;
         }
 
         try {
-            $this->db->delete('user_permissions', ['user_id' => $targetUserId]);
-
-            $this->respond([
-                'success' => true,
-                'message' => 'User permissions have been reset to role defaults.'
-            ]);
+            $this->service()->reset((int) $user['user_id']);
         } catch (\Throwable $e) {
-            $this->respond([
-                'success' => false,
-                'message' => 'Failed to reset permissions: ' . $e->getMessage()
-            ], 500);
+            $this->respond(['success' => false, 'message' => 'Permissions were not reset: ' . $e->getMessage()], 500);
+            return;
         }
+
+        $this->respond([
+            'success' => true,
+            'mode'    => 'role',
+            'message' => 'Custom permissions removed. The user now follows the ' . ($user['role_name'] ?: 'role') . ' defaults.',
+        ]);
+    }
+
+    private function findUser(int $userId): ?array
+    {
+        $user = $this->db->query(
+            'SELECT u.*, r.role_name FROM users u LEFT JOIN roles r ON u.role_id = r.role_id WHERE u.user_id = ?',
+            [$userId]
+        )->fetch(\PDO::FETCH_ASSOC);
+
+        return $user ?: null;
+    }
+
+    /** The target user of a POST, or null after responding with an error. */
+    private function authorizeTarget(?int $userId): ?array
+    {
+        $targetUserId = $userId ?: (int) ($this->request->input('user_id') ?: $this->request->get('user_id', 0));
+        $user = $targetUserId > 0 ? $this->findUser($targetUserId) : null;
+
+        if (!$user) {
+            $this->respond(['success' => false, 'message' => 'User not found.'], 404);
+            return null;
+        }
+
+        if (!$this->auth->isSuperAdminOrSystemAdmin() && $this->auth->isPrivilegedRole($user['role_id'] ?? 0)) {
+            $this->respond(['success' => false, 'message' => 'You cannot change permissions of an administrator account.'], 403);
+            return null;
+        }
+
+        return $user;
     }
 
     private function respond(array $data, int $status = 200): void
     {
-        $isAjax = $this->request->isAjax() || 
-                  (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json')) ||
-                  (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
+        $isAjax = $this->request->isAjax()
+            || str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json');
 
         if ($isAjax) {
             $this->json($data, $status);
             return;
         }
 
-        $userId = (int)($this->request->input('user_id') ?: $this->request->get('user_id', 0));
+        $userId = (int) ($this->request->input('user_id') ?: $this->request->get('user_id', 0));
         $this->redirect('/admin/permissions?user_id=' . $userId);
     }
 }

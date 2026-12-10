@@ -1,14 +1,33 @@
 <?php
 /**
- * Check if user has permission for a specific action on a page
- * 
- * @param PDO $conn Database connection
- * @param int $user_id User ID
- * @param string $module Module name
- * @param string $page Page name/key
- * @param string $action Permission type (view, create, edit, delete, approve)
- * @return bool True if user has permission, false otherwise
+ * Name/code pairs of every permission definition, keyed by lower-case name and
+ * by lower-case code. Loaded once per request.
+ *
+ * @param PDO|\Core\Database $conn
+ * @return array<string, array{0: string, 1: string}>
  */
+function permissionAliasMap($conn): array {
+    static $map = null;
+    if ($map !== null) {
+        return $map;
+    }
+    $map = [];
+    try {
+        $rows = $conn->query("SELECT permission_name, permission_code FROM permissions")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $r) {
+            $pair = [(string)$r['permission_name'], (string)$r['permission_code']];
+            $map[strtolower($pair[0])] = $pair;
+        }
+        foreach ($rows as $r) {
+            $pair = [(string)$r['permission_name'], (string)$r['permission_code']];
+            $map[strtolower($pair[1])] ??= $pair;
+        }
+    } catch (\Throwable $e) {
+        $map = [];
+    }
+    return $map;
+}
+
 /**
  * Check if user has permission for a specific action on a page
  * 
@@ -65,16 +84,33 @@ function checkUserPermission($conn, $user_id, $module, $page, $action) {
 
     // Build candidate page names (handles prefixes like 'view_' and punctuation variations)
     $cleanPage = preg_replace('/^(view|create|add|edit|update|delete|destroy|approve)_/i', '', $page);
-    $pageCandidates = array_values(array_unique(array_filter([
+    $rawCandidates = [
         $page,
         $cleanPage,
         str_replace('_', '-', $cleanPage),
         str_replace('-', '_', $cleanPage),
         str_replace('_', ' ', $cleanPage),
         ucwords(str_replace('_', ' ', $cleanPage)),
-    ])));
+    ];
+
+    // A permission can be stored by its name ("View UOMs") or by its code
+    // ("view_uoms"): whichever one is checked, look for both.
+    $aliases = permissionAliasMap($conn);
+    $pageCandidates = [];
+    foreach ($rawCandidates as $candidate) {
+        if ($candidate === '' || $candidate === null) {
+            continue;
+        }
+        $pageCandidates[] = $candidate;
+        foreach ($aliases[strtolower($candidate)] ?? [] as $alias) {
+            $pageCandidates[] = $alias;
+        }
+    }
+    $pageCandidates = array_values(array_unique($pageCandidates));
 
     $placeholders = implode(',', array_fill(0, count($pageCandidates), '?'));
+    // Prefer the most specific match (the page as passed, then its aliases).
+    $orderBy = "ORDER BY FIELD(page_name, $placeholders)";
 
     // Check if user has ANY custom overrides in user_permissions
     static $userOverridesCache = [];
@@ -92,9 +128,10 @@ function checkUserPermission($conn, $user_id, $module, $page, $action) {
                 SELECT $column 
                 FROM user_permissions 
                 WHERE user_id = ? AND LOWER(module) = LOWER(?) AND page_name IN ($placeholders)
+                $orderBy
                 LIMIT 1
             ");
-            $stmt->execute(array_merge([$user_id, $module], $pageCandidates));
+            $stmt->execute(array_merge([$user_id, $module], $pageCandidates, $pageCandidates));
             $result = $stmt->fetch();
             if ($result !== false && isset($result[$column])) {
                 return (bool)$result[$column];
@@ -105,9 +142,10 @@ function checkUserPermission($conn, $user_id, $module, $page, $action) {
             SELECT $column 
             FROM user_permissions 
             WHERE user_id = ? AND page_name IN ($placeholders)
+            $orderBy
             LIMIT 1
         ");
-        $stmt->execute(array_merge([$user_id], $pageCandidates));
+        $stmt->execute(array_merge([$user_id], $pageCandidates, $pageCandidates));
         $result = $stmt->fetch();
         if ($result !== false && isset($result[$column])) {
             return (bool)$result[$column];
@@ -128,9 +166,10 @@ function checkUserPermission($conn, $user_id, $module, $page, $action) {
                 SELECT $column 
                 FROM role_permissions 
                 WHERE role_id = ? AND LOWER(module) = LOWER(?) AND page_name IN ($placeholders)
+                $orderBy
                 LIMIT 1
             ");
-            $stmt->execute(array_merge([$role_id, $module], $pageCandidates));
+            $stmt->execute(array_merge([$role_id, $module], $pageCandidates, $pageCandidates));
             $role_result = $stmt->fetch();
             if ($role_result !== false && isset($role_result[$column])) {
                 return (bool)$role_result[$column];
@@ -141,9 +180,10 @@ function checkUserPermission($conn, $user_id, $module, $page, $action) {
             SELECT $column 
             FROM role_permissions 
             WHERE role_id = ? AND page_name IN ($placeholders)
+            $orderBy
             LIMIT 1
         ");
-        $stmt->execute(array_merge([$role_id], $pageCandidates));
+        $stmt->execute(array_merge([$role_id], $pageCandidates, $pageCandidates));
         $role_result = $stmt->fetch();
         if ($role_result !== false && isset($role_result[$column])) {
             return (bool)$role_result[$column];
@@ -159,23 +199,7 @@ function checkUserPermission($conn, $user_id, $module, $page, $action) {
  */
 function canView($module, $page, $user_id = null) {
     if ($user_id === null) $user_id = $_SESSION['user_id'] ?? 0;
-    
-    // Temporary debug logging for maintenance page
-    if ($page === 'vehicle_management/maintenance') {
-        error_log("DEBUG canView: module=$module, page=$page, user_id=$user_id");
-        error_log("DEBUG session role_name: " . ($_SESSION['role_name'] ?? 'NOT SET'));
-        error_log("DEBUG session user_role: " . ($_SESSION['user_role'] ?? 'NOT SET'));
-        error_log("DEBUG session username: " . ($_SESSION['username'] ?? 'NOT SET'));
-    }
-    
     return checkUserPermission(\Core\Container::get(\PDO::class), $user_id, $module, $page, 'view');
-    
-    // Log result for maintenance page
-    if ($page === 'vehicle_management/maintenance') {
-        error_log("DEBUG canView result: " . ($result ? 'TRUE' : 'FALSE'));
-    }
-    
-    return $result;
 }
 
 /**
