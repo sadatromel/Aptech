@@ -43,6 +43,20 @@ class Router
                 $r->addRoute(['GET', 'POST'], '', ['App\Controllers\Cutting\CuttingController', 'index']);
             });
 
+            // Tabbed production modules: one page per module, each tab at its own URL.
+            // A tab's forms post back to that URL, where showTab() handles them, so every
+            // tab answers GET and POST. Old page names (cutting_plans, sewing_lines, ...)
+            // are kept as aliases.
+            self::tabs($r, '', 'App\Controllers\Cutting\CuttingController', [], ['/cutting_plans' => 'plans', '/bundle_generation' => 'bundles']);
+            self::tabs($r, '/sewing', 'App\Controllers\Sewing\SewingController',
+                ['dashboard', 'lines', 'input', 'production', 'output', 'wip', 'quality', 'machine', 'operator', 'incentives', 'productivity', 'reports'],
+                ['/sewing/performance' => 'production', '/sewing_lines' => 'lines', '/sewing_progress' => 'production', '/incentives' => 'incentives']);
+            self::tabs($r, '/washing', 'App\Controllers\Washing\WashingController', ['dashboard', 'plan', 'recipe', 'progress', 'qc', 'reports']);
+            self::tabs($r, '/packing', 'App\Controllers\Packing\PackingController', ['dashboard', 'list', 'cartons', 'scan', 'shipment', 'reports']);
+            self::tabs($r, '/finishing', 'App\Controllers\Production\FinishingController', ['dashboard', 'receive', 'ironing', 'qc', 'packing', 'reports']);
+            self::tabs($r, '/quality', 'App\Controllers\Production\QualityController', ['dashboard', 'inline', 'audit', 'library', 'capa', 'reports'],
+                ['/qc_checks' => 'inline', '/defects' => 'inline', '/sewing/qc' => 'inline']);
+
             // Admin Routes
             $r->addGroup('/admin', function (RouteCollector $r) {
                 // Role Management
@@ -675,6 +689,28 @@ class Router
             $_GET['id'] = (int) $id;
             \Core\Container::getInstance()->make($class)->$method();
         };
+    }
+
+    /**
+     * Register a tabbed module page answered by $class->showTab($tab): $path is the
+     * dashboard tab and $path/<tab> each listed tab, for GET and POST (tab forms
+     * post back to their own URL). $aliases maps other full paths to a tab. With
+     * $path '' only the aliases are registered.
+     */
+    private static function tabs(RouteCollector $r, string $path, string $class, array $tabs, array $aliases = []): void
+    {
+        $show = static fn (string $tab): \Closure => static function () use ($class, $tab): void {
+            \Core\Container::getInstance()->make($class)->showTab($tab);
+        };
+        if ($path !== '') {
+            $r->addRoute(['GET', 'POST'], $path, $show('dashboard'));
+            foreach ($tabs as $tab) {
+                $r->addRoute(['GET', 'POST'], "$path/$tab", $show($tab));
+            }
+        }
+        foreach ($aliases as $alias => $tab) {
+            $r->addRoute(['GET', 'POST'], $alias, $show($tab));
+        }
     }
 
     /**
