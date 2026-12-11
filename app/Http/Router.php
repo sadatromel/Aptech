@@ -57,6 +57,26 @@ class Router
             self::tabs($r, '/quality', 'App\Controllers\Production\QualityController', ['dashboard', 'inline', 'audit', 'library', 'capa', 'reports'],
                 ['/qc_checks' => 'inline', '/defects' => 'inline', '/sewing/qc' => 'inline']);
 
+            // Pages that pick their action from ?action= (or, for some, a last path
+            // segment); the logic per page is in App\Http\ActionPages.
+            foreach (['/vehicles', '/vehicle_management'] as $p) { $r->addRoute(['GET', 'POST'], $p, self::actionPage('vehicles')); }
+            foreach (['/vehicle_requisition', '/vehicle_requisitions'] as $p) { $r->addRoute(['GET', 'POST'], $p . '[/{action}]', self::actionPage('vehicleRequisitions')); }
+            $r->addRoute(['GET', 'POST'], '/vehicle_routes', self::actionPage('vehicleRoutes'));
+            $r->addRoute(['GET', 'POST'], '/employee_seat_allotment', self::actionPage('seatAllotment'));
+            $r->addRoute(['GET', 'POST'], '/visitor_log', self::actionPage('visitorLog'));
+            $r->addRoute(['GET', 'POST'], '/add_visitor', self::actionPage('addVisitor'));
+            $r->addRoute(['GET', 'POST', 'DELETE'], '/purchase_orders', self::actionPage('purchaseOrders'));
+            $r->addRoute(['GET', 'POST', 'DELETE'], '/carton_booking', self::actionPage('cartonBooking'));
+            $r->addRoute(['GET', 'POST', 'DELETE'], '/procurement/carton-booking[/{action}]', self::actionPage('cartonBooking'));
+
+            // Single pages known by older names
+            $r->addRoute(['GET', 'POST'], '/parts_inventory', ['App\Controllers\Transport\PartsInventoryController', 'index']);
+            foreach (['/maintenance', '/vehicle_management/maintenance'] as $p) { $r->addRoute(['GET', 'POST'], $p, ['App\Controllers\Transport\MaintenanceController', 'index']); }
+            $r->addRoute(['POST'], '/transport/maintenance', ['App\Controllers\Transport\MaintenanceController', 'index']);
+            $r->addRoute(['GET', 'POST'], '/transport', static function (): void {
+                header('Location: ' . (defined('BASE_URL') ? BASE_URL : '') . '/vehicles' . (($_GET['action'] ?? '') === 'create' ? '?action=create' : ''));
+            });
+
             // Admin Routes
             $r->addGroup('/admin', function (RouteCollector $r) {
                 // Role Management
@@ -436,18 +456,7 @@ class Router
                 $r->post('/purchase-orders/{id:\d+}/status', ['App\Controllers\Procurement\PurchaseOrderController', 'updateStatus']);
                 $r->delete('/purchase-orders/{id:\d+}', ['App\Controllers\Procurement\PurchaseOrderController', 'destroy']);
 
-                $r->get('/vendors', ['App\Controllers\Procurement\VendorController', 'index']);
-                $r->post('/vendors', ['App\Controllers\Procurement\VendorController', 'index']);
-                $r->get('/vendors/create', ['App\Controllers\Procurement\VendorController', 'create']);
-                $r->post('/vendors/create', ['App\Controllers\Procurement\VendorController', 'store']);
-                $r->post('/vendors/store', ['App\Controllers\Procurement\VendorController', 'store']);
-                $r->get('/vendors/edit/{id:\d+}', ['App\Controllers\Procurement\VendorController', 'edit']);
-                $r->post('/vendors/edit/{id:\d+}', ['App\Controllers\Procurement\VendorController', 'update']);
-                $r->post('/vendors/update', self::idFromBody('App\Controllers\Procurement\VendorController', 'update'));
-                $r->post('/vendors/delete', self::idFromBody('App\Controllers\Procurement\VendorController', 'destroy'));
-                $r->get('/vendors/{id:\d+}/edit', ['App\Controllers\Procurement\VendorController', 'edit']);
-                $r->post('/vendors/{id:\d+}', ['App\Controllers\Procurement\VendorController', 'update']);
-                $r->post('/vendors/{id:\d+}/delete', ['App\Controllers\Procurement\VendorController', 'destroy']);
+                self::resource($r, '/vendors', 'App\Controllers\Procurement\VendorController', ['extra' => ['POST /import' => 'import', 'GET /download_template' => 'downloadTemplate']]);
             });
 
             // Inventory routes
@@ -688,6 +697,18 @@ class Router
         return static function (string $id) use ($class, $method): void {
             $_GET['id'] = (int) $id;
             \Core\Container::getInstance()->make($class)->$method();
+        };
+    }
+
+    /**
+     * Handler for a page in App\Http\ActionPages. The action is the last path
+     * segment when the route has one ({action}), else ?action=, else "index",
+     * as the legacy switch read it.
+     */
+    private static function actionPage(string $name): \Closure
+    {
+        return static function (?string $action = null) use ($name): void {
+            ActionPages::$name(\Core\Container::getInstance(), $action ?? (string) ($_GET['action'] ?? 'index'));
         };
     }
 
