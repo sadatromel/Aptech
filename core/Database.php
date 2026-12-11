@@ -25,7 +25,12 @@ class Database
         return $this->execute($query['sql'], $query['params'])->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function get(string $table, mixed $join = null, mixed $columns = '*', mixed $where = []): ?array
+    /**
+     * One row, or null. When one plain column is asked for (get('styles',
+     * 'style_code', [...])), its value instead of the row, as Medoo returns it:
+     * the callers that ask for one column use the result as that value.
+     */
+    public function get(string $table, mixed $join = null, mixed $columns = '*', mixed $where = []): mixed
     {
         [$tableName, $joins, $columnList, $options] = $this->resolveSelectParams($table, $join, $columns, $where);
         $options['limit'] = $options['limit'] ?? 1;
@@ -34,7 +39,14 @@ class Database
         $statement = $this->execute($query['sql'], $query['params']);
         $result = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return $result ?: null;
+        if (!$result) {
+            return null;
+        }
+        if (is_string($columnList) && preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$/', $columnList)) {
+            return reset($result);
+        }
+
+        return $result;
     }
 
     public function insert(string $table, array $data): int
