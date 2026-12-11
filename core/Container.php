@@ -85,6 +85,9 @@ class Container
                     $twig->addGlobal('BASE_URL', BASE_URL);
                     $twig->addGlobal('base_url', BASE_URL);
                     $twig->addGlobal('BASEPATH', BASEPATH);
+
+                    // Sidebar navigation (rendered by layouts/partials/sidebar.twig)
+                    $twig->addGlobal('menu', require CONFIG_PATH . '/menu.php');
                     
                     // Add session data
                     if (session_status() === PHP_SESSION_NONE) {
