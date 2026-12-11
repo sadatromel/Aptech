@@ -70,6 +70,9 @@ class Router
             $r->addRoute(['GET', 'POST', 'DELETE'], '/procurement/carton-booking[/{action}]', self::actionPage('cartonBooking'));
 
             // Single pages known by older names
+            $r->addRoute(['GET', 'POST'], '/finance/ledger', ['App\Controllers\Finance\FinancialReportsController', 'index']);
+            $r->addRoute(['GET', 'POST'], '/general_ledger', ['App\Controllers\Finance\FinancialReportsController', 'index']);
+            $r->addRoute(['GET', 'POST'], '/chart_of_accounts', ['App\Controllers\Finance\ChartOfAccountsController', 'index']);
             $r->addRoute(['GET', 'POST'], '/parts_inventory', ['App\Controllers\Transport\PartsInventoryController', 'index']);
             foreach (['/maintenance', '/vehicle_management/maintenance'] as $p) { $r->addRoute(['GET', 'POST'], $p, ['App\Controllers\Transport\MaintenanceController', 'index']); }
             $r->addRoute(['POST'], '/transport/maintenance', ['App\Controllers\Transport\MaintenanceController', 'index']);
