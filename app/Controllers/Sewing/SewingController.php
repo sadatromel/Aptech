@@ -114,7 +114,7 @@ class SewingController extends BaseController
         }
 
         // Render Sewing view
-        $this->view('Sewing/index', [
+        $this->view('sewing/index', [
             'activeTab'   => $tab,
             'lines'       => $lines,
             'styles'      => $styles,

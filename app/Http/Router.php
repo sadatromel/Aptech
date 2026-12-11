@@ -79,10 +79,6 @@ class Router
                 $r->post('/users/{id:\d+}/reset-password', ['App\Controllers\Admin\UserController', 'resetPassword']);
                 $r->post('/users/{id:\d+}/toggle-status', ['App\Controllers\Admin\UserController', 'toggleStatus']);
 
-                // Dashboard & Audit
-                $r->get('/dashboard', ['App\Controllers\Admin\DashboardController', 'index']);
-                $r->get('/audit-logs', ['App\Controllers\Admin\AuditLogController', 'index']);
-
                 // Setup & Installation Routes
                 $r->get('/setup', ['App\Controllers\Admin\SetupInstallationController', 'index']);
                 $r->get('/setup/system-info', ['App\Controllers\Admin\SetupInstallationController', 'systemInfo']);

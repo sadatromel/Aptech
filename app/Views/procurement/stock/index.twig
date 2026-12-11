@@ -107,7 +107,7 @@
                                     <div class="progress-bar">
                                         {% set level = stock.reorder_level ?: 1 %}
                                         {% set percent = (stock.quantity_on_hand / level) * 100 %}
-                                        <div class="progress-fill {{ stock.stock_status }}" style="width: {{ [percent, 100]|min }}%"></div>
+                                        <div class="progress-fill {{ stock.stock_status }}" style="width: {{ min(percent, 100) }}%"></div>
                                     </div>
                                     <div class="text-muted small">Reorder level: {{ stock.reorder_level }}</div>
                                 </td>

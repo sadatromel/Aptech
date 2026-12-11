@@ -30,7 +30,7 @@ class ExportDocumentController extends BaseController
         $orders = $this->db->query("SELECT po.po_id as order_id, po.po_number as order_number, s.style_code FROM production_orders po LEFT JOIN styles s ON po.style_id = s.style_id WHERE po.status = 'completed' ORDER BY po.po_number")->fetchAll();
         $buyers = $this->db->query("SELECT buyer_id, buyer_name FROM buyer_profiles WHERE buyer_status = 'active' ORDER BY buyer_name")->fetchAll();
 
-        $this->view('Packing/documents/index', [
+        $this->view('packing/documents/index', [
             'documents' => $documents,
             'stats' => $stats,
             'orders' => $orders,

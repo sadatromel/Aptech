@@ -33,7 +33,7 @@ class PackingPlanController extends BaseController
         $styles = $this->db->query("SELECT style_id, style_code, style_name FROM styles WHERE status != 'cancelled' ORDER BY style_code")->fetchAll();
         $supervisors = $this->db->query("SELECT employee_id, CONCAT(first_name, ' ', last_name) as name FROM employees WHERE department_id = (SELECT department_id FROM departments WHERE department_name = 'Packing') AND status = 'active' ORDER BY first_name")->fetchAll();
 
-        $this->view('Packing/plans/index', [
+        $this->view('packing/plans/index', [
             'plans' => $plans,
             'stats' => $stats,
             'orders' => $orders,

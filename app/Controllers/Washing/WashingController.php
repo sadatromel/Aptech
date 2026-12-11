@@ -124,7 +124,7 @@ class WashingController extends BaseController
         $passCount = count(array_filter($batches, fn($b) => $b['status'] === 'qc_passed'));
         $passPct = $totalBatches > 0 ? round(($passCount / $totalBatches) * 100) : 100;
 
-        $this->view('Washing/index', [
+        $this->view('washing/index', [
             'activeTab'    => $tab,
             'batches'      => $batches,
             'recipes'      => $recipes,

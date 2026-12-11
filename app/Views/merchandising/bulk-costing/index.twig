@@ -1505,5 +1505,18 @@ $(document).ready(function() {
     }));
 });
 resetForm();
+
+// Deep links from other pages: ?edit={id} opens that sheet, ?new=1 opens a blank one
+(function () {
+    const params = new URLSearchParams(window.location.search);
+    const editId = parseInt(params.get('edit'), 10);
+    if (editId > 0) {
+        setMode('entry');
+        loadEdit(editId);
+    } else if (params.has('new')) {
+        setMode('entry');
+        switchToTab('entry');
+    }
+})();
 </script>
 {% endblock %}

@@ -110,31 +110,32 @@ class BulkCostingController extends BaseController
         ]);
     }
 
+    /**
+     * The costing editor lives on the index page; open it there in "new" mode.
+     */
     public function create(): void
     {
         $this->requireAuth();
         $this->requireAnyRole(['merchandising_manager', 'merchandiser', 'Manager', 'admin']);
-        
-        $this->view('merchandising/bulk-costing/create', [
-            'dropdowns' => $this->service->getDropdownData()
-        ]);
+
+        $this->redirect('merchandising/bulk-costing?new=1');
     }
 
+    /**
+     * The costing editor lives on the index page; open it there with this sheet loaded.
+     */
     public function edit(int $id): void
     {
         $this->requireAuth();
         $this->requireAnyRole(['merchandising_manager', 'merchandiser', 'Manager', 'admin']);
-        
-        $costing = $this->service->getCosting($id);
-        if (!$costing) {
-             $this->redirect('merchandising/bulk-costing');
-             return;
+
+        if (!$this->service->getCosting($id)) {
+            $_SESSION['error_message'] = 'Bulk Costing not found.';
+            $this->redirect('merchandising/bulk-costing');
+            return;
         }
 
-        $this->view('merchandising/bulk-costing/edit', [
-            'costing' => $costing,
-            'dropdowns' => $this->service->getDropdownData()
-        ]);
+        $this->redirect('merchandising/bulk-costing?edit=' . $id);
     }
 
     public function update(int $id): void

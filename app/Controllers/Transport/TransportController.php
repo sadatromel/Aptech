@@ -25,10 +25,13 @@ class TransportController extends BaseController
         ]);
     }
     
+    /**
+     * Vehicles are added through the full vehicle management form (VehicleController).
+     */
     public function createVehicle(): void
     {
         $this->requireAuth();
-        $this->view('transport/vehicles/create');
+        $this->redirect('vehicles?action=create');
     }
 
     public function storeVehicle(): void
@@ -44,7 +47,7 @@ class TransportController extends BaseController
                 'vehicle_type' => $data['type'],
                 'total_seats' => $data['capacity'],
                 'assigned_driver' => $data['driver_name'] ?? '',
-                'status' => 'active',
+                'status' => 1, // vehicles.status is INT (1 = active); a string fails under strict SQL mode
                 'created_at' => date('Y-m-d H:i:s')
             ]);
             $this->redirect('/transport/vehicles');
@@ -194,7 +197,7 @@ class TransportController extends BaseController
         ], ['ORDER' => ['seat_allotments.created_at' => 'DESC']]);
 
         // Fetch Data for Modals
-        $activeVehicles = $this->db->select('vehicles', '*', ['status' => 'active', 'ORDER' => 'vehicle_number']);
+        $activeVehicles = $this->db->select('vehicles', '*', ['status' => 1, 'ORDER' => 'vehicle_number']);
         $activeRoutes = $this->db->select('routes', '*', ['status' => 'active', 'ORDER' => 'route_name']);
         
         $this->view('transport/seat_allotment/index', [
@@ -232,7 +235,7 @@ class TransportController extends BaseController
     {
         $this->requireAuth();
         
-        $activeVehicles = $this->db->select('vehicles', '*', ['status' => 'active', 'ORDER' => 'vehicle_number']);
+        $activeVehicles = $this->db->select('vehicles', '*', ['status' => 1, 'ORDER' => 'vehicle_number']);
         $activeRoutes = $this->db->select('routes', '*', ['status' => 'active', 'ORDER' => 'route_name']);
 
         $this->view('transport/seat_allotment/create', [

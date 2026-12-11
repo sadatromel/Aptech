@@ -108,39 +108,6 @@ class SewingController extends BaseController
         ]);
     }
 
-    public function plans(): void
-    {
-        $this->requireAuth();
-        
-        $filters = [
-            'line_id' => $this->request->get('line_id', ''),
-            'status' => $this->request->get('status', ''),
-            'date_from' => $this->request->get('date_from', ''),
-            'date_to' => $this->request->get('date_to', '')
-        ];
-
-        $plans = $this->service->getSewingPlans($filters);
-        $stats = $this->service->getStats();
-
-        $this->view('production/sewing/plans', [
-            'plans' => $plans,
-            'stats' => $stats,
-            'filters' => $filters
-        ]);
-    }
-
-    public function createPlan(): void
-    {
-        $this->requireAuth();
-        
-        $dropdowns = $this->service->getDropdownData();
-        
-        $this->view('production/sewing/create_plan', [
-            'orders' => $dropdowns['orders'],
-            'lines' => $dropdowns['lines']
-        ]);
-    }
-
     public function storePlan(): void
     {
         $this->verifyCsrf();

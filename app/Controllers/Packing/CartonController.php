@@ -32,7 +32,7 @@ class CartonController extends BaseController
         $styles = $this->db->query("SELECT style_id, style_code, style_name FROM styles WHERE status != 'cancelled' ORDER BY style_code")->fetchAll();
         $packers = $this->db->query("SELECT employee_id, CONCAT(first_name, ' ', last_name) as name FROM employees WHERE department_id = (SELECT department_id FROM departments WHERE department_name = 'Packing') AND status = 'active' ORDER BY first_name")->fetchAll();
 
-        $this->view('Packing/cartons/index', [
+        $this->view('packing/cartons/index', [
             'cartons' => $cartons,
             'stats' => $stats,
             'plans' => $plans,

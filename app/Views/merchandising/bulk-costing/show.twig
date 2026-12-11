@@ -38,7 +38,7 @@
             <p class="text-secondary small mb-0">Bulk Costing Reference Sheet</p>
         </div>
         <div class="d-flex gap-2">
-            <a href="{{ BASE_URL }}/merchandising/bulk-costing/{{ costing.costing_id }}/edit" class="btn btn-primary rounded-pill">
+            <a href="{{ BASE_URL }}/merchandising/bulk-costing?edit={{ costing.costing_id }}" class="btn btn-primary rounded-pill">
                 <i class="fas fa-edit me-2"></i>Edit Costing
             </a>
             <a href="{{ BASE_URL }}/merchandising/bulk-costing/{{ costing.costing_id }}/report" target="_blank" class="btn btn-success rounded-pill">
@@ -139,7 +139,7 @@
                             <td colspan="2">Total</td>
                             <td>{{ total_qty|number_format(0) }}</td>
                             <td></td>
-                            <td class="text-end">$ {{ (costing.order_value / (1 - (costing.local_commission_pct + costing.foreign_commission_pct + costing.early_payment_cost_pct)/100))|number_format(2) if total_qty > 0 else '0.00' }}</td>
+                            <td class="text-end">$ {{ total_qty > 0 ? (costing.order_value / (1 - (costing.local_commission_pct + costing.foreign_commission_pct + costing.early_payment_cost_pct)/100))|number_format(2) : '0.00' }}</td>
                             <td></td>
                         </tr>
                     </tfoot>
