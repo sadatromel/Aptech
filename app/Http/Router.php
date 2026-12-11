@@ -539,6 +539,12 @@ class Router
                 $r->get('/gate-passes/show/{id:\d+}', ['App\Controllers\Inventory\GatePassController', 'show']);
                 $r->post('/gate-passes/delete/{id:\d+}', ['App\Controllers\Inventory\GatePassController', 'destroy']);
             });
+            $r->get('/inventory', self::redirectTo('/inventory/dashboard'));
+            foreach (['/stock', '/stock_transfers'] as $p) { $r->get($p, self::redirectTo('/inventory/stock')); }
+            // Store requisitions: the pages use both names
+            foreach (['/store_requisitions', '/store_requisition'] as $p) {
+                self::resource($r, $p, 'App\Controllers\Inventory\StoreRequisitionController', ['post_root' => 'store']);
+            }
 
 
             $r->addGroup('/finance', function ($r) {
@@ -787,7 +793,9 @@ class Router
      *   POST P/update                                      update, id in the body
      *   POST P/delete/{id}, P/{id}/delete                  destroy
      *   POST P/delete                                      destroy, id in the body
-     *   GET  P/show/{id}, P/{id}                           show, if the controller has one
+     *   GET  P/show/{id}, P/{id}, P/show?id=               show, if the controller has one
+     *
+     * A URL whose method the controller does not have is not registered.
      *
      * Options:
      *   post_root  what a POST to P itself does: 'index' (default) or 'store'
@@ -816,7 +824,10 @@ class Router
         if (method_exists($class, 'show')) {
             $routes['GET /show/{id:\d+}'] = [$class, 'show'];
             $routes['GET /{id:\d+}'] = [$class, 'show'];
+            $routes['GET /show'] = self::idFromBody($class, 'show', 'index');
         }
+        // The id-in-the-body handlers above, by the method they call
+        $needs = ['GET /edit' => 'edit', 'POST /update' => 'update', 'POST /delete' => 'destroy'];
         foreach ($options['extra'] ?? [] as $key => $handler) {
             $routes[$key] = is_string($handler) ? [$class, $handler] : $handler;
         }
@@ -824,6 +835,12 @@ class Router
             $routes[$key] = $handler;
         }
         foreach ($routes as $key => $handler) {
+            $missing = is_array($handler)
+                ? !method_exists($handler[0], $handler[1])
+                : isset($needs[$key]) && $handler !== ($options['override'][$key] ?? null) && !method_exists($class, $needs[$key]);
+            if ($missing) {
+                continue;
+            }
             [$verb, $suffix] = explode(' ', $key, 2);
             $r->addRoute($verb, $path . $suffix, $handler);
         }

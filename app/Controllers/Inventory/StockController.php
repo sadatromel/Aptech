@@ -83,6 +83,7 @@ class StockController extends BaseController
     {
         $this->requireAuth();
         $this->requireRole('inventory_manager');
+        $this->verifyCsrf();
 
         $data = $this->request->json();
         if (empty($data)) {
