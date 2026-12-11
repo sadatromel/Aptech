@@ -87,6 +87,10 @@ class SetupInstallationController extends BaseController
      */
     public function saveConfiguration()
     {
+        // Admin only, with the CSRF token: changes server files or settings
+        $this->requireAuth();
+        $this->requireAnyRole(['admin', 'super_admin']);
+        $this->verifyCsrf();
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             $this->json(['success' => false, 'message' => 'Invalid request method'], 405);
             return;
@@ -121,6 +125,9 @@ class SetupInstallationController extends BaseController
      */
     public function deleteConfiguration()
     {
+        // Admin only, with the CSRF token: changes server files or settings
+        $this->requireAuth();
+        $this->requireAnyRole(['admin', 'super_admin']);
         $this->verifyCsrf();
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             $this->json(['success' => false, 'message' => 'Invalid request method'], 405);
@@ -171,6 +178,10 @@ class SetupInstallationController extends BaseController
      */
     public function createBackup()
     {
+        // Admin only, with the CSRF token: changes server files or settings
+        $this->requireAuth();
+        $this->requireAnyRole(['admin', 'super_admin']);
+        $this->verifyCsrf();
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             $this->json(['success' => false, 'message' => 'Invalid request method'], 405);
             return;
@@ -224,6 +235,9 @@ class SetupInstallationController extends BaseController
      */
     public function deleteBackup()
     {
+        // Admin only, with the CSRF token: changes server files or settings
+        $this->requireAuth();
+        $this->requireAnyRole(['admin', 'super_admin']);
         $this->verifyCsrf();
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             $this->json(['success' => false, 'message' => 'Invalid request method'], 405);
@@ -237,9 +251,11 @@ class SetupInstallationController extends BaseController
             return;
         }
         
+        // Only a plain backup file name inside backups/ (basename() drops "../" and folders)
+        $filename = basename((string) $filename);
         $backupPath = dirname(__DIR__, 3) . '/backups/' . $filename;
-        
-        if (!file_exists($backupPath)) {
+
+        if (!preg_match('/\.(sql|zip|gz)$/i', $filename) || !is_file($backupPath)) {
             $this->json(['success' => false, 'message' => 'Backup file not found'], 404);
             return;
         }

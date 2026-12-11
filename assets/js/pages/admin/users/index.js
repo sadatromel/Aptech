@@ -115,7 +115,7 @@ async function rejectApp(id) {
     if (!confirm('Are you sure you want to reject this application?')) return;
 
     try {
-        const response = await fetch(`${window.BASE_URL}/admin/access_applications/reject?id=${id}`);
+        const response = await fetch(`${window.BASE_URL}/admin/access_applications/reject?id=${id}`, { method: 'POST' });
         // Handle response...
         const result = await response.json();
         if (result.success) {
