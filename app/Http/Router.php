@@ -17,11 +17,6 @@ class Router
         $this->dispatcher = simpleDispatcher(function (RouteCollector $r) {
             // API Routes
             $r->addGroup('/api', function (RouteCollector $r) {
-                $r->get('/users', ['App\Controllers\Api\UserController', 'index']);
-                $r->post('/users', ['App\Controllers\Api\UserController', 'store']);
-                $r->get('/users/{id}', ['App\Controllers\Api\UserController', 'show']);
-                $r->put('/users/{id}', ['App\Controllers\Api\UserController', 'update']);
-                $r->delete('/users/{id}', ['App\Controllers\Api\UserController', 'destroy']);
 
                 // HR APIs
                 $r->get('/hr/employee-details', ['App\Controllers\HR\LeaveController', 'getEmployeeDetailsApi']);
@@ -87,7 +82,9 @@ class Router
                 $r->post('/setup/delete-config', ['App\Controllers\Admin\SetupInstallationController', 'deleteConfiguration']);
                 $r->get('/setup/backup', ['App\Controllers\Admin\SetupInstallationController', 'backup']);
                 $r->post('/setup/create-backup', ['App\Controllers\Admin\SetupInstallationController', 'createBackup']);
-                $r->get('/setup/download', ['App\Controllers\Admin\SetupInstallationController', 'downloadBackup']);
+                // ?filename=... names the backup; both spellings are linked from the backup pages
+                $r->get('/setup/download', self::withQueryArg('App\Controllers\Admin\SetupInstallationController', 'downloadBackup', 'filename'));
+                $r->get('/setup/download_backup', self::withQueryArg('App\Controllers\Admin\SetupInstallationController', 'downloadBackup', 'filename'));
                 $r->post('/setup/delete-backup', ['App\Controllers\Admin\SetupInstallationController', 'deleteBackup']);
                 $r->get('/setup/wizard', ['App\Controllers\Admin\SetupInstallationController', 'wizard']);
                 $r->post('/setup/install', ['App\Controllers\Admin\SetupInstallationController', 'install']);
@@ -243,14 +240,6 @@ class Router
 
             // Commercial Routes
             $r->addGroup('/commercial', function (RouteCollector $r) {
-                $r->get('/customers', ['App\Controllers\Commercial\CustomerController', 'index']);
-                $r->get('/customers/create', ['App\Controllers\Commercial\CustomerController', 'create']);
-                $r->post('/customers', ['App\Controllers\Commercial\CustomerController', 'store']);
-                $r->get('/customers/{id:\d+}', ['App\Controllers\Commercial\CustomerController', 'show']);
-                $r->get('/customers/{id:\d+}/edit', ['App\Controllers\Commercial\CustomerController', 'edit']);
-                $r->put('/customers/{id:\d+}', ['App\Controllers\Commercial\CustomerController', 'update']);
-                $r->delete('/customers/{id:\d+}', ['App\Controllers\Commercial\CustomerController', 'destroy']);
-                $r->get('/customers/export', ['App\Controllers\Commercial\CustomerController', 'export']);
 
                 // Commercial Dashboard
                 $r->get('', ['App\Controllers\Commercial\CommercialDashboardController', 'index']);
@@ -271,18 +260,12 @@ class Router
                 $r->get('/sales-contracts/allocation/{number}', ['App\Controllers\Commercial\SalesContractController', 'getOrdersByAllocation']);
                 $r->post('/sales-contracts', ['App\Controllers\Commercial\SalesContractController', 'store']);
                 $r->get('/sales-contracts/{id:\d+}', ['App\Controllers\Commercial\SalesContractController', 'show']);
-                $r->get('/sales-contracts/{id:\d+}/edit', ['App\Controllers\Commercial\SalesContractController', 'edit']);
-                $r->post('/sales-contracts/{id:\d+}', ['App\Controllers\Commercial\SalesContractController', 'update']);
-                $r->delete('/sales-contracts/{id:\d+}', ['App\Controllers\Commercial\SalesContractController', 'destroy']);
 
                 // Sales Orders
                 $r->get('/sales-orders', ['App\Controllers\Commercial\SalesOrderController', 'index']);
                 $r->get('/sales-orders/create', ['App\Controllers\Commercial\SalesOrderController', 'create']);
                 $r->post('/sales-orders', ['App\Controllers\Commercial\SalesOrderController', 'store']);
                 $r->get('/sales-orders/{id:\d+}', ['App\Controllers\Commercial\SalesOrderController', 'show']);
-                $r->get('/sales-orders/{id:\d+}/edit', ['App\Controllers\Commercial\SalesOrderController', 'edit']);
-                $r->post('/sales-orders/{id:\d+}', ['App\Controllers\Commercial\SalesOrderController', 'update']);
-                $r->delete('/sales-orders/{id:\d+}', ['App\Controllers\Commercial\SalesOrderController', 'destroy']);
                 
                 // Commercial Invoices
                 $r->get('/invoices', ['App\Controllers\Commercial\InvoiceController', 'index']);
@@ -385,14 +368,6 @@ class Router
                 $r->post('/sampling/{id:\d+}/status', ['App\Controllers\Merchandising\SamplingController', 'updateStatus']);
                 $r->delete('/sampling/{id:\d+}', ['App\Controllers\Merchandising\SamplingController', 'destroy']);
 
-                $r->get('/size-ranges', ['App\Controllers\Merchandising\SizeRangeController', 'index']);
-                $r->post('/size-ranges', ['App\Controllers\Merchandising\SizeRangeController', 'store']);
-                $r->get('/size-ranges/{id:\d+}', ['App\Controllers\Merchandising\SizeRangeController', 'show']);
-                $r->put('/size-ranges/{id:\d+}', ['App\Controllers\Merchandising\SizeRangeController', 'update']);
-                $r->delete('/size-ranges/{id:\d+}', ['App\Controllers\Merchandising\SizeRangeController', 'destroy']);
-                $r->post('/size-ranges/{id:\d+}/breakdowns', ['App\Controllers\Merchandising\SizeRangeController', 'storeBreakdown']);
-                $r->put('/size-ranges/breakdowns/{breakdownId:\d+}', ['App\Controllers\Merchandising\SizeRangeController', 'updateBreakdown']);
-                $r->delete('/size-ranges/breakdowns/{breakdownId:\d+}', ['App\Controllers\Merchandising\SizeRangeController', 'destroyBreakdown']);
 
                 $r->get('/styles', ['App\Controllers\Merchandising\StyleController', 'index']);
                 $r->post('/styles', ['App\Controllers\Merchandising\StyleController', 'store']);
@@ -401,7 +376,6 @@ class Router
                 $r->post('/styles/bulk-store', ['App\Controllers\Merchandising\StyleController', 'bulkStore']);
                 $r->get('/styles/{id:\d+}', ['App\Controllers\Merchandising\StyleController', 'show']);
                 $r->put('/styles/{id:\d+}', ['App\Controllers\Merchandising\StyleController', 'update']);
-                $r->delete('/styles/{id:\d+}', ['App\Controllers\Merchandising\StyleController', 'destroy']);
 
                 $r->get('/purchase-requests', ['App\Controllers\Merchandising\PurchaseRequestController', 'index']);
                 $r->post('/purchase-requests', ['App\Controllers\Merchandising\PurchaseRequestController', 'store']);
@@ -455,8 +429,8 @@ class Router
                 $r->post('/vendors/store', ['App\Controllers\Procurement\VendorController', 'store']);
                 $r->get('/vendors/edit/{id:\d+}', ['App\Controllers\Procurement\VendorController', 'edit']);
                 $r->post('/vendors/edit/{id:\d+}', ['App\Controllers\Procurement\VendorController', 'update']);
-                $r->post('/vendors/update', ['App\Controllers\Procurement\VendorController', 'update']);
-                $r->post('/vendors/delete', ['App\Controllers\Procurement\VendorController', 'destroy']);
+                $r->post('/vendors/update', self::idFromBody('App\Controllers\Procurement\VendorController', 'update'));
+                $r->post('/vendors/delete', self::idFromBody('App\Controllers\Procurement\VendorController', 'destroy'));
                 $r->get('/vendors/{id:\d+}/edit', ['App\Controllers\Procurement\VendorController', 'edit']);
                 $r->post('/vendors/{id:\d+}', ['App\Controllers\Procurement\VendorController', 'update']);
                 $r->post('/vendors/{id:\d+}/delete', ['App\Controllers\Procurement\VendorController', 'destroy']);
@@ -650,7 +624,7 @@ class Router
                 $r->post('/store_rooms/edit/{id:\d+}', ['App\Controllers\MasterLibrary\StoreRoomController', 'update']);
                 $r->get('/store_rooms/{id:\d+}/edit', ['App\Controllers\MasterLibrary\StoreRoomController', 'edit']);
                 $r->post('/store_rooms/{id:\d+}', ['App\Controllers\MasterLibrary\StoreRoomController', 'update']);
-                $r->post('/store_rooms/delete', ['App\Controllers\MasterLibrary\StoreRoomController', 'destroy']);
+                $r->post('/store_rooms/delete', self::idFromBody('App\Controllers\MasterLibrary\StoreRoomController', 'destroy'));
                 $r->post('/store_rooms/{id:\d+}/delete', ['App\Controllers\MasterLibrary\StoreRoomController', 'destroy']);
                 $r->get('/store_rooms/get-rooms', ['App\Controllers\MasterLibrary\StoreRoomController', 'getRoomsByFloor']);
 
@@ -664,7 +638,7 @@ class Router
                 $r->post('/store_racks/edit/{id:\d+}', ['App\Controllers\MasterLibrary\StoreRackController', 'update']);
                 $r->get('/store_racks/{id:\d+}/edit', ['App\Controllers\MasterLibrary\StoreRackController', 'edit']);
                 $r->post('/store_racks/{id:\d+}', ['App\Controllers\MasterLibrary\StoreRackController', 'update']);
-                $r->post('/store_racks/delete', ['App\Controllers\MasterLibrary\StoreRackController', 'destroy']);
+                $r->post('/store_racks/delete', self::idFromBody('App\Controllers\MasterLibrary\StoreRackController', 'destroy'));
                 $r->post('/store_racks/{id:\d+}/delete', ['App\Controllers\MasterLibrary\StoreRackController', 'destroy']);
 
                 // Production Lines
@@ -696,8 +670,8 @@ class Router
                 $r->post('/employee_departments/store', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'store']);
                 $r->get('/employee_departments/edit/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'edit']);
                 $r->post('/employee_departments/edit/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'update']);
-                $r->post('/employee_departments/update', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'update']);
-                $r->post('/employee_departments/delete', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'destroy']);
+                $r->post('/employee_departments/update', self::idFromBody('App\Controllers\MasterLibrary\EmployeeDepartmentController', 'update'));
+                $r->post('/employee_departments/delete', self::idFromBody('App\Controllers\MasterLibrary\EmployeeDepartmentController', 'destroy'));
                 $r->get('/employee_departments/{id:\d+}/edit', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'edit']);
                 $r->post('/employee_departments/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'update']);
                 $r->post('/employee_departments/{id:\d+}/delete', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'destroy']);
@@ -710,8 +684,8 @@ class Router
                 $r->post('/employee_sections/store', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'store']);
                 $r->get('/employee_sections/edit/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'edit']);
                 $r->post('/employee_sections/edit/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'update']);
-                $r->post('/employee_sections/update', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'update']);
-                $r->post('/employee_sections/delete', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'destroy']);
+                $r->post('/employee_sections/update', self::idFromBody('App\Controllers\MasterLibrary\EmployeeSectionController', 'update'));
+                $r->post('/employee_sections/delete', self::idFromBody('App\Controllers\MasterLibrary\EmployeeSectionController', 'destroy'));
                 $r->get('/employee_sections/{id:\d+}/edit', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'edit']);
                 $r->post('/employee_sections/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'update']);
                 $r->post('/employee_sections/{id:\d+}/delete', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'destroy']);
@@ -724,8 +698,8 @@ class Router
                 $r->post('/employee_designations/store', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'store']);
                 $r->get('/employee_designations/edit/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'edit']);
                 $r->post('/employee_designations/edit/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'update']);
-                $r->post('/employee_designations/update', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'update']);
-                $r->post('/employee_designations/delete', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'destroy']);
+                $r->post('/employee_designations/update', self::idFromBody('App\Controllers\MasterLibrary\EmployeeDesignationController', 'update'));
+                $r->post('/employee_designations/delete', self::idFromBody('App\Controllers\MasterLibrary\EmployeeDesignationController', 'destroy'));
                 $r->get('/employee_designations/{id:\d+}/edit', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'edit']);
                 $r->post('/employee_designations/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'update']);
                 $r->post('/employee_designations/{id:\d+}/delete', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'destroy']);
@@ -738,8 +712,8 @@ class Router
                 $r->post('/garment_sample_types', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'store']);
                 $r->get('/garment_sample_types/edit/{id:\d+}', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'edit']);
                 $r->post('/garment_sample_types/edit/{id:\d+}', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'update']);
-                $r->post('/garment_sample_types/update', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'update']);
-                $r->post('/garment_sample_types/delete', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'destroy']);
+                $r->post('/garment_sample_types/update', self::idFromBody('App\Controllers\MasterLibrary\GarmentSampleTypeController', 'update'));
+                $r->post('/garment_sample_types/delete', self::idFromBody('App\Controllers\MasterLibrary\GarmentSampleTypeController', 'destroy'));
                 
                 // Compatibility with slash/id suffix formats
                 $r->get('/garment_sample_types/{id:\d+}/edit', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'edit']);
@@ -754,8 +728,8 @@ class Router
                 $r->post('/product_natures/store', ['App\Controllers\MasterLibrary\ProductNatureController', 'store']);
                 $r->get('/product_natures/edit/{id:\d+}', ['App\Controllers\MasterLibrary\ProductNatureController', 'edit']);
                 $r->post('/product_natures/edit/{id:\d+}', ['App\Controllers\MasterLibrary\ProductNatureController', 'update']);
-                $r->post('/product_natures/update', ['App\Controllers\MasterLibrary\ProductNatureController', 'update']);
-                $r->post('/product_natures/delete', ['App\Controllers\MasterLibrary\ProductNatureController', 'destroy']);
+                $r->post('/product_natures/update', self::idFromBody('App\Controllers\MasterLibrary\ProductNatureController', 'update'));
+                $r->post('/product_natures/delete', self::idFromBody('App\Controllers\MasterLibrary\ProductNatureController', 'destroy'));
                 $r->get('/product_natures/{id:\d+}/edit', ['App\Controllers\MasterLibrary\ProductNatureController', 'edit']);
                 $r->post('/product_natures/{id:\d+}', ['App\Controllers\MasterLibrary\ProductNatureController', 'update']);
                 $r->post('/product_natures/{id:\d+}/delete', ['App\Controllers\MasterLibrary\ProductNatureController', 'destroy']);
@@ -768,8 +742,8 @@ class Router
                 $r->post('/product_types/store', ['App\Controllers\MasterLibrary\ProductTypeController', 'store']);
                 $r->get('/product_types/edit/{id:\d+}', ['App\Controllers\MasterLibrary\ProductTypeController', 'edit']);
                 $r->post('/product_types/edit/{id:\d+}', ['App\Controllers\MasterLibrary\ProductTypeController', 'update']);
-                $r->post('/product_types/update', ['App\Controllers\MasterLibrary\ProductTypeController', 'update']);
-                $r->post('/product_types/delete', ['App\Controllers\MasterLibrary\ProductTypeController', 'destroy']);
+                $r->post('/product_types/update', self::idFromBody('App\Controllers\MasterLibrary\ProductTypeController', 'update'));
+                $r->post('/product_types/delete', self::idFromBody('App\Controllers\MasterLibrary\ProductTypeController', 'destroy'));
                 $r->get('/product_types/{id:\d+}/edit', ['App\Controllers\MasterLibrary\ProductTypeController', 'edit']);
                 $r->post('/product_types/{id:\d+}', ['App\Controllers\MasterLibrary\ProductTypeController', 'update']);
                 $r->post('/product_types/{id:\d+}/delete', ['App\Controllers\MasterLibrary\ProductTypeController', 'destroy']);
@@ -782,8 +756,8 @@ class Router
                 $r->post('/garments_items/store', ['App\Controllers\MasterLibrary\GarmentsItemController', 'store']);
                 $r->get('/garments_items/edit/{id:\d+}', ['App\Controllers\MasterLibrary\GarmentsItemController', 'edit']);
                 $r->post('/garments_items/edit/{id:\d+}', ['App\Controllers\MasterLibrary\GarmentsItemController', 'update']);
-                $r->post('/garments_items/update', ['App\Controllers\MasterLibrary\GarmentsItemController', 'update']);
-                $r->post('/garments_items/delete', ['App\Controllers\MasterLibrary\GarmentsItemController', 'destroy']);
+                $r->post('/garments_items/update', self::idFromBody('App\Controllers\MasterLibrary\GarmentsItemController', 'update'));
+                $r->post('/garments_items/delete', self::idFromBody('App\Controllers\MasterLibrary\GarmentsItemController', 'destroy'));
                 $r->get('/garments_items/{id:\d+}/edit', ['App\Controllers\MasterLibrary\GarmentsItemController', 'edit']);
                 $r->post('/garments_items/{id:\d+}/delete', ['App\Controllers\MasterLibrary\GarmentsItemController', 'destroy']);
                 $r->post('/garments_items/{id:\d+}', ['App\Controllers\MasterLibrary\GarmentsItemController', 'update']);
@@ -796,8 +770,8 @@ class Router
                 $r->post('/uoms/store', ['App\Controllers\MasterLibrary\UomController', 'store']);
                 $r->get('/uoms/edit/{id:\d+}', ['App\Controllers\MasterLibrary\UomController', 'edit']);
                 $r->post('/uoms/edit/{id:\d+}', ['App\Controllers\MasterLibrary\UomController', 'update']);
-                $r->post('/uoms/update', ['App\Controllers\MasterLibrary\UomController', 'update']);
-                $r->post('/uoms/delete', ['App\Controllers\MasterLibrary\UomController', 'destroy']);
+                $r->post('/uoms/update', self::idFromBody('App\Controllers\MasterLibrary\UomController', 'update'));
+                $r->post('/uoms/delete', self::idFromBody('App\Controllers\MasterLibrary\UomController', 'destroy'));
                 $r->get('/uoms/{id:\d+}/edit', ['App\Controllers\MasterLibrary\UomController', 'edit']);
                 $r->post('/uoms/{id:\d+}', ['App\Controllers\MasterLibrary\UomController', 'update']);
                 $r->post('/uoms/{id:\d+}/delete', ['App\Controllers\MasterLibrary\UomController', 'destroy']);
@@ -816,6 +790,33 @@ class Router
     {
         return static function () use ($path): void {
             header('Location: ' . (defined('BASE_URL') ? BASE_URL : '') . $path, true, 302);
+        };
+    }
+
+    /**
+     * Handler for POST routes whose form sends the record id in the body
+     * (`id`) rather than in the URL, e.g. the delete buttons on list pages.
+     * Same rules as the legacy switch: the id comes from ?id= or the posted
+     * id, and nothing is done without one.
+     */
+    private static function idFromBody(string $class, string $method): \Closure
+    {
+        return static function () use ($class, $method): void {
+            $id = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
+            if ($id > 0) {
+                \Core\Container::getInstance()->make($class)->$method($id);
+            }
+        };
+    }
+
+    /**
+     * Handler that passes one query-string value to the controller method,
+     * e.g. ?filename=... for a download.
+     */
+    private static function withQueryArg(string $class, string $method, string $param): \Closure
+    {
+        return static function () use ($class, $method, $param): void {
+            \Core\Container::getInstance()->make($class)->$method((string) ($_GET[$param] ?? ''));
         };
     }
 

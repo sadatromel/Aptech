@@ -198,9 +198,15 @@ class SetupInstallationController extends BaseController
      */
     public function downloadBackup($filename)
     {
+        $this->requireAuth();
+        $this->requireAnyRole(['admin', 'super_admin']);
+
+        // Only a plain backup file name inside backups/: basename() drops any
+        // "../" or folders, and the extension must be one a backup is saved as.
+        $filename = basename((string) $filename);
         $backupPath = dirname(__DIR__, 3) . '/backups/' . $filename;
-        
-        if (!file_exists($backupPath)) {
+
+        if (!preg_match('/\.(sql|zip|gz)$/i', $filename) || !is_file($backupPath)) {
             $this->redirect('admin/setup/backup');
             exit;
         }
