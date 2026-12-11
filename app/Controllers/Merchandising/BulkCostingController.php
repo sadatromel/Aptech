@@ -30,7 +30,7 @@ class BulkCostingController extends BaseController
             'search' => $this->request->get('search', ''),
         ];
 
-        $this->view('merchandising/bulk-costing/index', [
+        $this->view('merchandising/bulk_costing/index', [
             'costings' => $this->service->listCostings($filters),
             'stats' => $this->service->getStats(),
             'filters' => $filters,
@@ -89,7 +89,7 @@ class BulkCostingController extends BaseController
             return;
         }
 
-        $this->view('merchandising/bulk-costing/show', [
+        $this->view('merchandising/bulk_costing/show', [
             'costing' => $costing
         ]);
     }
@@ -105,7 +105,7 @@ class BulkCostingController extends BaseController
              return;
         }
 
-        $this->view('merchandising/bulk-costing/report', [
+        $this->view('merchandising/bulk_costing/report', [
             'costing' => $costing
         ]);
     }

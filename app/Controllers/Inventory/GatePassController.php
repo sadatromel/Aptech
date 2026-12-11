@@ -39,7 +39,7 @@ class GatePassController extends BaseController
             ORDER BY gp.id DESC
         ")->fetchAll(\PDO::FETCH_ASSOC);
         
-        $this->view('inventory/gate-passes/index', [
+        $this->view('inventory/gate_passes/index', [
             'gatePasses' => $gatePasses
         ]);
     }
@@ -56,7 +56,7 @@ class GatePassController extends BaseController
         $styles = $this->db->query("SELECT style_id, style_code, style_name FROM styles ORDER BY style_code ASC")->fetchAll(\PDO::FETCH_ASSOC);
         $categories = $this->db->query("SELECT category_id, category_name FROM item_categories ORDER BY category_name ASC")->fetchAll(\PDO::FETCH_ASSOC);
         
-        $this->view('inventory/gate-passes/create', [
+        $this->view('inventory/gate_passes/create', [
             'departments' => $departments,
             'users' => $users,
             'buyers' => $buyers,
@@ -155,7 +155,7 @@ class GatePassController extends BaseController
 
         $items = $this->gatePassModel->getItems($id);
 
-        $this->view('inventory/gate-passes/show', [
+        $this->view('inventory/gate_passes/show', [
             'gatePass' => $gatePass,
             'items' => $items
         ]);

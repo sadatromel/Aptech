@@ -16,24 +16,6 @@ class BundleController extends BaseController
         $this->service = new BundleService($this->db);
     }
 
-    public function index()
-    {
-        // Dropdown data
-        $markers = $this->db->query("SELECT marker_id, marker_number FROM markers WHERE status = 'approved' ORDER BY marker_number DESC")->fetchAll();
-        $styles = $this->db->query("SELECT s.style_id, s.style_code, s.style_name FROM styles s WHERE status != 'cancelled' ORDER BY s.style_code")->fetchAll();
-        $cutting_rooms = $this->db->query("SELECT cutting_room_id, cutting_room_name FROM cutting_rooms WHERE status = 'active' ORDER BY cutting_room_name")->fetchAll();
-
-        $data = [
-            'bundles' => $this->service->listBundles(),
-            'stats' => $this->service->getStats(),
-            'markers' => $markers,
-            'styles' => $styles,
-            'cutting_rooms' => $cutting_rooms
-        ];
-
-        $this->view('cutting/bundles/index', $data);
-    }
-
     public function store()
     {
         $this->verifyCsrf();

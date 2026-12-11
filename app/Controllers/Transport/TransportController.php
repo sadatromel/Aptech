@@ -324,6 +324,6 @@ class TransportController extends BaseController
     {
         $this->requireAuth();
         // Point to the existing index.twig in the subdirectory
-        $this->view('transport/parts-inventory/index');
+        $this->view('transport/parts_inventory/index');
     }
 }

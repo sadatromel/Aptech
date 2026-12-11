@@ -105,7 +105,7 @@ class CartonBookingController extends BaseController
             error_log("CartonBooking buyers load fail: " . $e->getMessage());
         }
 
-        $this->view('procurement/carton-booking/index', [
+        $this->view('procurement/carton_booking/index', [
             'bookings'  => $this->service->listBookings($filters),
             'stats'     => $this->service->getStats(),
             'filters'   => $filters,

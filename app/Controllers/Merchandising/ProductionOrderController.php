@@ -41,7 +41,7 @@ class ProductionOrderController extends BaseController
             'approve' => canApprove('merchandising', 'production_orders'),
         ];
 
-        $this->view('merchandising/production-orders/index', [
+        $this->view('merchandising/production_orders/index', [
             'production_orders' => $this->service->getOrdersWithFilters($filters),
             'stats' => $this->service->getStats(),
             'filters' => $filters,
