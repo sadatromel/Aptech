@@ -281,6 +281,11 @@ class SetupInstallationController extends BaseController
      */
     public function install()
     {
+        // Same guard as wizard(): writing config/config.php and creating an admin
+        // account must never be reachable by an anonymous request.
+        $this->requireAuth();
+        $this->requireAnyRole(['admin', 'super_admin']);
+
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             $this->json(['success' => false, 'message' => 'Invalid request method'], 405);
             return;

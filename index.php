@@ -34,6 +34,28 @@ foreach (['/Aptech/public', '/Aptech'] as $base) {
     }
 }
 $requestUri = '/' . ltrim($requestUri, '/');
+
+// Login gate: every page except login, logout and register needs a signed-in
+// user. The legacy switch further down has always enforced this, but requests
+// answered by app/Http/Router.php returned before reaching it, so any routed
+// controller that skipped requireAuth() was open to anonymous visitors.
+$publicPages = ['login', 'logout', 'register'];
+$path = trim($requestUri, '/');
+$isPublic = in_array($path, $publicPages, true)
+    || (in_array($path, ['', 'index.php'], true) && in_array($_GET['page'] ?? '', $publicPages, true));
+if (!$isPublic && !isset($_SESSION['user_id'])) {
+    $wantsJson = str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json')
+        || strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'xmlhttprequest';
+    if ($wantsJson) {
+        http_response_code(401);
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'error' => 'Not signed in']);
+    } else {
+        header('Location: ' . (defined('BASE_URL') ? BASE_URL : '/Aptech') . '/login');
+    }
+    exit;
+}
+
 $routeResult = $router->dispatch($httpMethod, $requestUri);
 if ($routeResult[0] === 200) {
     $handler = $routeResult[1];
