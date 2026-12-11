@@ -3,32 +3,7 @@
 {% block title %}Receiving & Goods Transactions{% endblock %}
 
 {% block styles %}
-<style>
-    .premium-glass-card {
-        background: rgba(255, 255, 255, 0.85);
-        backdrop-filter: blur(15px);
-        -webkit-backdrop-filter: blur(15px);
-        border: 1px solid rgba(255, 255, 255, 0.4);
-        box-shadow: 0 8px 32px rgba(31, 38, 135, 0.05);
-        border-radius: var(--border-radius);
-    }
-    [data-theme="dark"] .premium-glass-card {
-        background: rgba(30, 41, 59, 0.85);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    }
-    .nav-tabs .nav-link {
-        border: none;
-        color: #718096;
-        font-weight: 600;
-        padding: 12px 20px;
-    }
-    .nav-tabs .nav-link.active {
-        background: transparent;
-        color: var(--primary);
-        border-bottom: 3px solid var(--primary);
-    }
-</style>
+<link rel="stylesheet" href="{{ asset('css/shared/inventory.css') }}">
 {% endblock %}
 
 {% block content %}

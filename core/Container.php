@@ -117,6 +117,14 @@ class Container
                     // Add PHP functions
                     $twig->addFunction(new \Twig\TwigFunction('parse_url', 'parse_url'));
 
+                    // {{ asset('css/pages/x.css') }} -> ASSETS_URL/css/pages/x.css?v=<file mtime>
+                    // so browsers cache assets but pick up changes as soon as a file is edited.
+                    $twig->addFunction(new \Twig\TwigFunction('asset', function (string $path) {
+                        $path = ltrim($path, '/');
+                        $file = BASEPATH . '/assets/' . $path;
+                        return ASSETS_URL . '/' . $path . (is_file($file) ? '?v=' . filemtime($file) : '');
+                    }));
+
                     // CSRF helpers — usable in any Twig form:
                     //   {{ csrf_field() | raw }}  → hidden input
                     //   {{ csrf_token() }}         → raw token string (for AJAX meta tags)

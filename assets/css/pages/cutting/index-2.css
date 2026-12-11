@@ -1,0 +1,4 @@
+/* Styles for app/Views/cutting/index.twig */
+
+.btn-xs { padding: 3px 8px; font-size: 0.75rem; }
+.border-dashed { border: 2px dashed #dee2e6 !important; }

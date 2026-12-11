@@ -160,20 +160,7 @@
     </form>
 </div>
 
-<style>
-    .card.premium-glass-card {
-        background: rgba(255, 255, 255, 0.85);
-        backdrop-filter: blur(10px);
-        -webkit-backdrop-filter: blur(10px);
-    }
-    #itemsTable input:focus, #itemsTable select:focus {
-        background-color: #fff !important;
-        box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.15) !important;
-        border: 1px solid #0d6efd !important;
-    }
-    .form-control-sm { font-size: 0.8rem; }
-    .item-row:hover { background-color: rgba(13, 110, 253, 0.02); }
-</style>
+<link rel="stylesheet" href="{{ asset('css/shared/trims-costing-template.css') }}">
 
 <script>
 let rowCount = {{ template.items|length }};

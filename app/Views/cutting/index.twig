@@ -3,71 +3,7 @@
 {% block title %}Cutting Control Center{% endblock %}
 
 {% block content %}
-<style>
-    .glow-card {
-        transition: all 0.3s ease-in-out;
-        border-radius: 16px;
-        background: rgba(255, 255, 255, 0.95);
-        backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 255, 255, 0.3);
-        box-shadow: 0 4px 20px rgba(0,0,0,0.06);
-    }
-    .glow-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 30px rgba(28, 200, 138, 0.12);
-    }
-    .nav-pills .nav-link {
-        border-radius: 10px;
-        padding: 7px 14px;
-        font-weight: 600;
-        font-size: 0.82rem;
-        color: #5a5c69;
-        transition: all 0.25s ease;
-        white-space: nowrap;
-    }
-    .nav-pills .nav-link.active {
-        background: linear-gradient(135deg, #1cc88a 0%, #13855c 100%);
-        color: #fff !important;
-        box-shadow: 0 4px 15px rgba(28, 200, 138, 0.35);
-    }
-    .nav-pills .nav-link:hover:not(.active) {
-        background: rgba(28,200,138,0.1);
-        color: #1cc88a;
-    }
-    .metric-icon {
-        width: 52px; height: 52px;
-        border-radius: 14px;
-        display: flex; align-items: center; justify-content: center;
-        font-size: 1.4rem;
-    }
-    .text-gradient {
-        background: linear-gradient(135deg, #1cc88a 0%, #36b9cc 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-    }
-    .stat-number { font-size: 1.8rem; font-weight: 800; }
-    .cutting-tab-nav { overflow-x: auto; scrollbar-width: none; }
-    .cutting-tab-nav::-webkit-scrollbar { display: none; }
-    .status-badge {
-        padding: 3px 10px; border-radius: 20px;
-        font-size: 0.75rem; font-weight: 600;
-    }
-    .status-planned { background:#e3f2fd; color:#1565c0; }
-    .status-in_progress { background:#fff8e1; color:#f57f17; }
-    .status-completed { background:#e8f5e9; color:#2e7d32; }
-    .status-cancelled { background:#fce4ec; color:#c62828; }
-    .status-approved { background:#f3e5f5; color:#6a1b9a; }
-    .status-pending { background:#fafafa; color:#616161; }
-    .status-active { background:#e0f7fa; color:#00838f; }
-    .status-generated { background:#e8eaf6; color:#283593; }
-    .status-issued { background:#fff3e0; color:#e65100; }
-    .status-pass { background:#e8f5e9; color:#2e7d32; }
-    .status-fail { background:#fce4ec; color:#c62828; }
-    .table th { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: #5a5c69; letter-spacing: 0.5px; }
-    .table td { vertical-align: middle; font-size: 0.87rem; }
-    .efficiency-bar { height: 8px; border-radius: 4px; background: #e9ecef; }
-    .efficiency-fill { height: 100%; border-radius: 4px; }
-</style>
+<link rel="stylesheet" href="{{ asset('css/pages/cutting/index-1.css') }}">
 
 {% if session.success_message %}
 <div class="alert alert-success alert-dismissible fade show mb-3" role="alert">
@@ -1243,10 +1179,7 @@
     </div><!-- /col-12 -->
 </div><!-- /row -->
 
-<style>
-.btn-xs { padding: 3px 8px; font-size: 0.75rem; }
-.border-dashed { border: 2px dashed #dee2e6 !important; }
-</style>
+<link rel="stylesheet" href="{{ asset('css/pages/cutting/index-2.css') }}">
 
 <script>
 // Generic search filter

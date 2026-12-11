@@ -1,0 +1,4 @@
+/* Styles for app/Views/commercial/invoices/show.twig */
+
+.bg-primary-soft { background-color: rgba(13, 110, 253, 0.1); }
+.z-index-1 { z-index: 1; }

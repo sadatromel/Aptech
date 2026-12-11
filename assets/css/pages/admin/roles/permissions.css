@@ -1,0 +1,7 @@
+/* Styles for app/Views/admin/roles/permissions.twig */
+
+.pm-reach { display: flex; flex-direction: column; gap: .35rem; flex: 1 1 420px; color: var(--pm-ink-2); font-size: .88rem; }
+.pm-reach .people { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.pm-reach .people a { display: inline-flex; align-items: center; gap: .35rem; padding: .18rem .55rem; border-radius: 999px; font-size: .8rem; font-weight: 600;
+    text-decoration: none; background: var(--pm-diff-tint); color: var(--pm-diff); }
+.pm-reach .people a:hover { text-decoration: underline; }

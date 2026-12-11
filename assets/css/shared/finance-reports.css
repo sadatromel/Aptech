@@ -1,0 +1,7 @@
+/* Styles for app/Views/finance/reports/balance_sheet.twig, app/Views/finance/reports/cash_book.twig, app/Views/finance/reports/profit_and_loss.twig */
+
+@media print {
+    .print-hide, .navbar, .sb-sidenav { display: none !important; }
+    #layoutSidenav_content { margin-left: 0 !important; top: 0 !important; }
+    .card { border: none !important; }
+}
