@@ -249,20 +249,42 @@ class SetupInstallationService
         if (!is_dir($backupPath)) {
             mkdir($backupPath, 0755, true);
         }
-        
+
+        // The connection the application itself uses (config/database.php, from .env)
+        $config = require dirname(__DIR__, 2) . '/config/database.php';
+        if (($config['driver'] ?? 'mysql') !== 'mysql') {
+            return ['success' => false, 'error' => 'Backups can only be made of a MySQL database'];
+        }
+
         $filename = 'backup_' . date('Y-m-d_H-i-s') . '.sql';
         $filepath = $backupPath . $filename;
-        
-        $host = 'localhost';
-        $user = 'root';
-        $pass = '';
-        $db = 'aptech_erp';
-        
-        $command = "mysqldump --host={$host} --user={$user} --password={$pass} {$db} > {$filepath}";
-        
-        exec($command, $output, $return);
-        
-        if ($return === 0) {
+
+        // Arguments go to mysqldump directly (no shell); the password is passed in
+        // MYSQL_PWD so it does not appear in the process list.
+        $command = [
+            $this->findMysqldump(),
+            '--host=' . $config['host'],
+            '--port=' . $config['port'],
+            '--user=' . $config['username'],
+            '--single-transaction',
+            '--routines',
+            '--result-file=' . $filepath,
+            $config['database'],
+        ];
+        $env = getenv();
+        $env['MYSQL_PWD'] = (string) ($config['password'] ?? '');
+
+        $process = @proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+        if (!is_resource($process)) {
+            return ['success' => false, 'error' => 'Could not start mysqldump'];
+        }
+        stream_get_contents($pipes[1]);
+        $errors = trim((string) stream_get_contents($pipes[2]));
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $return = proc_close($process);
+
+        if ($return === 0 && is_file($filepath) && filesize($filepath) > 0) {
             return [
                 'success' => true,
                 'filename' => $filename,
@@ -270,14 +292,43 @@ class SetupInstallationService
                 'size' => filesize($filepath)
             ];
         }
-        
+
+        // Do not leave an empty or partial file in the backup list
+        if (is_file($filepath)) {
+            unlink($filepath);
+        }
+
         return [
             'success' => false,
-            'error' => 'Failed to create backup'
+            'error' => 'Failed to create backup' . ($errors !== '' ? ': ' . strtok($errors, "\n") : '')
         ];
     }
-    
+
     /**
+     * mysqldump: MYSQLDUMP_PATH if set, else the one beside the running MySQL
+     * server (when it is on this machine), else whatever is on the PATH.
+     */
+    private function findMysqldump(): string
+    {
+        $configured = getenv('MYSQLDUMP_PATH');
+        if ($configured) {
+            return $configured;
+        }
+
+        $exe = DIRECTORY_SEPARATOR === '\\' ? 'mysqldump.exe' : 'mysqldump';
+        try {
+            $baseDir = $this->db->query('SELECT @@basedir AS basedir')->fetch(PDO::FETCH_ASSOC)['basedir'] ?? '';
+            $candidate = rtrim((string) $baseDir, '/\\') . DIRECTORY_SEPARATOR . 'bin' . DIRECTORY_SEPARATOR . $exe;
+            if ($baseDir !== '' && is_file($candidate)) {
+                return $candidate;
+            }
+        } catch (\Exception $e) {
+            // fall through to the PATH
+        }
+
+        return $exe;
+    }
+        /**
      * Get backup files list
      */
     public function getBackupFiles()

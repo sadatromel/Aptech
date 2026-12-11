@@ -43,6 +43,16 @@ class SetupInstallationController extends BaseController
     }
     
     /**
+     * PHP's own configuration page, opened from the system info page (admins only)
+     */
+    public function phpInfo()
+    {
+        $this->requireAuth();
+        $this->requireAnyRole(['admin', 'super_admin']);
+        phpinfo();
+    }
+
+    /**
      * System information page
      */
     public function systemInfo()

@@ -110,6 +110,22 @@ class Router
                 $r->delete('/users/{id:\d+}', ['App\Controllers\Admin\UserController', 'destroy']);
                 $r->post('/users/{id:\d+}/reset-password', ['App\Controllers\Admin\UserController', 'resetPassword']);
                 $r->post('/users/{id:\d+}/toggle-status', ['App\Controllers\Admin\UserController', 'toggleStatus']);
+                // The names the user pages call, with the id as ?id= or in the posted body
+                $r->post('/users/store', ['App\Controllers\Admin\UserController', 'store']);
+                $r->get('/users/show', self::idFromBody('App\Controllers\Admin\UserController', 'show', 'index'));
+                $r->get('/users/edit', self::idFromBody('App\Controllers\Admin\UserController', 'edit', 'index'));
+                $r->post('/users/edit', self::idFromBody('App\Controllers\Admin\UserController', 'update'));
+                $r->post('/users/reset_password', self::idFromBody('App\Controllers\Admin\UserController', 'resetPassword'));
+                $r->post('/users/toggle_status', self::idFromBody('App\Controllers\Admin\UserController', 'toggleStatus'));
+                foreach (['/users/delete', '/users/destroy'] as $p) { $r->post($p, self::idFromBody('App\Controllers\Admin\UserController', 'destroy')); }
+
+                // Access applications are listed on the users page
+                $r->post('/access_applications/approve', ['App\Controllers\Admin\AccessApplicationController', 'approve']);
+                $r->post('/access_applications/reject', ['App\Controllers\Admin\AccessApplicationController', 'reject']);
+                $r->get('/access_applications[/{rest:.+}]', self::redirectTo('/admin/users'));
+
+                $r->get('/module_loader', ['App\Controllers\Admin\ModuleLoaderController', 'index']);
+                $r->post('/module_loader/upload', ['App\Controllers\Admin\ModuleLoaderController', 'upload']);
 
                 // Setup & Installation Routes
                 $r->get('/setup', ['App\Controllers\Admin\SetupInstallationController', 'index']);
@@ -125,17 +141,29 @@ class Router
                 $r->post('/setup/delete-backup', ['App\Controllers\Admin\SetupInstallationController', 'deleteBackup']);
                 $r->get('/setup/wizard', ['App\Controllers\Admin\SetupInstallationController', 'wizard']);
                 $r->post('/setup/install', ['App\Controllers\Admin\SetupInstallationController', 'install']);
+                // The names the backup page's script calls
+                $r->post('/setup/create_backup', ['App\Controllers\Admin\SetupInstallationController', 'createBackup']);
+                $r->post('/setup/delete_backup', ['App\Controllers\Admin\SetupInstallationController', 'deleteBackup']);
+                $r->post('/setup/save_config', ['App\Controllers\Admin\SetupInstallationController', 'saveConfiguration']);
+                $r->get('/setup/phpinfo', ['App\Controllers\Admin\SetupInstallationController', 'phpInfo']);
                 
                 // Settings Routes
                 $r->get('/settings', ['App\Controllers\Admin\SettingsController', 'index']);
                 $r->post('/settings', ['App\Controllers\Admin\SettingsController', 'update']);
             });
 
+            // Core pages
+            foreach (['/dashboard', '/home'] as $p) { $r->get($p, ['App\Controllers\DashboardController', 'index']); }
+            $r->get('/profile', ['App\Controllers\ProfileController', 'index']);
+            $r->post('/profile', ['App\Controllers\ProfileController', 'update']);
+
             // Auth Routes
             $r->get('/login', ['App\Controllers\AuthController', 'showLogin']);
             $r->post('/login', ['App\Controllers\AuthController', 'login']);
             $r->post('/logout', ['App\Controllers\AuthController', 'logout']);
             $r->get('/logout', ['App\Controllers\AuthController', 'logout']);
+            $r->get('/register', ['App\Controllers\AuthController', 'showRegister']);
+            $r->post('/register', ['App\Controllers\AuthController', 'register']);
 
 
 
