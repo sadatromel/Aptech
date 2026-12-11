@@ -1,0 +1,17 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set factory = factory|default({}) %}
+{% set entity = 'Factory' %}
+{% set list_page = {label: 'Factories', url: BASE_URL ~ '/master_library/factories'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ factory.factory_id : list_page.url ~ '/create' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('factory_code', 'Factory Code', factory.factory_code, {required: true}) }}
+    {{ form.input('factory_name', 'Factory Name', factory.factory_name, {required: true}) }}
+    {{ form.input('location', 'Location', factory.location, {col: 'col-md-12'}) }}
+    {{ form.input('manager_name', 'Manager Name', factory.manager_name) }}
+    {{ form.status(factory.status) }}
+</div>
+{% endblock %}

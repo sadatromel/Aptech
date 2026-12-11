@@ -1,0 +1,18 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set district = district|default({}) %}
+{% set entity = 'District' %}
+{% set list_page = {label: 'Districts', url: BASE_URL ~ '/master_library/districts'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ district.district_id : list_page.url ~ '/create' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('district_name', 'District Name (English)', district.district_name, {required: true, col: 'col-md-4'}) }}
+    {{ form.input('district_name_bn', 'District Name (বাংলা)', district.district_name_bn, {col: 'col-md-4'}) }}
+    {{ form.input('district_code', 'District Code (e.g. DHK, CTG)', district.district_code, {col: 'col-md-4'}) }}
+    {{ form.input('division_state', 'Division / State', district.division_state, {col: 'col-md-4'}) }}
+    {{ form.select('country_id', 'Country', countries|map(c => {value: c.country_id, label: c.country_name}), district.country_id, {col: 'col-md-4', placeholder: 'Select Country'}) }}
+    {{ form.status(district.status, {col: 'col-md-4'}) }}
+</div>
+{% endblock %}

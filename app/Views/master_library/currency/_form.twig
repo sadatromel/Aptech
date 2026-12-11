@@ -1,0 +1,17 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set currency = currency|default({}) %}
+{% set entity = 'Currency' %}
+{% set list_page = {label: 'Currencies', url: BASE_URL ~ '/master_library/currencies'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ currency.currency_id : list_page.url ~ '/create' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('currency_code', 'Currency Code (ISO-3)', currency.currency_code, {required: true, maxlength: 3}) }}
+    {{ form.input('currency_name', 'Currency Name', currency.currency_name, {required: true}) }}
+    {{ form.input('symbol', 'Symbol', currency.symbol, {maxlength: 5}) }}
+    {{ form.input('exchange_rate', 'Exchange Rate (vs Base)', currency.exchange_rate, {required: true, type: 'number', step: '0.0001'}) }}
+    {{ form.status(currency.status) }}
+</div>
+{% endblock %}

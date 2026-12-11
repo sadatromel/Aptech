@@ -1,0 +1,29 @@
+{#
+    Page-level UI macros.
+
+        {% import 'components/ui.twig' as ui %}
+        {{ ui.page_header('Edit Bank', [
+            {label: 'Dashboard', url: BASE_URL ~ '/dashboard'},
+            {label: 'Banks', url: BASE_URL ~ '/master_library/banks'},
+            {label: 'Edit'}
+        ]) }}
+#}
+
+{#
+    Page title plus breadcrumb trail. The last crumb (or any crumb without a
+    url) is shown as the current page.
+#}
+{% macro page_header(title, crumbs = []) %}
+    <h1 class="mt-4">{{ title }}</h1>
+    {% if crumbs is not empty %}
+        <ol class="breadcrumb mb-4">
+            {% for crumb in crumbs %}
+                {% if loop.last or crumb.url is not defined %}
+                    <li class="breadcrumb-item active">{{ crumb.label }}</li>
+                {% else %}
+                    <li class="breadcrumb-item"><a href="{{ crumb.url }}">{{ crumb.label }}</a></li>
+                {% endif %}
+            {% endfor %}
+        </ol>
+    {% endif %}
+{% endmacro %}

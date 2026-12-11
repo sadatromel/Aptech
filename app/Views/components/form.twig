@@ -1,0 +1,143 @@
+{#
+    Form field macros: Bootstrap 5 floating-label fields.
+
+        {% import 'components/form.twig' as form %}
+
+        <div class="row g-3 mb-3">
+            {{ form.input('bank_name', 'Bank Name', bank.bank_name, {required: true}) }}
+            {{ form.select('country_id', 'Country', countries|map(c => {value: c.country_id, label: c.country_name}), city.country_id, {placeholder: 'Select Country'}) }}
+        </div>
+
+    Every field renders its own column, so put fields straight inside a .row.
+    Pass the record's current value (null on a create form) and the field fills
+    itself in: value="", selected or checked.
+
+    Options shared by every field:
+        col          column class around the field     default 'col-md-6'
+        required     adds the required attribute and a red asterisk
+        id           element id                         default: the field name
+        placeholder  floating labels need one           default: the label
+#}
+
+{% macro label(text, for, required = false) %}
+    <label for="{{ for }}">{{ text }}{% if required %} <span class="text-danger">*</span>{% endif %}</label>
+{% endmacro %}
+
+{#
+    Text-like input. Extra options:
+        type       'text' (default), 'number', 'email', ...
+        maxlength, step
+        autofocus  true to focus on page load
+        uppercase  true to force upper-case as the user types (codes)
+#}
+{% macro input(name, label, value = null, opts = {}) %}
+    {% import _self as form %}
+    {% set id = opts.id ?? name %}
+    {% set required = opts.required ?? false %}
+    <div class="{{ opts.col ?? 'col-md-6' }}">
+        <div class="form-floating">
+            <input class="form-control" id="{{ id }}" name="{{ name }}" type="{{ opts.type ?? 'text' }}" placeholder="{{ opts.placeholder ?? label }}"
+                {%- if value is not null %} value="{{ value }}"{% endif %}
+                {%- if required %} required{% endif %}
+                {%- if opts.maxlength is defined %} maxlength="{{ opts.maxlength }}"{% endif %}
+                {%- if opts.step is defined %} step="{{ opts.step }}"{% endif %}
+                {%- if opts.autofocus ?? false %} autofocus{% endif %}
+                {%- if opts.uppercase ?? false %} style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase()"{% endif %}>
+            {{ form.label(label, id, required) }}
+        </div>
+    </div>
+{% endmacro %}
+
+{#
+    Multi-line text. Extra option: height (CSS, default '100px').
+#}
+{% macro textarea(name, label, value = null, opts = {}) %}
+    {% import _self as form %}
+    {% set id = opts.id ?? name %}
+    {% set required = opts.required ?? false %}
+    <div class="{{ opts.col ?? 'col-md-6' }}">
+        <div class="form-floating">
+            <textarea class="form-control" id="{{ id }}" name="{{ name }}" placeholder="{{ opts.placeholder ?? label }}" style="height: {{ opts.height ?? '100px' }};"{% if required %} required{% endif %}>{{ value }}</textarea>
+            {{ form.label(label, id, required) }}
+        </div>
+    </div>
+{% endmacro %}
+
+{#
+    Drop-down. `options` is a list of either plain strings (value = label) or
+    {value, label} hashes; build the hashes from records with map():
+        departments|map(d => {value: d.department_id, label: d.department_name})
+    Extra option: placeholder adds an empty first option with that text.
+#}
+{% macro select(name, label, options, selected = null, opts = {}) %}
+    {% import _self as form %}
+    {% set id = opts.id ?? name %}
+    {% set required = opts.required ?? false %}
+    <div class="{{ opts.col ?? 'col-md-6' }}">
+        <div class="form-floating">
+            <select class="form-select" id="{{ id }}" name="{{ name }}"{% if required %} required{% endif %}>
+                {% if opts.placeholder is defined %}
+                    <option value="">{{ opts.placeholder }}</option>
+                {% endif %}
+                {% for option in options %}
+                    {% set value = option.value is defined ? option.value : option %}
+                    <option value="{{ value }}"{% if selected is not null and value == selected %} selected{% endif %}>{{ option.label is defined ? option.label : option }}</option>
+                {% endfor %}
+            </select>
+            {{ form.label(label, id, required) }}
+        </div>
+    </div>
+{% endmacro %}
+
+{#
+    The standard Active / Inactive status drop-down.
+    Extra option: values, for tables that store other spellings, e.g. ['Active', 'Inactive'].
+#}
+{% macro status(value = null, opts = {}) %}
+    {% import _self as form %}
+    {% set values = opts.values ?? ['active', 'inactive'] %}
+    {{ form.select('status', 'Status', values|map(v => {value: v, label: v|capitalize}), value, opts) }}
+{% endmacro %}
+
+{#
+    A card of on/off switches that posts `name[]`.
+    `items` is a list of {value, label} hashes, optionally with `code`
+    (shown in bold before the label). `checked` lists the values to tick.
+    Extra options: icon (Font Awesome name), empty (text when there are no items).
+#}
+{% macro checkboxes(name, title, items, checked = [], opts = {}) %}
+    {% set prefix = opts.id_prefix ?? name %}
+    <div class="card mb-4 border border-light-subtle rounded-3">
+        <div class="card-header bg-light py-3">
+            <h6 class="mb-0 text-secondary"><i class="fas fa-{{ opts.icon ?? 'list-check' }} me-2"></i>{{ title }}</h6>
+        </div>
+        <div class="card-body p-4">
+            <div class="row">
+                {% for item in items %}
+                    <div class="col-md-4 col-sm-6 mb-3">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" name="{{ name }}[]" id="{{ prefix }}_{{ item.value }}" value="{{ item.value }}"{% if item.value in checked %} checked{% endif %}>
+                            <label class="form-check-label" for="{{ prefix }}_{{ item.value }}">
+                                {% if item.code is defined and item.code is not empty %}<strong>{{ item.code }}</strong> - {% endif %}{{ item.label }}
+                            </label>
+                        </div>
+                    </div>
+                {% else %}
+                    <div class="col-12 text-muted">{{ opts.empty ?? 'Nothing to choose from yet.' }}</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+{% endmacro %}
+
+{#
+    Cancel + submit buttons at the foot of a form.
+#}
+{% macro actions(cancel_url, submit_label) %}
+    <div class="mt-4 mb-0">
+        <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+            <a href="{{ cancel_url }}" class="btn btn-light me-md-2 px-4 rounded-pill border">Cancel</a>
+            <button type="submit" class="btn btn-primary px-4 rounded-pill"><i class="fas fa-save me-1"></i> {{ submit_label }}</button>
+        </div>
+    </div>
+{% endmacro %}

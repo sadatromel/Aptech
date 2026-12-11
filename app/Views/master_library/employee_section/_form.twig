@@ -1,0 +1,15 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set section = section|default({}) %}
+{% set entity = 'Section' %}
+{% set list_page = {label: 'Employee Sections', url: BASE_URL ~ '/master_library/employee_sections'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ section.section_id : list_page.url ~ '/create' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('section_name', 'Section Name', section.section_name, {required: true, maxlength: 150}) }}
+    {{ form.select('department_id', 'Employee Department', departments|map(d => {value: d.department_id, label: d.department_name ~ ' (' ~ d.department_code ~ ')'}), section.department_id, {required: true, placeholder: '-- Select Department --'}) }}
+    {{ form.status(section.status) }}
+</div>
+{% endblock %}

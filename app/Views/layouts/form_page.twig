@@ -1,0 +1,51 @@
+{#
+    Layout for a create/edit form page: title, breadcrumbs, a card holding the
+    form, the CSRF field and Cancel/Save buttons. A child fills in the fields.
+
+    Usage, for an entity "bank":
+        bank/create.twig   {% extends 'master_library/bank/_form.twig' %}{% set mode = 'create' %}
+        bank/edit.twig     {% extends 'master_library/bank/_form.twig' %}{% set mode = 'edit' %}
+        bank/_form.twig    extends this layout, sets the variables below and
+                           defines {% block fields %}
+
+    Variables:
+        mode         'create' or 'edit'
+        entity       singular name shown in titles, e.g. 'Bank'
+        list_page    the list page: {label: 'Banks', url: BASE_URL ~ '/master_library/banks'}
+        form_action  URL the form posts to
+    Optional:
+        module       parent crumb       default {label: 'Master Library', url: BASE_URL ~ '/master_library'}
+#}
+{% extends 'layouts/app.twig' %}
+{% import 'components/ui.twig' as ui %}
+{% import 'components/form.twig' as form %}
+
+{% set is_edit = mode == 'edit' %}
+{% set module = module ?? {label: 'Master Library', url: BASE_URL ~ '/master_library'} %}
+{% set page_title = (is_edit ? 'Edit ' : 'Add New ') ~ entity %}
+
+{% block title %}{{ page_title }} | {{ module.label }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4">
+    {{ ui.page_header(page_title, [
+        {label: 'Dashboard', url: BASE_URL ~ '/dashboard'},
+        module,
+        list_page,
+        {label: is_edit ? 'Edit' : 'Add New'}
+    ]) }}
+
+    <div class="card shadow-lg border-0 rounded-3 mb-4">
+        <div class="card-header bg-transparent border-bottom py-3">
+            <h5 class="mb-0 text-primary"><i class="fas fa-{{ is_edit ? 'edit' : 'plus' }} me-2"></i>{{ is_edit ? 'Edit' : 'New' }} {{ entity }} Details</h5>
+        </div>
+        <div class="card-body p-4">
+            <form action="{{ form_action }}" method="POST">
+                {{ csrf_field() | raw }}
+                {% block fields %}{% endblock %}
+                {{ form.actions(list_page.url, (is_edit ? 'Update ' : 'Save ') ~ entity) }}
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

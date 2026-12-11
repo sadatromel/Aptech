@@ -1,0 +1,20 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set bank = bank|default({}) %}
+{% set entity = 'Bank' %}
+{% set list_page = {label: 'Banks', url: BASE_URL ~ '/master_library/banks'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ bank.bank_id : list_page.url ~ '/create' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('bank_name', 'Bank Name', bank.bank_name, {required: true}) }}
+    {{ form.input('account_number', 'Account Number', bank.account_number, {required: true}) }}
+    {{ form.input('branch_name', 'Branch Name', bank.branch_name) }}
+    {{ form.input('swift_code', 'SWIFT Code', bank.swift_code) }}
+    {{ form.input('address', 'Address', bank.address, {col: 'col-md-12'}) }}
+    {{ form.input('contact_person', 'Contact Person', bank.contact_person, {col: 'col-md-4'}) }}
+    {{ form.input('phone', 'Phone', bank.phone, {col: 'col-md-4'}) }}
+    {{ form.status(bank.status, {col: 'col-md-4', values: ['Active', 'Inactive']}) }}
+</div>
+{% endblock %}

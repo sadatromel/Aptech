@@ -1,0 +1,18 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set store = store|default({}) %}
+{% set entity = 'Store' %}
+{% set list_page = {label: 'Stores', url: BASE_URL ~ '/master_library/stores'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ store.location_id : list_page.url ~ '/create' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('location_code', 'Store Code', store.location_code, {required: true}) }}
+    {{ form.input('location_name', 'Store Name', store.location_name, {required: true}) }}
+    {{ form.select('factory_id', 'Factory', factories|map(f => {value: f.factory_id, label: f.factory_name ~ ' (' ~ f.factory_code ~ ')'}), store.factory_id, {required: true, placeholder: '-- Select Factory --'}) }}
+    {{ form.select('location_type', 'Store Type', ['Raw Material', 'Finished Goods', 'WIP', 'General'], store.location_type) }}
+    {{ form.textarea('description', 'Description', store.description) }}
+    {{ form.status(store.status) }}
+</div>
+{% endblock %}

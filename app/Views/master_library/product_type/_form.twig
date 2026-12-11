@@ -1,0 +1,17 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set type = type|default({}) %}
+{% set entity = 'Product Type' %}
+{% set list_page = {label: 'Product Types', url: BASE_URL ~ '/master_library/product_types'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ type.type_id : list_page.url ~ '/create' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('type_code', 'Type Code (e.g. TS, POLO, SHIRT)', type.type_code, {required: true, maxlength: 50, uppercase: true}) }}
+    {{ form.input('type_name', 'Type Name (e.g. T-Shirt)', type.type_name, {required: true, maxlength: 100}) }}
+    {{ form.textarea('description', 'Description', type.description, {col: 'col-md-12'}) }}
+    {{ form.status(type.status) }}
+</div>
+{{ form.checkboxes('category_ids', 'Associate Product Categories', categories|map(c => {value: c.category_id, code: c.category_code, label: c.category_name}), selectedCategoryIds|default([]), {id_prefix: 'cat', icon: 'layer-group', empty: 'No product categories available. Please create categories first.'}) }}
+{% endblock %}
