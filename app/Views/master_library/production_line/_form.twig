@@ -1,0 +1,17 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set line = line|default({}) %}
+{% set entity = 'Line' %}
+{% set list_page = {label: 'Production Lines', url: BASE_URL ~ '/master_library/production_lines'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ line.production_line_id : list_page.url ~ '/create' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('line_number', 'Line Number', line.line_code, {required: true}) }}
+    {{ form.input('line_name', 'Line Name', line.line_name) }}
+    {{ form.select('floor_id', 'Production Floor', floors|map(f => {value: f.floor_id, label: f.floor_name}), line.floor_id, {required: true, placeholder: 'Select Floor'}) }}
+    {{ form.input('daily_capacity', 'Daily Capacity', line.capacity_per_day, {type: 'number'}) }}
+    {{ form.status(line.status) }}
+</div>
+{% endblock %}

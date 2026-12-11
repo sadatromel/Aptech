@@ -1,0 +1,27 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set term = term|default({}) %}
+{% set entity = 'Term' %}
+{% set list_page = {label: 'Terms & Conditions', url: BASE_URL ~ '/master_library/terms_conditions'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ term.id : list_page.url ~ '/create' %}
+{% set form_id = 'termForm' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('term_code', 'Term Code', term.term_code, {required: true, maxlength: 50, col: 'col-md-3', class: 'text-uppercase font-monospace', help: 'Short unique identifier (e.g. T001, PAY-30).'}) }}
+    {{ form.input('term_name', 'Term Name', term.term_name, {required: true, maxlength: 255, col: 'col-md-9'}) }}
+    {{ form.select('term_type', 'Term Type', termTypes, term.term_type, {required: true, col: 'col-md-4'}) }}
+    {{ form.select('applies_to', 'Applies To', appliesTo, term.applies_to, {required: true, col: 'col-md-4'}) }}
+    {{ form.select('is_mandatory', 'Mandatory', ['No', 'Yes'], term.is_mandatory, {col: 'col-md-4'}) }}
+    {{ form.textarea('description', 'Description / Clause Text', term.description, {col: 'col-md-12', height: '130px'}) }}
+    {{ form.input('effective_from', 'Effective From', term.effective_from, {type: 'date', col: 'col-md-4'}) }}
+    {{ form.input('effective_to', 'Effective To', term.effective_to, {type: 'date', col: 'col-md-4'}) }}
+    {{ form.status(term.status, {col: 'col-md-4', values: ['Active', 'Inactive']}) }}
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ parent() }}
+<script src="{{ asset('js/pages/master_library/terms_conditions/_form.js') }}"></script>
+{% endblock %}

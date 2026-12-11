@@ -40,7 +40,7 @@ class PurchaseRequestController extends BaseController
             'style_id' => $this->request->get('style_id', ''),
         ];
 
-        $this->view('merchandising/purchase-requests/index', [
+        $this->view('merchandising/purchase_requests/index', [
             'purchase_requests' => $this->service->listPurchaseRequests($filters),
             'stats' => $this->service->getStats(),
             'filters' => $filters,

@@ -1,0 +1,16 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set sampleType = sampleType|default({}) %}
+{% set entity = 'Garment Sample Type' %}
+{% set list_page = {label: 'Garment Sample Types', url: BASE_URL ~ '/master_library/garment_sample_types'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ sampleType.sample_type_id : list_page.url ~ '/create' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('sample_type_code', 'Sample Type Code (e.g. PROTO, FIT)', sampleType.sample_type_code, {required: true, maxlength: 50, uppercase: true}) }}
+    {{ form.input('sample_type_name', 'Sample Type Name (e.g. Proto Sample)', sampleType.sample_type_name, {required: true, maxlength: 255}) }}
+    {{ form.textarea('description', 'Description', sampleType.description, {col: 'col-md-12'}) }}
+    {{ form.status(sampleType.status) }}
+</div>
+{% endblock %}

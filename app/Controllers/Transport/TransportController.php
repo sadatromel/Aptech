@@ -12,48 +12,6 @@ use Exception;
 class TransportController extends BaseController
 {
     // -------------------------------------------------------------------------
-    // VEHICLES
-    // -------------------------------------------------------------------------
-    public function vehicles(): void
-    {
-        $this->requireAuth();
-        
-        $vehicles = $this->db->select('vehicles', '*', ['ORDER' => 'registration_number']);
-        
-        $this->view('transport/vehicles/index', [
-            'vehicles' => $vehicles
-        ]);
-    }
-    
-    public function createVehicle(): void
-    {
-        $this->requireAuth();
-        $this->view('transport/vehicles/create');
-    }
-
-    public function storeVehicle(): void
-    {
-        $this->verifyCsrf();
-        $this->requireAuth();
-        $data = $this->request->all();
-        
-        try {
-            $vehicleModel = new Vehicle();
-            $vehicleModel->create([
-                'registration_number' => $data['vehicle_number'], // Form field might still be vehicle_number
-                'vehicle_type' => $data['type'],
-                'total_seats' => $data['capacity'],
-                'assigned_driver' => $data['driver_name'] ?? '',
-                'status' => 'active',
-                'created_at' => date('Y-m-d H:i:s')
-            ]);
-            $this->redirect('/transport/vehicles');
-        } catch (Exception $e) {
-            $this->redirect('/transport/vehicles/create');
-        }
-    }
-
-    // -------------------------------------------------------------------------
     // ROUTES
     // -------------------------------------------------------------------------
     public function routes(): void
@@ -194,7 +152,7 @@ class TransportController extends BaseController
         ], ['ORDER' => ['seat_allotments.created_at' => 'DESC']]);
 
         // Fetch Data for Modals
-        $activeVehicles = $this->db->select('vehicles', '*', ['status' => 'active', 'ORDER' => 'vehicle_number']);
+        $activeVehicles = $this->db->select('vehicles', '*', ['status' => 1, 'ORDER' => 'vehicle_number']);
         $activeRoutes = $this->db->select('routes', '*', ['status' => 'active', 'ORDER' => 'route_name']);
         
         $this->view('transport/seat_allotment/index', [
@@ -232,7 +190,7 @@ class TransportController extends BaseController
     {
         $this->requireAuth();
         
-        $activeVehicles = $this->db->select('vehicles', '*', ['status' => 'active', 'ORDER' => 'vehicle_number']);
+        $activeVehicles = $this->db->select('vehicles', '*', ['status' => 1, 'ORDER' => 'vehicle_number']);
         $activeRoutes = $this->db->select('routes', '*', ['status' => 'active', 'ORDER' => 'route_name']);
 
         $this->view('transport/seat_allotment/create', [
@@ -311,16 +269,10 @@ class TransportController extends BaseController
         $this->view('transport/vehicle_requisition');
     }
 
-    public function maintenance(): void
-    {
-        $this->requireAuth();
-        $this->view('transport/maintenance');
-    }
-
     public function partsInventory(): void
     {
         $this->requireAuth();
         // Point to the existing index.twig in the subdirectory
-        $this->view('transport/parts-inventory/index');
+        $this->view('transport/parts_inventory/index');
     }
 }

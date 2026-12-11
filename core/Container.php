@@ -85,6 +85,9 @@ class Container
                     $twig->addGlobal('BASE_URL', BASE_URL);
                     $twig->addGlobal('base_url', BASE_URL);
                     $twig->addGlobal('BASEPATH', BASEPATH);
+
+                    // Sidebar navigation (rendered by layouts/partials/sidebar.twig)
+                    $twig->addGlobal('menu', require CONFIG_PATH . '/menu.php');
                     
                     // Add session data
                     if (session_status() === PHP_SESSION_NONE) {
@@ -113,6 +116,21 @@ class Container
 
                     // Add PHP functions
                     $twig->addFunction(new \Twig\TwigFunction('parse_url', 'parse_url'));
+
+                    // {{ value|json_script }}: JSON that is safe to put inside a <script> tag
+                    // (escapes < > & ' " so the data can never close the tag or a string).
+                    $twig->addFilter(new \Twig\TwigFilter('json_script', function ($value) {
+                        return json_encode($value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+                            | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+                    }, ['is_safe' => ['html', 'js']]));
+
+                    // {{ asset('css/pages/x.css') }} -> ASSETS_URL/css/pages/x.css?v=<file mtime>
+                    // so browsers cache assets but pick up changes as soon as a file is edited.
+                    $twig->addFunction(new \Twig\TwigFunction('asset', function (string $path) {
+                        $path = ltrim($path, '/');
+                        $file = BASEPATH . '/assets/' . $path;
+                        return ASSETS_URL . '/' . $path . (is_file($file) ? '?v=' . filemtime($file) : '');
+                    }));
 
                     // CSRF helpers — usable in any Twig form:
                     //   {{ csrf_field() | raw }}  → hidden input
@@ -151,7 +169,6 @@ class Container
                 // Production Services
                 \App\Services\CapacityService::class => \DI\autowire(\App\Services\CapacityService::class),
                 \App\Services\PlanningService::class => \DI\autowire(\App\Services\PlanningService::class),
-                \App\Services\SewingService::class => \DI\autowire(\App\Services\SewingService::class),
 
                 // App Models
                 \App\Models\PartsInventory::class => \DI\autowire(\App\Models\PartsInventory::class),

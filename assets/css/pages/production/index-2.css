@@ -1,0 +1,152 @@
+/* Styles for app/Views/production/index.twig */
+
+.fastreact-board {
+    border-radius: 16px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    user-select: none;
+}
+.fastreact-table {
+    border-collapse: collapse;
+    width: auto;
+}
+.fastreact-header-cell {
+    background: #f1f5f9;
+    border-bottom: 2px solid #cbd5e1;
+    border-right: 1px solid #cbd5e1;
+    padding: 8px 0;
+    width: 45px;
+    min-width: 45px;
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+    color: #475569;
+}
+.fastreact-header-cell.weekend {
+    background: #e2e8f0;
+    color: #64748b;
+}
+.fastreact-line-col {
+    width: 240px;
+    min-width: 240px;
+    position: sticky;
+    left: 0;
+    z-index: 15;
+    background: #f8fafc;
+    border-right: 2px solid #cbd5e1;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 12px 14px;
+}
+.fastreact-row {
+    height: 75px;
+    border-bottom: 1px solid #e2e8f0;
+}
+.fastreact-row.drop-hover {
+    background: rgba(78, 115, 223, 0.12) !important;
+}
+.fastreact-cell {
+    border-right: 1px solid #e2e8f0;
+    height: 100%;
+    transition: background-color 0.15s ease;
+}
+.fastreact-cell.weekend {
+    background: #f8fafc;
+}
+.fastreact-cell.cell-drop-target {
+    background: rgba(16, 185, 129, 0.25) !important;
+}
+
+/* Draggable Production Order Strip */
+.fastreact-strip {
+    position: absolute;
+    height: 54px;
+    top: 10px;
+    border-radius: 10px;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 6px 10px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.18);
+    cursor: grab;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 10;
+    transition: box-shadow 0.2s ease, transform 0.1s ease;
+    user-select: none;
+}
+.fastreact-strip:hover {
+    box-shadow: 0 8px 22px rgba(0,0,0,0.28);
+    transform: translateY(-2px);
+}
+.fastreact-strip.dragging-strip {
+    opacity: 0.5;
+    cursor: grabbing;
+}
+
+/* Strip colours by type/status */
+.strip-blue   { background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); border-left: 5px solid #60a5fa; }
+.strip-green  { background: linear-gradient(135deg, #10b981 0%, #047857 100%); border-left: 5px solid #34d399; }
+.strip-orange { background: linear-gradient(135deg, #f59e0b 0%, #b45309 100%); border-left: 5px solid #fbbf24; }
+.strip-purple { background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%); border-left: 5px solid #a78bfa; }
+.strip-teal   { background: linear-gradient(135deg, #14b8a6 0%, #0f766e 100%); border-left: 5px solid #2dd4bf; }
+.strip-red    { background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%); border-left: 5px solid #f87171; }
+
+.fastreact-cell.today-col {
+    background: rgba(99,102,241,0.08);
+    border-left: 2px solid #6366f1;
+}
+.today-line-marker {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: #6366f1;
+    z-index: 20;
+    pointer-events: none;
+}
+.today-line-marker::before {
+    content: 'TODAY';
+    position: absolute;
+    top: -18px;
+    left: -18px;
+    background: #6366f1;
+    color: #fff;
+    font-size: 9px;
+    font-weight: 700;
+    padding: 2px 5px;
+    border-radius: 4px;
+    white-space: nowrap;
+}
+.gantt-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 14px;
+    cursor: ew-resize;
+    background: rgba(255,255,255,0.4);
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 12;
+}
+.fastreact-strip:hover .gantt-handle { opacity: 1; }
+.gantt-handle-left { left: 0; border-top-left-radius: 10px; border-bottom-left-radius: 10px; }
+.gantt-handle-right { right: 0; border-top-right-radius: 10px; border-bottom-right-radius: 10px; }
+.gantt-handle::after {
+    content: "⋮";
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: bold;
+}
+
+/* Unallocated Orders Tray */
+.unallocated-tray {
+    background: #f8fafc;
+    border: 1px dashed #cbd5e1;
+    border-radius: 12px;
+    padding: 14px;
+}

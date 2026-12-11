@@ -1,0 +1,53 @@
+/* Styles for app/Views/sewing/index.twig */
+
+.glow-card {
+    transition: all 0.3s ease-in-out;
+    border-radius: 16px;
+    background: rgba(255,255,255,0.92);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.4);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.05);
+}
+.glow-card:hover { box-shadow: 0 14px 32px rgba(54,185,204,0.13); }
+.nav-pills .nav-link {
+    border-radius: 10px; padding: 7px 14px;
+    font-weight: 600; font-size: .83rem; color: #5a5c69;
+    transition: all 0.25s ease;
+}
+.nav-pills .nav-link.active {
+    background: linear-gradient(135deg,#36b9cc 0%,#258391 100%);
+    color:#fff!important;
+    box-shadow: 0 4px 14px rgba(54,185,204,0.32);
+}
+.nav-pills .nav-link:hover:not(.active) { background:#f0fdff; color:#1a9aab; }
+.metric-icon {
+    width:48px; height:48px; border-radius:12px;
+    display:flex; align-items:center; justify-content:center; font-size:1.4rem;
+}
+.bg-light-info    { background:rgba(54,185,204,.12); }
+.bg-light-success { background:rgba(28,200,138,.12); }
+.bg-light-warning { background:rgba(246,194,62,.12); }
+.bg-light-primary { background:rgba(78,115,223,.12); }
+.bg-light-danger  { background:rgba(231,74,59,.12); }
+.text-gradient {
+    background: linear-gradient(135deg,#36b9cc 0%,#4e73df 100%);
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+.bar-wrap { height:8px; background:#e9ecef; border-radius:4px; overflow:hidden; }
+.bar-fill  { height:100%; border-radius:4px; transition:width .6s ease; }
+.tl-dot { width:12px;height:12px;border-radius:50%;display:inline-block;margin-right:5px; }
+.tl-green  { background:#1cc88a; }
+.tl-yellow { background:#f6c23e; }
+.tl-red    { background:#e74a3b; }
+.wip-card { border-left:4px solid #36b9cc; }
+.wip-card.wip-danger  { border-left-color:#e74a3b; }
+.wip-card.wip-warning { border-left-color:#f6c23e; }
+.wip-card.wip-success { border-left-color:#1cc88a; }
+.report-section-title {
+    font-size:1rem; font-weight:700; color:#36b9cc;
+    border-bottom:2px solid #e3f8fb; padding-bottom:8px; margin-bottom:14px;
+}
+@media print {
+    .no-print { display:none!important; }
+    .glow-card { box-shadow:none; border:1px solid #ddd; }
+}

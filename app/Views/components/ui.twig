@@ -1,0 +1,84 @@
+{#
+    Page-level UI macros.
+
+        {% import 'components/ui.twig' as ui %}
+        {{ ui.page_header('Edit Bank', [
+            {label: 'Dashboard', url: BASE_URL ~ '/dashboard'},
+            {label: 'Banks', url: BASE_URL ~ '/master_library/banks'},
+            {label: 'Edit'}
+        ]) }}
+#}
+
+{#
+    One summary figure in a card, e.g. a count above a list. Put several in a
+    .row; each takes a column. color: a Bootstrap colour name.
+#}
+{% macro stat_card(label, value, icon, color = 'primary', col = 'col-xl-4 col-md-6') %}
+    <div class="{{ col }}">
+        <div class="card border-0 shadow-sm rounded-3 h-100">
+            <div class="card-body p-4 d-flex align-items-center">
+                <div class="flex-grow-1">
+                    <span class="text-muted small fw-semibold text-uppercase d-block mb-1">{{ label }}</span>
+                    <h3 class="mb-0 fw-bold">{{ value|default(0) }}</h3>
+                </div>
+                <div class="flex-shrink-0 ms-3 text-{{ color }} bg-{{ color }} bg-opacity-10 rounded-3 p-3">
+                    <i class="fas fa-{{ icon }} fa-lg"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endmacro %}
+
+{#
+    Server-side filter form: a search box and, with status: true, an
+    Active/Inactive drop-down. Submits ?search=&status= to action_url.
+#}
+{% macro filter_bar(action_url, filters, opts = {}) %}
+    {% set with_status = opts.status ?? false %}
+    <div class="card mb-4 shadow-sm border-0">
+        <div class="card-body">
+            <form class="row gy-3 gx-3 align-items-end" method="get" action="{{ action_url }}">
+                <div class="{{ with_status ? 'col-md-5' : 'col-md-8' }}">
+                    <label class="form-label small text-muted text-uppercase fw-bold" for="filter-search">Search</label>
+                    <input type="text" class="form-control" id="filter-search" name="search" placeholder="{{ opts.placeholder ?? 'Search...' }}" value="{{ filters.search ?? '' }}">
+                </div>
+                {% if with_status %}
+                    <div class="col-md-3">
+                        <label class="form-label small text-muted text-uppercase fw-bold" for="filter-status">Status</label>
+                        <select class="form-select" id="filter-status" name="status">
+                            <option value="">All statuses</option>
+                            {% for value in ['active', 'inactive'] %}
+                                <option value="{{ value }}"{% if (filters.status ?? '') == value %} selected{% endif %}>{{ value|capitalize }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                {% endif %}
+                <div class="col-md-2">
+                    <button class="btn btn-outline-primary w-100" type="submit"><i class="fas fa-filter me-1"></i>Filter</button>
+                </div>
+                <div class="col-md-2">
+                    <a class="btn btn-outline-secondary w-100" href="{{ action_url }}">Reset</a>
+                </div>
+            </form>
+        </div>
+    </div>
+{% endmacro %}
+
+{#
+    Page title plus breadcrumb trail. The last crumb (or any crumb without a
+    url) is shown as the current page.
+#}
+{% macro page_header(title, crumbs = []) %}
+    <h1 class="mt-4">{{ title }}</h1>
+    {% if crumbs is not empty %}
+        <ol class="breadcrumb mb-4">
+            {% for crumb in crumbs %}
+                {% if loop.last or crumb.url is not defined %}
+                    <li class="breadcrumb-item active">{{ crumb.label }}</li>
+                {% else %}
+                    <li class="breadcrumb-item"><a href="{{ crumb.url }}">{{ crumb.label }}</a></li>
+                {% endif %}
+            {% endfor %}
+        </ol>
+    {% endif %}
+{% endmacro %}

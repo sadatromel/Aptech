@@ -1,0 +1,28 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set floor = floor|default({}) %}
+{% set entity = 'Floor' %}
+{% set list_page = {label: 'Production Floors', url: BASE_URL ~ '/master_library/production_floors'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ floor.floor_id : list_page.url ~ '/create' %}
+{% set lookup = BASE_URL ~ '/master_library' %}
+
+{# On edit, show the options that belong to the saved parents; on create the
+   dependent lists start empty and chained-select.js fills them. #}
+{% set is_edit = mode == 'edit' %}
+{% set store_options = is_edit ? stores|filter(s => s.factory_id == floor.factory_id)|map(s => {value: s.location_id, label: s.location_name}) : [] %}
+{% set location_options = is_edit ? locations|filter(l => l.warehouse_id == current_store.location_id)|map(l => {value: l.rack_id, label: l.rack_name}) : [] %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('floor_code', 'Floor Code', floor.floor_code, {required: true}) }}
+    {{ form.input('floor_name', 'Floor Name', floor.floor_name, {required: true}) }}
+    {{ form.select('factory_id', 'Factory', factories|map(f => {value: f.factory_id, label: f.factory_name}), floor.factory_id, {required: true, placeholder: 'Select Factory'}) }}
+    {{ form.select('store_id', 'Store', store_options, current_store.location_id ?? null, {required: true, placeholder: 'Select Store', disabled: not is_edit,
+        attrs: {'data-chain-parent': '#factory_id', 'data-chain-url': lookup ~ '/store_locations/get-stores?factory_id=', 'data-chain-value': 'location_id', 'data-chain-label': 'location_name'}}) }}
+    {{ form.select('rack_id', 'Store Location', location_options, floor.rack_id, {required: true, placeholder: 'Select Store Location', disabled: not is_edit,
+        attrs: {'data-chain-parent': '#store_id', 'data-chain-url': lookup ~ '/store_locations/get-locations?store_id=', 'data-chain-value': 'rack_id', 'data-chain-label': 'rack_name'}}) }}
+    {{ form.input('floor_incharge', 'Floor Incharge', floor.floor_incharge) }}
+    {{ form.status(floor.status) }}
+</div>
+{% endblock %}

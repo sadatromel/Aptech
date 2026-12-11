@@ -1,0 +1,146 @@
+/* Styles for app/Views/merchandising/styles/index.twig */
+
+.merchandising-styles {
+    animation: fadeIn 0.5s ease-out;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* Premium Stat Cards - New Gradient Style */
+.stat-card {
+    padding: 1.5rem;
+    border-radius: 1.25rem !important;
+    border: none;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
+    color: white;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 140px;
+}
+
+.stat-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 15px 30px rgba(0,0,0,0.15);
+}
+
+.stat-card i.position-absolute {
+    font-size: 4rem;
+    opacity: 0.15;
+    right: 20px;
+    top: 50%;
+    transform: translateY(-50%);
+    transition: all 0.5s ease;
+}
+
+.stat-card:hover i.position-absolute {
+    transform: translateY(-50%) scale(1.1);
+    opacity: 0.25;
+}
+
+.stat-card .label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    opacity: 0.85;
+    margin-bottom: 0.5rem;
+}
+
+.stat-card h2 {
+    font-size: 2.5rem;
+    font-weight: 800;
+    margin-bottom: 0;
+    line-height: 1;
+}
+
+/* Modern Table Styling */
+.table-container {
+    background: var(--card-bg, #fff);
+    border-radius: 1.25rem;
+    border: none;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+    overflow: hidden;
+}
+
+#stylesTable thead th {
+    background-color: var(--bs-tertiary-bg);
+    border: none;
+    text-transform: uppercase;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    color: var(--text-muted);
+    padding: 1.25rem 1rem;
+}
+
+#stylesTable tbody tr {
+    transition: all 0.2s ease;
+    border-bottom: 1px solid rgba(0,0,0,0.03);
+}
+
+#stylesTable tbody tr:hover {
+    background-color: var(--primary-light) !important;
+}
+
+#stylesTable td {
+    padding: 1.25rem 1rem;
+    border: none;
+}
+
+/* Premium Badges */
+.badge {
+    font-weight: 700;
+    padding: 0.5em 1.2em;
+    border-radius: 50px;
+    letter-spacing: 0.5px;
+    font-size: 0.7rem;
+}
+
+.badge-success-premium { background-color: rgba(25, 135, 84, 0.1) !important; color: #198754 !important; border: 1px solid rgba(25, 135, 84, 0.2); }
+.badge-warning-premium { background-color: rgba(242, 153, 74, 0.1) !important; color: #f2994a !important; border: 1px solid rgba(242, 153, 74, 0.2); }
+.badge-info-premium { background-color: rgba(30, 60, 114, 0.1) !important; color: #1e3c72 !important; border: 1px solid rgba(30, 60, 114, 0.2); }
+.badge-danger-premium { background-color: rgba(220, 53, 69, 0.1) !important; color: #dc3545 !important; border: 1px solid rgba(220, 53, 69, 0.2); }
+
+/* Filter Card Refinement */
+.filter-card {
+    background: var(--card-bg, #fff);
+    border-radius: 1.25rem !important;
+    border: none;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+}
+
+.form-label-premium {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-muted);
+    margin-bottom: 0.5rem;
+    display: block;
+}
+
+/* Photo interactions */
+.style-photo-wrapper {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 2px solid #fff;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+    transition: all 0.3s ease;
+}
+
+.style-photo-wrapper:hover {
+    transform: scale(1.1) rotate(2deg);
+    box-shadow: 0 8px 16px rgba(0,0,0,0.15);
+}
+
+[data-theme="dark"] .table-container, [data-theme="dark"] .filter-card { background: #1e293b; }
+[data-theme="dark"] #stylesTable thead th { background-color: rgba(255,255,255,0.05); }

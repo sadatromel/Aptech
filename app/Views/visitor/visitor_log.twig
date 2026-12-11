@@ -155,14 +155,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
-    $(document).ready(function() {
-        // Initialize DataTables if available
-        if ($.fn.DataTable) {
-            $('#visitorTable').DataTable({
-                "order": [[ 6, "desc" ]]
-            });
-        }
-    });
-</script>
+<script src="{{ asset('js/pages/visitor/visitor_log.js') }}"></script>
 {% endblock %}

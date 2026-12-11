@@ -30,7 +30,7 @@ class BulkCostingController extends BaseController
             'search' => $this->request->get('search', ''),
         ];
 
-        $this->view('merchandising/bulk-costing/index', [
+        $this->view('merchandising/bulk_costing/index', [
             'costings' => $this->service->listCostings($filters),
             'stats' => $this->service->getStats(),
             'filters' => $filters,
@@ -89,7 +89,7 @@ class BulkCostingController extends BaseController
             return;
         }
 
-        $this->view('merchandising/bulk-costing/show', [
+        $this->view('merchandising/bulk_costing/show', [
             'costing' => $costing
         ]);
     }
@@ -105,36 +105,37 @@ class BulkCostingController extends BaseController
              return;
         }
 
-        $this->view('merchandising/bulk-costing/report', [
+        $this->view('merchandising/bulk_costing/report', [
             'costing' => $costing
         ]);
     }
 
+    /**
+     * The costing editor lives on the index page; open it there in "new" mode.
+     */
     public function create(): void
     {
         $this->requireAuth();
         $this->requireAnyRole(['merchandising_manager', 'merchandiser', 'Manager', 'admin']);
-        
-        $this->view('merchandising/bulk-costing/create', [
-            'dropdowns' => $this->service->getDropdownData()
-        ]);
+
+        $this->redirect('merchandising/bulk-costing?new=1');
     }
 
+    /**
+     * The costing editor lives on the index page; open it there with this sheet loaded.
+     */
     public function edit(int $id): void
     {
         $this->requireAuth();
         $this->requireAnyRole(['merchandising_manager', 'merchandiser', 'Manager', 'admin']);
-        
-        $costing = $this->service->getCosting($id);
-        if (!$costing) {
-             $this->redirect('merchandising/bulk-costing');
-             return;
+
+        if (!$this->service->getCosting($id)) {
+            $_SESSION['error_message'] = 'Bulk Costing not found.';
+            $this->redirect('merchandising/bulk-costing');
+            return;
         }
 
-        $this->view('merchandising/bulk-costing/edit', [
-            'costing' => $costing,
-            'dropdowns' => $this->service->getDropdownData()
-        ]);
+        $this->redirect('merchandising/bulk-costing?edit=' . $id);
     }
 
     public function update(int $id): void

@@ -1,0 +1,18 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set sub_district = sub_district|default({}) %}
+{% set entity = 'Sub-District' %}
+{% set list_page = {label: 'Sub-Districts', url: BASE_URL ~ '/master_library/sub_districts'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ sub_district.sub_district_id : list_page.url ~ '/create' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('sub_district_name', 'Sub-District Name (English)', sub_district.sub_district_name, {required: true, col: 'col-md-4'}) }}
+    {{ form.input('sub_district_name_bn', 'Sub-District Name (বাংলা)', sub_district.sub_district_name_bn, {col: 'col-md-4'}) }}
+    {{ form.input('sub_district_code', 'Sub-District Code', sub_district.sub_district_code, {col: 'col-md-4'}) }}
+    {{ form.select('district_id', 'Parent District', districts|map(d => {value: d.district_id, label: d.district_name ~ (d.district_name_bn ? ' (' ~ d.district_name_bn ~ ')' : '')}), sub_district.district_id, {required: true, placeholder: 'Select Parent District'}) }}
+    {{ form.input('postal_code', 'Postal / Zip Code', sub_district.postal_code, {col: 'col-md-3'}) }}
+    {{ form.status(sub_district.status, {col: 'col-md-3'}) }}
+</div>
+{% endblock %}

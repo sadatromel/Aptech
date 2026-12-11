@@ -1,0 +1,547 @@
+{% extends 'layouts/app.twig' %}
+
+{% block title %}Bulk Costing — RMG PRO ERP{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css">
+<link rel="stylesheet" href="{{ asset('css/pages/merchandising/bulk_costing/index.css') }}">
+{% endblock %}
+
+{% block content %}
+{# Overview figures for the listed sheets #}
+{% set list_currencies = [] %}
+{% set list_value = 0 %}
+{% for c in costings %}
+    {% set code = c.currency ?: 'USD' %}
+    {% if code not in list_currencies %}{% set list_currencies = list_currencies|merge([code]) %}{% endif %}
+    {% set list_value = list_value + c.order_value %}
+{% endfor %}
+
+<div class="container-fluid px-4 pb-5 bc">
+
+    <header class="bc-head">
+        <div>
+            <h1>Bulk costing</h1>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb">
+                    <li class="breadcrumb-item"><a href="{{ BASE_URL }}/dashboard">Dashboard</a></li>
+                    <li class="breadcrumb-item"><a href="{{ BASE_URL }}/merchandising">Merchandising</a></li>
+                    <li class="breadcrumb-item active" aria-current="page">Bulk costing</li>
+                </ol>
+            </nav>
+        </div>
+        <div id="top-actions">
+            <button type="button" class="btn btn-bc btn-bc-primary" onclick="switchToTab('entry')" id="new-costing-btn">
+                <i class="fas fa-plus" aria-hidden="true"></i>New costing sheet
+            </button>
+        </div>
+    </header>
+
+    <dl class="bc-stats" aria-label="Costing overview">
+        <div class="bc-stat"><dt>Costing sheets</dt><dd class="num">{{ stats.total }}</dd></div>
+        <div class="bc-stat"><dt>Approved</dt><dd class="num">{{ stats.active }}</dd></div>
+        <div class="bc-stat"><dt>In draft</dt><dd class="num">{{ stats.draft }}</dd></div>
+        <div class="bc-stat">
+            <dt>Net order value{{ filters.search or filters.style_id or filters.status ? ' (filtered)' : '' }}</dt>
+            <dd class="num">
+                {% if list_currencies|length == 1 %}
+                    <small>{{ list_currencies[0] }}</small>{{ list_value|number_format(0) }}
+                {% elseif list_currencies|length > 1 %}
+                    <small>Mixed currencies</small>
+                {% else %}
+                    <small>—</small>
+                {% endif %}
+            </dd>
+        </div>
+    </dl>
+
+    <ul class="nav bc-tabs" id="costingTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="list-tab" data-bs-toggle="tab" data-bs-target="#list-pane" type="button" role="tab" aria-controls="list-pane" aria-selected="true" onclick="setMode('list')">
+                <i class="fas fa-table-list" aria-hidden="true"></i>Costing sheets <span class="count">{{ stats.total }}</span>
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="entry-tab" data-bs-toggle="tab" data-bs-target="#entry-pane" type="button" role="tab" aria-controls="entry-pane" aria-selected="false" onclick="setMode('entry')">
+                <i class="fas fa-file-pen" aria-hidden="true"></i>Costing editor
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content" id="costingTabsContent">
+
+        {# ══════════ List ══════════ #}
+        <div class="tab-pane fade show active" id="list-pane" role="tabpanel" aria-labelledby="list-tab">
+            <div class="bc-panel">
+                <form action="{{ BASE_URL }}/merchandising/costing" method="GET" class="bc-toolbar" role="search">
+                    <div>
+                        <label class="form-label" for="f_style">Style</label>
+                        <select class="form-select" name="style_id" id="f_style">
+                            <option value="">All styles</option>
+                            {% for style in dropdowns.styles %}
+                                <option value="{{ style.style_id }}" {% if filters.style_id == style.style_id %}selected{% endif %}>{{ style.style_code }} — {{ style.style_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="f_status">Status</label>
+                        <select class="form-select" name="status" id="f_status">
+                            <option value="" {% if not filters.status %}selected{% endif %}>Any status</option>
+                            <option value="draft" {% if filters.status == 'draft' %}selected{% endif %}>Draft</option>
+                            <option value="approved" {% if filters.status == 'approved' %}selected{% endif %}>Approved</option>
+                            <option value="rejected" {% if filters.status == 'rejected' %}selected{% endif %}>Rejected</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="f_search">Search</label>
+                        <input type="search" class="form-control" name="search" id="f_search" value="{{ filters.search }}" placeholder="Sheet name, allocation, style, buyer or factory">
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-bc btn-bc-primary">Filter</button>
+                        {% if filters.search or filters.style_id or filters.status %}
+                            <a href="{{ BASE_URL }}/merchandising/costing" class="btn btn-bc btn-bc-quiet">Clear</a>
+                        {% endif %}
+                    </div>
+                </form>
+
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle" id="costingListTable">
+                        <thead>
+                            <tr>
+                                <th scope="col">Factory &amp; contract</th>
+                                <th scope="col">Style</th>
+                                <th scope="col">Buyer</th>
+                                <th scope="col">Production orders</th>
+                                <th scope="col" class="text-end">Net order value</th>
+                                <th scope="col" class="text-end">Profit</th>
+                                <th scope="col">Sheet date</th>
+                                <th scope="col">Status</th>
+                                <th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for costing in costings %}
+                                {% set margin = costing.order_value > 0 ? (costing.profit_amount / costing.order_value * 100) : 0 %}
+                                <tr>
+                                    <td>
+                                        <div class="primary-line">{{ costing.factory_name ?? '—' }}</div>
+                                        <div class="secondary-line">
+                                            {{ costing.sc_no ? 'SC ' ~ costing.sc_no : 'No sales contract' }}{% if costing.allocation_no %}, allocation {{ costing.allocation_no }}{% endif %}
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="primary-line code">{{ costing.style_code ?? "—" }}</div>
+                                        <div class="secondary-line">{{ costing.style_name }}</div>
+                                    </td>
+                                    <td>{{ costing.buyer_name ?? '—' }}</td>
+                                    <td>
+                                        {% for o in costing.orders %}
+                                            <span class="bc-po-tag {{ o.po_id ? '' : 'is-unlinked' }}" title="{{ o.po_id ? 'Linked production order' : 'Not linked to a production order' }}">{{ o.po_number }}</span>
+                                        {% else %}
+                                            <span class="ink-3">None</span>
+                                        {% endfor %}
+                                    </td>
+                                    <td class="text-end num">
+                                        <span class="ink-3">{{ costing.currency ?: 'USD' }}</span> <strong>{{ costing.order_value|number_format(2) }}</strong>
+                                    </td>
+                                    <td class="text-end num">
+                                        <div class="{{ costing.profit_amount < 0 ? 'text-danger' : '' }}" style="font-weight:600;">{{ costing.profit_amount|number_format(2) }}</div>
+                                        <div class="secondary-line">{{ margin|number_format(1) }}% margin</div>
+                                    </td>
+                                    <td class="num">{{ costing.costing_date ? costing.costing_date|date('d M Y') : '—' }}</td>
+                                    <td>
+                                        {% set st = costing.status ?: 'draft' %}
+                                        <span class="bc-status bc-status--{{ st }}">{{ st|capitalize }}</span>
+                                    </td>
+                                    <td class="text-end">
+                                        <div class="d-inline-flex gap-1">
+                                            <button type="button" class="bc-icon-btn" onclick="loadEdit({{ costing.costing_id }})" title="Edit sheet" aria-label="Edit costing sheet {{ costing.costing_id }}">
+                                                <i class="fas fa-pen" aria-hidden="true"></i>
+                                            </button>
+                                            <a href="{{ BASE_URL }}/merchandising/bulk-costing/{{ costing.costing_id }}/report" target="_blank" rel="noopener" class="bc-icon-btn" title="Print report" aria-label="Print costing sheet {{ costing.costing_id }}">
+                                                <i class="fas fa-print" aria-hidden="true"></i>
+                                            </a>
+                                            <button type="button" class="bc-icon-btn is-danger" onclick="deleteCosting({{ costing.costing_id }}, '{{ costing.style_code|e('js') }}')" title="Delete sheet" aria-label="Delete costing sheet {{ costing.costing_id }}">
+                                                <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            {% else %}
+                                <tr>
+                                    <td colspan="9">
+                                        <div class="bc-empty">
+                                            {% if filters.search or filters.style_id or filters.status %}
+                                                <strong>No costing sheets match these filters</strong>
+                                                Change the filters or <a href="{{ BASE_URL }}/merchandising/costing">clear them</a>.
+                                            {% else %}
+                                                <strong>No costing sheets yet</strong>
+                                                Start one from your production orders with <a href="#" onclick="switchToTab('entry'); return false;">New costing sheet</a>.
+                                            {% endif %}
+                                        </div>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        {# ══════════ Editor ══════════ #}
+        <div class="tab-pane fade" id="entry-pane" role="tabpanel" aria-labelledby="entry-tab">
+            <form id="bulkCostingForm" autocomplete="off">
+                <input type="hidden" name="current_id" id="current_id" value="">
+                <datalist id="dl-sources">
+                    <option value="Local">
+                    <option value="Import">
+                    <option value="Buyer nominated">
+                    <option value="In-house">
+                </datalist>
+                <datalist id="dl-suppliers">
+                    {% for v in dropdowns.suppliers %}<option value="{{ v }}">{% endfor %}
+                </datalist>
+
+                <div class="bc-editor">
+                    <div class="bc-editor-main">
+
+                        {# ── Sheet details ── #}
+                        <section class="bc-panel" aria-labelledby="h-details">
+                            <div class="bc-panel-head">
+                                <h2 id="h-details">Sheet details</h2>
+                                <span class="bc-status bc-status--new ms-auto" id="form-status-badge">New</span>
+                            </div>
+                            <div class="bc-panel-body">
+                                <div class="row g-3">
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="factory_id">Production factory <span class="req">*</span></label>
+                                        <select class="form-select" name="factory_id" id="factory_id" required>
+                                            <option value="">Select factory</option>
+                                            {% for factory in dropdowns.factories %}
+                                                <option value="{{ factory.factory_id }}">{{ factory.factory_name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="buyer_id">Buyer</label>
+                                        <select class="form-select" name="buyer_id" id="buyer_id">
+                                            <option value="">Select buyer</option>
+                                            {% for buyer in dropdowns.buyers %}
+                                                <option value="{{ buyer.buyer_id }}">{{ buyer.buyer_name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="costing_date">Sheet date</label>
+                                        <input type="date" class="form-control" name="costing_date" id="costing_date" value="{{ 'now'|date('Y-m-d') }}">
+                                    </div>
+
+                                    <div class="col-lg-6">
+                                        <label class="form-label" for="hdr_style_ids">Style <span class="hint">(one or more)</span></label>
+                                        <select class="form-select" id="hdr_style_ids" multiple data-placeholder="All styles">
+                                            {% for style in dropdowns.costing_styles %}
+                                                <option value="{{ style.style_id }}">{{ style.style_code }} — {{ style.style_name }} ({{ style.po_count }} PO)</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-lg-6">
+                                        <label class="form-label" for="hdr_po_ids">PO number <span class="req">*</span> <span class="hint">(one or more)</span></label>
+                                        <select class="form-select" id="hdr_po_ids" multiple data-placeholder="Select production orders"></select>
+                                        {% if dropdowns.production_orders is empty %}
+                                            <div class="form-text text-danger">There are no production orders yet. <a href="{{ BASE_URL }}/merchandising/production-orders">Create one first</a>.</div>
+                                        {% endif %}
+                                    </div>
+
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="allocation_no">Allocation number</label>
+                                        <input type="text" class="form-control" name="allocation_no" id="allocation_no" placeholder="Filled from the selected POs">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="sc_no">Sales contract</label>
+                                        <input type="text" class="form-control" name="sc_no" id="sc_no" placeholder="e.g. SC-2026-014">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="job_no">Internal job number</label>
+                                        <input type="text" class="form-control" name="job_no" id="job_no" placeholder="Optional">
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+                        {# ── Production orders ── #}
+                        <section class="bc-panel" aria-labelledby="h-orders">
+                            <div class="bc-panel-head">
+                                <h2 id="h-orders">Production orders</h2>
+                                <span class="meta d-none d-md-inline">Quantity, price and shipment date come from each PO</span>
+                                <span class="subtotal num"><span class="cur-code">USD</span> <span id="subtotal-style">0.00</span></span>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table costing-table" id="table-style">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Style</th>
+                                            <th scope="col" style="width:150px">PO number</th>
+                                            <th scope="col" class="r" style="width:95px">Quantity</th>
+                                            <th scope="col" class="r" style="width:100px">Unit price</th>
+                                            <th scope="col" class="r" style="width:125px">Amount</th>
+                                            <th scope="col" style="width:125px">Shipment date</th>
+                                            <th scope="col" style="width:44px"><span class="visually-hidden">Remove</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </section>
+
+                        {# ── Fabric ── #}
+                        <section class="bc-panel" aria-labelledby="h-fabric">
+                            <div class="bc-panel-head">
+                                <h2 id="h-fabric">Fabric</h2>
+                                <span class="meta d-none d-md-inline">Quantity = Cons. × <span class="order-qty-ref">0</span> pcs ordered</span>
+                                <span class="subtotal num"><span class="swatch" style="background:var(--cat-fabric)"></span><span class="cur-code">USD</span> <span id="subtotal-fabric">0.00</span></span>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table costing-table" id="table-fabric">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Item</th>
+                                            <th scope="col">Description</th>
+                                            <th scope="col" style="width:90px">Ref</th>
+                                            <th scope="col" style="width:100px">Source</th>
+                                            <th scope="col" style="width:74px">Unit</th>
+                                            <th scope="col" style="width:76px">Cons.</th>
+                                            <th scope="col" style="width:84px">Quantity</th>
+                                            <th scope="col" style="width:84px">Price</th>
+                                            <th scope="col" class="r" style="width:104px">Total</th>
+                                            <th scope="col" style="width:130px">Supplier</th>
+                                            <th scope="col" style="width:60px"><span class="visually-hidden">Row actions</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </section>
+
+                        {# ── Accessories ── #}
+                        <section class="bc-panel" aria-labelledby="h-accessory">
+                            <div class="bc-panel-head flex-wrap">
+                                <h2 id="h-accessory">Trims &amp; accessories</h2>
+                                <span class="meta d-none d-md-inline">Quantity = Cons. × <span class="order-qty-ref">0</span> pcs ordered</span>
+                                <div id="template-loader-area" class="d-none">
+                                    <label class="visually-hidden" for="trims_template_id">Trims template</label>
+                                    <select class="form-select form-select-sm" id="trims_template_id">
+                                        <option value="">Load a trims template</option>
+                                    </select>
+                                    <button type="button" class="btn-row-add" onclick="applyTrimsTemplate()">Apply</button>
+                                </div>
+                                <span class="subtotal num"><span class="swatch" style="background:var(--cat-accessory)"></span><span class="cur-code">USD</span> <span id="subtotal-accessory">0.00</span></span>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table costing-table" id="table-accessory">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Description</th>
+                                            <th scope="col" style="width:100px">Source</th>
+                                            <th scope="col" style="width:74px">Unit</th>
+                                            <th scope="col" style="width:76px">Cons.</th>
+                                            <th scope="col" style="width:84px">Quantity</th>
+                                            <th scope="col" style="width:84px">Price</th>
+                                            <th scope="col" class="r" style="width:104px">Total</th>
+                                            <th scope="col" style="width:130px">Supplier</th>
+                                            <th scope="col" style="width:60px"><span class="visually-hidden">Row actions</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </section>
+
+                        {# ── Wash & embellishment ── #}
+                        <div class="row g-4">
+                            <div class="col-lg-6">
+                                <section class="bc-panel h-100 mb-0" aria-labelledby="h-wash">
+                                    <div class="bc-panel-head">
+                                        <h2 id="h-wash">Wash</h2>
+                                        <span class="meta d-none d-xxl-inline">Quantity = <span class="order-qty-ref">0</span> pcs ordered</span>
+                                        <span class="subtotal num"><span class="swatch" style="background:var(--cat-wash)"></span><span class="cur-code">USD</span> <span id="subtotal-wash">0.00</span></span>
+                                    </div>
+                                    <div class="table-responsive">
+                                        <table class="table costing-table" id="table-wash">
+                                            <thead><tr>
+                                                <th scope="col">Wash type</th>
+                                                <th scope="col" style="width:90px">Quantity</th>
+                                                <th scope="col" style="width:95px">Price</th>
+                                                <th scope="col" class="r" style="width:110px">Total</th>
+                                                <th scope="col" style="width:64px"><span class="visually-hidden">Row actions</span></th>
+                                            </tr></thead>
+                                            <tbody></tbody>
+                                        </table>
+                                    </div>
+                                </section>
+                            </div>
+                            <div class="col-lg-6">
+                                <section class="bc-panel h-100 mb-0" aria-labelledby="h-embl">
+                                    <div class="bc-panel-head">
+                                        <h2 id="h-embl">Embellishment</h2>
+                                        <span class="meta d-none d-xxl-inline">Quantity = <span class="order-qty-ref">0</span> pcs ordered</span>
+                                        <span class="subtotal num"><span class="swatch" style="background:var(--cat-embl)"></span><span class="cur-code">USD</span> <span id="subtotal-embl">0.00</span></span>
+                                    </div>
+                                    <div class="table-responsive">
+                                        <table class="table costing-table" id="table-embl">
+                                            <thead><tr>
+                                                <th scope="col">Treatment</th>
+                                                <th scope="col" style="width:90px">Quantity</th>
+                                                <th scope="col" style="width:95px">Price</th>
+                                                <th scope="col" class="r" style="width:110px">Total</th>
+                                                <th scope="col" style="width:64px"><span class="visually-hidden">Row actions</span></th>
+                                            </tr></thead>
+                                            <tbody></tbody>
+                                        </table>
+                                    </div>
+                                </section>
+                            </div>
+                        </div>
+
+                        {# ── Other & CM ── #}
+                        <section class="bc-panel mt-4" aria-labelledby="h-other">
+                            <div class="bc-panel-head">
+                                <h2 id="h-other">Other costs &amp; CM</h2>
+                                <span class="subtotal num"><span class="swatch" style="background:var(--cat-other)"></span><span class="cur-code">USD</span> <span id="subtotal-other">0.00</span></span>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table costing-table" id="table-other">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Description</th>
+                                            <th scope="col" style="width:80px">Unit</th>
+                                            <th scope="col" style="width:95px">Quantity</th>
+                                            <th scope="col" style="width:100px">Price</th>
+                                            <th scope="col" class="r" style="width:120px">Total</th>
+                                            <th scope="col" style="width:150px">Supplier</th>
+                                            <th scope="col" style="width:64px"><span class="visually-hidden">Row actions</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+                        </section>
+                    </div>
+
+                    {# ── Summary rail (side rail ≥1600px, full-width panel below) ── #}
+                    <aside class="bc-editor-rail" aria-labelledby="h-summary">
+                        <div class="bc-rail">
+                            <div class="bc-rail-section bc-rail-title">
+                                <h2 id="h-summary">Sheet summary</h2>
+                            </div>
+
+                            <div class="bc-rail-section">
+                                <dl class="bc-ledger">
+                                    <div><dt>Gross order value</dt><dd class="num"><span class="cur-code">USD</span> <span id="summary_gross">0.00</span></dd></div>
+                                </dl>
+                                <div class="bc-deductions" role="group" aria-label="Commission and charges, percent of gross value">
+                                    <div class="bc-deduction">
+                                        <label for="local_commission_pct" title="Local agent commission">Local agent</label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="number" step="0.01" min="0" max="100" class="form-control text-end" name="local_commission_pct" id="local_commission_pct" value="0.00" oninput="calcTotal()">
+                                            <span class="input-group-text">%</span>
+                                        </div>
+                                    </div>
+                                    <div class="bc-deduction">
+                                        <label for="foreign_commission_pct" title="Foreign agent commission">Foreign agent</label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="number" step="0.01" min="0" max="100" class="form-control text-end" name="foreign_commission_pct" id="foreign_commission_pct" value="0.00" oninput="calcTotal()">
+                                            <span class="input-group-text">%</span>
+                                        </div>
+                                    </div>
+                                    <div class="bc-deduction">
+                                        <label for="early_payment_cost_pct" title="Early payment bank charges">Bank charges</label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="number" step="0.01" min="0" max="100" class="form-control text-end" name="early_payment_cost_pct" id="early_payment_cost_pct" value="0.00" oninput="calcTotal()">
+                                            <span class="input-group-text">%</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <dl class="bc-ledger">
+                                    <div class="is-deduction"><dt>Commission &amp; charges</dt><dd class="num">− <span class="cur-code">USD</span> <span id="summary_deduction">0.00</span></dd></div>
+                                    <div class="is-total"><dt>Net order value</dt><dd class="num"><span class="cur-code">USD</span> <span id="summary_order_value">0.00</span></dd></div>
+                                    <div><dt>Total cost</dt><dd class="num"><span class="cur-code">USD</span> <span id="summary_total_cost">0.00</span></dd></div>
+                                </dl>
+                                <input type="hidden" name="order_value" id="display_order_value">
+                                <input type="hidden" name="total_costing_value" id="hidden_total_cost">
+                                <input type="hidden" name="profit_amount" id="hidden_profit">
+                            </div>
+
+                            <div class="bc-rail-section">
+                                <div class="bc-profit">
+                                    <span class="label">Profit</span>
+                                    <span class="value num"><span class="cur-code">USD</span><span id="summary_profit">0.00</span></span>
+                                </div>
+                                <div class="text-end">
+                                    <span class="bc-margin is-idle" id="summary_margin_wrap">
+                                        <i class="fas fa-circle-info" aria-hidden="true"></i><span id="summary_margin_text">Add POs and costs to see the margin</span>
+                                    </span>
+                                    <span id="summary_margin" class="d-none">0.0</span>
+                                </div>
+
+                                <div class="bc-costbar" id="cost-bar" role="img" aria-label="Cost split of net order value"></div>
+                                <ul class="bc-legend" id="cost-legend"></ul>
+                            </div>
+
+                            <div class="bc-rail-section bc-rail-actions">
+                                <button type="button" class="btn btn-bc btn-bc-quiet" onclick="switchToTab('list')">Discard</button>
+                                <button type="submit" class="btn btn-bc btn-bc-primary" id="save-btn">Save sheet</button>
+                            </div>
+                        </div>
+                    </aside>
+                </div>
+
+                {# Compact summary that stays in view below 1600px, where the rail sits under the form #}
+                <div class="bc-dock" aria-label="Sheet totals">
+                    <dl>
+                        <div><dt>Net order value</dt><dd class="num"><span class="cur-code">USD</span> <span id="dock_net">0.00</span></dd></div>
+                        <div><dt>Total cost</dt><dd class="num"><span class="cur-code">USD</span> <span id="dock_cost">0.00</span></dd></div>
+                        <div><dt>Profit</dt><dd class="num"><span class="cur-code">USD</span> <span id="dock_profit">0.00</span> <span class="bc-margin is-idle" id="dock_margin"></span></dd></div>
+                    </dl>
+                    <a href="#h-summary" class="btn btn-bc btn-bc-quiet">Summary</a>
+                    <button type="submit" class="btn btn-bc btn-bc-primary">Save</button>
+                </div>
+            </form>
+        </div>
+
+    </div>
+</div>
+
+{# ─── Delete confirmation ─── #}
+<div class="modal fade bc-modal" id="deleteModal" tabindex="-1" aria-labelledby="deleteModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content" style="border:1px solid var(--bc-line); border-radius:12px;">
+            <div class="modal-body p-4">
+                <h2 class="h5 fw-semibold mb-2" id="deleteModalTitle">Delete this costing sheet?</h2>
+                <p class="mb-4" style="color:var(--bc-ink-2); font-size:.9rem;">The sheet for <strong id="delete-sheet-label"></strong> and all its cost lines will be deleted. The production orders are not affected.</p>
+                <div class="d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Keep sheet</button>
+                    <button type="button" class="btn btn-danger fw-semibold" id="confirmDeleteBtn">Delete sheet</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# ─── Toast ─── #}
+<div class="toast-container position-fixed bottom-0 end-0 p-3">
+    <div id="systemToast" class="toast align-items-center text-white border-0" role="status" aria-live="polite" aria-atomic="true">
+        <div class="d-flex">
+            <div class="toast-body fw-semibold" id="systemToastBody"></div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script>window.pageData = {{ { productionOrders: dropdowns.production_orders }|json_script }};</script>
+<script src="{{ asset('js/pages/merchandising/bulk_costing/index.js') }}"></script>
+{% endblock %}

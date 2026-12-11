@@ -3,51 +3,7 @@
 {% block title %}Store & Inventory Dashboard{% endblock %}
 
 {% block styles %}
-<style>
-    .premium-glass-card {
-        background: rgba(255, 255, 255, 0.85);
-        backdrop-filter: blur(15px);
-        -webkit-backdrop-filter: blur(15px);
-        border: 1px solid rgba(255, 255, 255, 0.4);
-        box-shadow: 0 8px 32px rgba(31, 38, 135, 0.05);
-        border-radius: var(--border-radius);
-    }
-    [data-theme="dark"] .premium-glass-card {
-        background: rgba(30, 41, 59, 0.85);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    }
-    
-    .metric-card {
-        transition: transform 0.3s ease, box-shadow 0.3s ease;
-    }
-    .metric-card:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 12px 24px rgba(0, 0, 0, 0.1);
-    }
-    
-    .gradient-purple-blue {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        color: white;
-    }
-    .gradient-green-teal {
-        background: linear-gradient(135deg, #13f1fc 0%, #0470dc 100%);
-        color: white;
-    }
-    .gradient-orange-red {
-        background: linear-gradient(135deg, #ff9966 0%, #ff5e62 100%);
-        color: white;
-    }
-    .gradient-yellow-orange {
-        background: linear-gradient(135deg, #f12711 0%, #f5af19 100%);
-        color: white;
-    }
-    
-    .recent-transaction-row:hover {
-        background-color: var(--primary-light);
-        transition: background-color 0.2s ease;
-    }
-</style>
+<link rel="stylesheet" href="{{ asset('css/pages/inventory/dashboard.css') }}">
 {% endblock %}
 
 {% block content %}
@@ -260,65 +216,6 @@
 
 {% block scripts %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script>
-document.addEventListener("DOMContentLoaded", function () {
-    // 1. Top Stock Items Chart
-    const ctxTop = document.getElementById('topStockChart').getContext('2d');
-    const topStockData = {
-        labels: [{% for item in topStockItems %}"{{ item.item_name|slice(0, 15) }}...",{% endfor %}],
-        datasets: [{
-            label: 'Stock Value ($)',
-            data: [{% for item in topStockItems %}{{ item.stock_val }},{% endfor %}],
-            backgroundColor: [
-                'rgba(102, 126, 234, 0.85)',
-                'rgba(19, 241, 252, 0.85)',
-                'rgba(255, 153, 102, 0.85)',
-                'rgba(241, 39, 17, 0.85)',
-                'rgba(76, 75, 162, 0.85)'
-            ],
-            borderColor: [
-                '#667eea', '#13f1fc', '#ff9966', '#f12711', '#764ba2'
-            ],
-            borderWidth: 1
-        }]
-    };
-    new Chart(ctxTop, {
-        type: 'doughnut',
-        data: topStockData,
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: { position: 'bottom' }
-            }
-        }
-    });
-
-    // 2. Monthly Trend Chart
-    const ctxTrend = document.getElementById('monthlyTrendChart').getContext('2d');
-    const trendData = {
-        labels: [{% for trend in monthlyTrends %}"{{ trend.month_label }}",{% endfor %}],
-        datasets: [{
-            label: 'Transaction Value',
-            data: [{% for trend in monthlyTrends %}{{ trend.total_val }},{% endfor %}],
-            borderColor: '#3182ce',
-            backgroundColor: 'rgba(49, 130, 206, 0.15)',
-            borderWidth: 3,
-            fill: true,
-            tension: 0.4
-        }]
-    };
-    new Chart(ctxTrend, {
-        type: 'line',
-        data: trendData,
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                y: { beginAtZero: true }
-            }
-        }
-    });
-});
-</script>
+<script>window.pageData = {{ { topStockItems: topStockItems, monthlyTrends: monthlyTrends }|json_script }};</script>
+<script src="{{ asset('js/pages/inventory/dashboard.js') }}"></script>
 {% endblock %}

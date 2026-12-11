@@ -1,0 +1,20 @@
+/* Styles for app/Views/commercial/invoices/print.twig */
+
+body { background: white; font-family: 'Inter', sans-serif; color: #333; }
+.invoice-box { max-width: 800px; margin: auto; padding: 30px; }
+.invoice-header { border-bottom: 2px solid #f0f0f0; padding-bottom: 20px; margin-bottom: 30px; }
+.company-logo { font-size: 1.5rem; font-weight: 800; color: #0d6efd; letter-spacing: -1px; }
+.status-stamp {
+    position: absolute; top: 100px; right: 50px;
+    transform: rotate(-15deg); font-size: 2rem;
+    font-weight: 800; padding: 10px 20px; border: 5px solid;
+    opacity: 0.2; pointer-events: none;
+}
+.stamp-paid { color: #198754; border-color: #198754; }
+.stamp-pending { color: #ffc107; border-color: #ffc107; }
+
+@media print {
+    .no-print { display: none; }
+    body { padding: 0; }
+    .invoice-box { padding: 0; max-width: 100%; border: none; }
+}

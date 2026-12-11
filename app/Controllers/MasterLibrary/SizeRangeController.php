@@ -29,7 +29,7 @@ class SizeRangeController extends BaseController
             'direction' => $this->request->get('direction', ''),
         ];
 
-        $this->view('master_library/size-ranges/index', [
+        $this->view('master_library/size_ranges/index', [
             'ranges' => $this->service->listRanges($filters),
             'filters' => $filters,
             'dropdowns' => $this->service->getDropdownData(),
@@ -39,7 +39,7 @@ class SizeRangeController extends BaseController
     public function create(): void
     {
         $this->requireAuth();
-        $this->view('master_library/size-ranges/create');
+        $this->view('master_library/size_ranges/create');
     }
 
     public function store(): void
@@ -90,7 +90,7 @@ class SizeRangeController extends BaseController
             return;
         }
         
-        $this->view('master_library/size-ranges/edit', [
+        $this->view('master_library/size_ranges/edit', [
             'range' => $range
         ]);
     }

@@ -76,18 +76,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        if (typeof jQuery !== 'undefined' && $.fn.DataTable) {
-            $('#requisitionsTable').DataTable({
-                order: [[1, 'desc']],
-                pageLength: 25,
-                language: {
-                    search: "",
-                    searchPlaceholder: "Search requisitions..."
-                }
-            });
-        }
-    });
-</script>
+<script src="{{ asset('js/pages/inventory/store_requisitions/index.js') }}"></script>
 {% endblock %}

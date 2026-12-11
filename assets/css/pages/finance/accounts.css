@@ -1,0 +1,22 @@
+/* Styles for app/Views/finance/accounts.twig */
+
+.nav-tabs-custom {
+    border-bottom: 2px solid var(--border-color);
+}
+.nav-tabs-custom .nav-link {
+    border: none;
+    color: var(--text-muted);
+    font-weight: 600;
+    padding: 12px 20px;
+}
+.nav-tabs-custom .nav-link.active {
+    color: var(--primary-color);
+    border-bottom: 3px solid var(--primary-color);
+    background: transparent;
+}
+
+.account-tree-item {
+    border-left: 2px dashed rgba(0, 0, 0, 0.1);
+    padding-left: 15px;
+    margin-left: 10px;
+}

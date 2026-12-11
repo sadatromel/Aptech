@@ -50,8 +50,7 @@ class BankController extends BaseController
                             'address' => $data[4] ?? '',
                             'contact_person' => $data[5] ?? '',
                             'phone' => $data[6] ?? '',
-                            'bank_status' => 'Active',
-                            'created_by' => $_SESSION['user_id'] ?? 1 // Fallback or current user
+                            'status' => 'Active'
                         ];
                         
                         // Check availability or strict duplication logic here if needed

@@ -130,7 +130,7 @@ class PackingController extends BaseController
             }
         }
 
-        $this->view('Packing/index', [
+        $this->view('packing/index', [
             'activeTab'           => $tab,
             'packingPlans'        => $packingPlans,
             'cartons'             => $cartons,

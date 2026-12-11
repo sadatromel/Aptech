@@ -3,25 +3,7 @@
 {% block title %}Store Locations | Master Library{% endblock %}
 
 {% block styles %}
-<style>
-    .hover-translate-y {
-        transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-    }
-    .hover-translate-y:hover {
-        transform: translateY(-4px);
-        box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.08) !important;
-    }
-    .stats-icon-box {
-        width: 52px;
-        height: 52px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-    .table > :not(caption) > * > * {
-        padding: 0.75rem 1rem;
-    }
-</style>
+<link rel="stylesheet" href="{{ asset('css/shared/stat-cards.css') }}">
 {% endblock %}
 
 {% block content %}
@@ -199,27 +181,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    const searchInput = document.getElementById('searchInput');
-    if (searchInput) {
-        searchInput.addEventListener('keyup', function () {
-            const query = this.value.toLowerCase().trim();
-            const rows  = document.querySelectorAll('#tableBody tr');
-            rows.forEach(row => {
-                if (row.cells.length === 1 && row.cells[0].colSpan === 8) return;
-                const code = row.cells[0].textContent.toLowerCase();
-                const name = row.cells[1].textContent.toLowerCase();
-                const factory = row.cells[2].textContent.toLowerCase();
-                const store = row.cells[3].textContent.toLowerCase();
-                if (code.includes(query) || name.includes(query) || factory.includes(query) || store.includes(query)) {
-                    row.style.setProperty('display', '', 'important');
-                } else {
-                    row.style.setProperty('display', 'none', 'important');
-                }
-            });
-        });
-    }
-});
-</script>
+<script src="{{ asset('js/pages/master_library/store_location/index.js') }}"></script>
 {% endblock %}

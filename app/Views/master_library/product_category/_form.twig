@@ -1,0 +1,17 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set category = category|default({}) %}
+{% set entity = 'Product Category' %}
+{% set list_page = {label: 'Product Categories', url: BASE_URL ~ '/master_library/product_categories'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/update/' ~ category.category_id : list_page.url ~ '/store' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('category_code', 'Category Code', category.category_code, {required: true, maxlength: 50}) }}
+    {{ form.input('category_name', 'Category Name', category.category_name, {required: true, maxlength: 100}) }}
+    {{ form.textarea('description', 'Description', category.description, {col: 'col-md-12'}) }}
+    {{ form.status(category.status) }}
+</div>
+{{ form.checkboxes('nature_ids', 'Associate Product Natures', natures|map(n => {value: n.nature_id, code: n.nature_code, label: n.nature_name}), selectedNatureIds|default([]), {id_prefix: 'nat', icon: 'leaf', empty: 'No product natures available. Please create natures first.'}) }}
+{% endblock %}

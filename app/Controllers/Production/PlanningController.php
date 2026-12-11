@@ -120,7 +120,7 @@ class PlanningController extends BaseController
         $date = $this->request->get('date', date('Y-m-d'));
         $report = $this->service->getCapacityReport($date);
         
-        $this->view('production/planning/capacity-report', [
+        $this->view('production/planning/capacity_report', [
             'report' => $report,
             'date' => $date
         ]);

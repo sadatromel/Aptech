@@ -150,7 +150,7 @@ class PurchaseOrderController extends BaseController
         $totalReturns = array_sum(array_column($returns, 'debit_amount'));
         $openPRs = count($purchaseRequests);
 
-        $this->view('procurement/purchase-orders/index', [
+        $this->view('procurement/purchase_orders/index', [
             'activeTab'        => $tab,
             'purchase_orders'  => $purchaseOrders,
             'vendors'          => $vendors,

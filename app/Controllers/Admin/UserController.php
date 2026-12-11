@@ -112,27 +112,16 @@ class UserController extends BaseController
         $this->json(['data' => $user]);
     }
 
+    /**
+     * Users are edited in the modal on the users list (show() + update() over AJAX),
+     * so a direct visit to the edit URL goes back to that list.
+     */
     public function edit(int $id): void
     {
         $this->requireAuth();
         $this->requireRole('admin');
 
-        $user = $this->userService->getUser($id);
-        if (!$user) {
-            $this->redirect('/admin/users');
-            return;
-        }
-
-        $isSuperOrSystemAdmin = $this->auth->isSuperAdminOrSystemAdmin();
-        if (!$isSuperOrSystemAdmin && $this->auth->isPrivilegedRole($user['role_id'] ?? $user['role_name'] ?? '')) {
-            $this->redirect('/admin/users');
-            return;
-        }
-
-        $this->view('admin/users/edit', [
-            'user' => $user,
-            'roles' => $this->userService->getRoles($isSuperOrSystemAdmin),
-        ]);
+        $this->redirect('/admin/users');
     }
 
     public function update(int $id): void

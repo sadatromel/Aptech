@@ -260,7 +260,7 @@ class CuttingController extends BaseController
         }
 
         // Render Cutting view
-        $this->view('Cutting/index', [
+        $this->view('cutting/index', [
             'activeTab'       => $tab,
             'plans'           => $plans,
             'markers'         => $markers,

@@ -34,7 +34,7 @@ class PartsInventoryController extends BaseController
             'search' => $this->request->get('search', ''),
         ];
 
-        $this->view('transport/parts-inventory/index', [
+        $this->view('transport/parts_inventory/index', [
             'parts' => $this->service->getParts($filters),
             'stats' => $this->service->getStats(),
             'filters' => $filters,

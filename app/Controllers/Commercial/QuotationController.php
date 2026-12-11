@@ -177,27 +177,20 @@ class QuotationController extends BaseController
     }
     
     // Add edit/update/delete methods similarly...
-    public function edit(int $id): void 
+    /**
+     * There is no quotation edit screen yet; send the user to the quotation itself.
+     */
+    public function edit(int $id): void
     {
         $this->requireAuth();
         $this->requireRole('commercial_manager');
-        
-        $quotation = $this->db->get('quotations', '*', ['quotation_id' => $id]);
-        if (!$quotation) {
-             $this->redirect('/commercial/quotations');
-             return;
+
+        if (!$this->db->get('quotations', '*', ['quotation_id' => $id])) {
+            $this->redirect('/commercial/quotations');
+            return;
         }
-        
-        $lines = $this->db->select('quotation_lines', '*', ['quotation_id' => $id, 'ORDER' => 'line_number']);
-        
-        $customerModel = new Customer();
-        $customers = $customerModel->all();
-        
-        $this->view('commercial/quotations/edit', [
-            'quotation' => $quotation,
-            'lines' => $lines,
-            'customers' => $customers
-        ]);
+
+        $this->redirect('/commercial/quotations/' . $id);
     }
 
     public function update(int $id): void

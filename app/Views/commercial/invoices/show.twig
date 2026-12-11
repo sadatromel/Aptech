@@ -223,35 +223,8 @@
     </div>
 </div>
 
-<script>
-    document.querySelector('#paymentForm').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        
-        const formData = new FormData(e.target);
-        const data = Object.fromEntries(formData.entries());
+<script>window.pageData = {{ { invoiceId: invoice.id }|json_script }};</script>
+<script src="{{ asset('js/pages/commercial/invoices/show.js') }}"></script>
 
-        try {
-            const response = await fetch('{{ BASE_URL }}/commercial/invoices/receive-payment/{{ invoice.id }}', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(data)
-            });
-
-            const result = await response.json();
-            if (result.success) {
-                window.location.reload();
-            } else {
-                alert(result.message || 'Failed to apply payment');
-            }
-        } catch (error) {
-            console.error('Error:', error);
-            alert('An unexpected error occurred');
-        }
-    });
-</script>
-
-<style>
-    .bg-primary-soft { background-color: rgba(13, 110, 253, 0.1); }
-    .z-index-1 { z-index: 1; }
-</style>
+<link rel="stylesheet" href="{{ asset('css/pages/commercial/invoices/show.css') }}">
 {% endblock %}

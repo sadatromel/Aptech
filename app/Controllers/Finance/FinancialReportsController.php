@@ -192,7 +192,7 @@ class FinancialReportsController extends BaseController
         $totalDebits = array_sum(array_column($trialBalance, 'total_debits'));
         $totalCredits = array_sum(array_column($trialBalance, 'total_credits'));
 
-        $this->view('finance/general-ledger/trial-balance', [
+        $this->view('finance/general_ledger/trial_balance', [
             'trial_balance' => $trialBalance,
             'total_opening' => $totalOpening,
             'total_debits' => $totalDebits,
@@ -212,7 +212,7 @@ class FinancialReportsController extends BaseController
 
         $service = \Core\Container::get(\App\Services\Finance\GeneralLedgerService::class);
 
-        $this->view('finance/reports/profit-and-loss', [
+        $this->view('finance/reports/profit_and_loss', [
             'date_from' => $dateFrom,
             'date_to' => $dateTo,
             'data' => $service->getProfitAndLoss($dateFrom, $dateTo)
@@ -227,7 +227,7 @@ class FinancialReportsController extends BaseController
 
         $service = \Core\Container::get(\App\Services\Finance\GeneralLedgerService::class);
 
-        $this->view('finance/reports/balance-sheet', [
+        $this->view('finance/reports/balance_sheet', [
             'as_of_date' => $asOfDate,
             'data' => $service->getBalanceSheet($asOfDate)
         ]);
@@ -243,7 +243,7 @@ class FinancialReportsController extends BaseController
 
         $service = \Core\Container::get(\App\Services\Finance\GeneralLedgerService::class);
 
-        $this->view('finance/reports/cash-book', [
+        $this->view('finance/reports/cash_book', [
             'date_from' => $dateFrom,
             'date_to' => $dateTo,
             'account_id' => $accountId,
