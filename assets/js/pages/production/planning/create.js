@@ -16,7 +16,8 @@ document.getElementById('createPlanForm').addEventListener('submit', async funct
         if (result.success) {
             window.location.href = window.BASE_URL + '/production/planning';
         } else {
-            alert('Error: ' + (result.message || 'Unknown error'));
+            const fieldErrors = result.errors ? Object.values(result.errors).flat().join('\n') : '';
+            alert('Error: ' + (result.message || fieldErrors || 'Unknown error'));
         }
     } catch(err) {
         console.error(err);

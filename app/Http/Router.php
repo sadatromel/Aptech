@@ -80,6 +80,14 @@ class Router
                 header('Location: ' . (defined('BASE_URL') ? BASE_URL : '') . '/vehicles' . (($_GET['action'] ?? '') === 'create' ? '?action=create' : ''));
             });
 
+            foreach (['/production_floors', '/production_lines'] as $p) { $r->get($p, self::redirectTo('/master_library' . $p)); }
+
+            // Old top-level names of production planning pages: the production page's tabs
+            self::tabs($r, '', 'App\Controllers\Production\ProductionController', [], [
+                '/capacity_planning' => 'capacity', '/line_loading' => 'line-planning',
+                '/production_planning' => 'planning', '/planning' => 'planning',
+            ]);
+
             // Old top-level names of merchandising pages
             foreach (['/styles' => 'styles', '/bom' => 'bom', '/sampling' => 'sampling', '/sample-production' => 'sample-production',
                       '/purchase_requests' => 'purchase-requests', '/production-orders' => 'production-orders', '/production_orders' => 'production-orders',
@@ -378,6 +386,13 @@ class Router
                 $r->get('/planning/create', ['App\Controllers\Production\PlanningController', 'create']);
                 $r->get('/planning/line-loading', ['App\Controllers\Production\PlanningController', 'lineLoading']);
                 $r->get('/planning/capacity-report', ['App\Controllers\Production\PlanningController', 'capacityReport']);
+                $r->post('/planning/store', ['App\Controllers\Production\PlanningController', 'store']);
+
+                // The production page's other tabs (the Gantt line plan posts to /line-planning)
+                self::tabs($r, '', 'App\Controllers\Production\ProductionController', [], [
+                    '/line-planning' => 'line-planning', '/mrp' => 'mrp', '/wip' => 'wip',
+                    '/monitoring' => 'monitoring', '/reports' => 'reports',
+                ]);
 
                 // Capacity
                 $r->get('/capacity', ['App\Controllers\Production\CapacityController', 'index']);

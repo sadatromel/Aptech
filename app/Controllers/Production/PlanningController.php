@@ -46,6 +46,7 @@ class PlanningController extends BaseController
         $dropdowns = $this->service->getDropdownData();
 
         $this->view('production/planning/create', [
+            'styles' => $dropdowns['styles'],
             'orders' => $dropdowns['orders'],
             'lines' => $dropdowns['lines']
         ]);
@@ -57,9 +58,12 @@ class PlanningController extends BaseController
         $this->requireAuth();
         
         $data = $this->request->all();
+        // The create form sends the start date and target quantity under these names
+        $data['planned_date'] = $data['planned_date'] ?? ($data['start_date'] ?? null);
+        $data['quantity'] = $data['quantity'] ?? ($data['target_quantity'] ?? null);
         
         $rules = [
-            'order_id' => 'required',
+            'style_id' => 'required',
             'line_id' => 'required',
             'planned_date' => 'required',
             'quantity' => 'required|numeric|min:1'
@@ -72,11 +76,15 @@ class PlanningController extends BaseController
         }
         
         try {
-            $data['created_by'] = $this->auth->user()['id'];
+            $data['created_by'] = $this->auth->user()['user_id'] ?? null;
             $planId = $this->service->createPlan($data);
             
             $this->json(['success' => true, 'message' => 'Production Plan created successfully', 'plan_id' => $planId]);
             
+        } catch (\PDOException $e) {
+            // plan_number is unique
+            $duplicate = ($e->errorInfo[1] ?? null) === 1062;
+            $this->json(['success' => false, 'message' => $duplicate ? 'A plan with this plan code already exists.' : $e->getMessage()], $duplicate ? 409 : 500);
         } catch (\Exception $e) {
             $this->json(['success' => false, 'message' => $e->getMessage()], 500);
         }

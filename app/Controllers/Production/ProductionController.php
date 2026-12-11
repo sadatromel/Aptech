@@ -134,6 +134,9 @@ class ProductionController extends BaseController
             $input  = $this->request->all();
             $action = $input['action'] ?? $this->request->get('action', '');
 
+            // Every action here changes data (the Gantt save and delete returned before this check)
+            $this->verifyCsrf();
+
             if ($action === 'save_gantt_plan') {
                 $this->handleSaveGantt();
                 return;
@@ -143,8 +146,6 @@ class ProductionController extends BaseController
                 $this->handleDeletePlan();
                 return;
             }
-
-            $this->verifyCsrf();
 
             if ($action === 'create_plan') {
                 $this->handleCreatePlan();
