@@ -239,16 +239,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    // Import Excel modal trigger
-    const btnImport = document.getElementById('btnImportExcel');
-    if (btnImport) {
-        btnImport.addEventListener('click', function () {
-            const modal = new bootstrap.Modal(document.getElementById('importExcelModal'));
-            modal.show();
-        });
-    }
-});
-</script>
+<script src="{{ asset('js/pages/procurement/vendors/index.js') }}"></script>
 {% endblock %}

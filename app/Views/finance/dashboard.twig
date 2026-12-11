@@ -183,44 +183,6 @@
 
 {% block scripts %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script>
-document.addEventListener("DOMContentLoaded", function () {
-    const ctx = document.getElementById('cashflowChart').getContext('2d');
-    const chartData = {
-        labels: [{% for c in monthlyCashflow %}"{{ c.month_label }}",{% endfor %}],
-        datasets: [
-            {
-                label: 'Cash Inflow ($)',
-                data: [{% for c in monthlyCashflow %}{{ c.inflow }},{% endfor %}],
-                backgroundColor: 'rgba(2, 170, 176, 0.2)',
-                borderColor: '#02aab0',
-                borderWidth: 3,
-                tension: 0.4,
-                fill: true
-            },
-            {
-                label: 'Cash Outflow ($)',
-                data: [{% for c in monthlyCashflow %}{{ c.outflow }},{% endfor %}],
-                backgroundColor: 'rgba(248, 87, 166, 0.2)',
-                borderColor: '#f857a6',
-                borderWidth: 3,
-                tension: 0.4,
-                fill: true
-            }
-        ]
-    };
-
-    new Chart(ctx, {
-        type: 'line',
-        data: chartData,
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                y: { beginForZero: true }
-            }
-        }
-    });
-});
-</script>
+<script>window.pageData = {{ { monthlyCashflow: monthlyCashflow }|json_script }};</script>
+<script src="{{ asset('js/pages/finance/dashboard.js') }}"></script>
 {% endblock %}

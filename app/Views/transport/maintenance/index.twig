@@ -222,16 +222,5 @@
 {% block scripts %}
 {{ parent() }}
 <link rel="stylesheet" href="{{ asset('css/pages/transport/maintenance/index.css') }}">
-<script>
-    // Auto-dismiss alerts after 5 seconds
-    document.addEventListener('DOMContentLoaded', () => {
-        const alerts = document.querySelectorAll('.alert-dismissible');
-        alerts.forEach(alert => {
-            setTimeout(() => {
-                const bsAlert = bootstrap.Alert.getOrCreateInstance(alert);
-                bsAlert.close();
-            }, 5000);
-        });
-    });
-</script>
+<script src="{{ asset('js/pages/transport/maintenance/index.js') }}"></script>
 {% endblock %}

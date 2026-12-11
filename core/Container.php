@@ -117,6 +117,13 @@ class Container
                     // Add PHP functions
                     $twig->addFunction(new \Twig\TwigFunction('parse_url', 'parse_url'));
 
+                    // {{ value|json_script }}: JSON that is safe to put inside a <script> tag
+                    // (escapes < > & ' " so the data can never close the tag or a string).
+                    $twig->addFilter(new \Twig\TwigFilter('json_script', function ($value) {
+                        return json_encode($value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+                            | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+                    }, ['is_safe' => ['html', 'js']]));
+
                     // {{ asset('css/pages/x.css') }} -> ASSETS_URL/css/pages/x.css?v=<file mtime>
                     // so browsers cache assets but pick up changes as soon as a file is edited.
                     $twig->addFunction(new \Twig\TwigFunction('asset', function (string $path) {

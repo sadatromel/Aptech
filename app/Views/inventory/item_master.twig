@@ -314,12 +314,5 @@
 <!-- DataTables JS -->
 <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
-<script>
-$(document).ready(function() {
-    $('#itemsTable').DataTable({
-        order: [[0, 'desc']],
-        pageLength: 10
-    });
-});
-</script>
+<script src="{{ asset('js/pages/inventory/item_master.js') }}"></script>
 {% endblock %}

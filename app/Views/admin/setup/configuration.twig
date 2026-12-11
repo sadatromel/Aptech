@@ -77,22 +77,5 @@
 
 {% block scripts %}
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        
-        // Refresh Configuration Button
-        document.getElementById('refreshBtn').addEventListener('click', function() {
-            // Reload the page to refresh content
-             const btn = this;
-             const originalContent = btn.innerHTML;
-             btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i> Refreshing...';
-             btn.disabled = true;
-
-             setTimeout(() => {
-                 location.reload();
-             }, 500);
-        });
-
-    });
-</script>
+<script src="{{ asset('js/pages/admin/setup/setup_configuration.js') }}"></script>
 {% endblock %}
