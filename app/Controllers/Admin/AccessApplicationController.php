@@ -28,6 +28,7 @@ class AccessApplicationController extends BaseController
     {
         $this->requireAuth();
         $this->requireRole('admin');
+        $this->verifyCsrf();
 
         $data = $this->request->all();
         
@@ -77,6 +78,7 @@ class AccessApplicationController extends BaseController
     {
         $this->requireAuth();
         $this->requireRole('admin');
+        $this->verifyCsrf();
 
         $id = (int) $this->request->get('id');
         if ($this->userService->updateApplicationStatus($id, 'rejected')) {
