@@ -1,11 +1,12 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Cost/Budget Sheet - {{ costing.factory_name }}</title>
+{% extends 'layouts/base.twig' %}
+
+{% block title %}Cost/Budget Sheet - {{ costing.factory_name }}{% endblock %}
+
+{% block head %}
     <link rel="stylesheet" href="{{ asset('css/pages/merchandising/bulk_costing/report.css') }}">
-</head>
-<body>
+{% endblock %}
+
+{% block body %}
     <div class="no-print" style="background: #f8f9fa; padding: 10px; margin-bottom: 20px; border-bottom: 1px solid #ddd; text-align: center;">
         <button onclick="window.print()" style="padding: 10px 20px; cursor: pointer; background: #28a745; color: white; border: none; border-radius: 4px;">Print Report</button>
         <button onclick="window.close()" style="padding: 10px 20px; cursor: pointer; margin-left: 10px;">Close</button>
@@ -222,6 +223,4 @@
             <div class="sig-box">Managing Director</div>
         </div>
     </div>
-
-</body>
-</html>
+{% endblock %}

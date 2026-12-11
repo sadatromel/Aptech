@@ -1,20 +1,19 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Create Account - ERP System</title>
+{% extends 'layouts/base.twig' %}
+{% set libs = ['fontawesome'] %}
+{% set body_class = 'login-page' %}
+
+{% block title %}Create Account - ERP System{% endblock %}
+
+{% block head %}
     <!-- Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Icons -->
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <!-- Styles -->
-    <link rel="stylesheet" href="{{ constant('ASSETS_URL') is defined ? constant('ASSETS_URL') : '/Aptech/assets' }}/css/theme.css?v={{ date().timestamp }}">
-    <link rel="stylesheet" href="{{ constant('ASSETS_URL') is defined ? constant('ASSETS_URL') : '/Aptech/assets' }}/css/login.css?v={{ date().timestamp }}">
-    
+    <link rel="stylesheet" href="{{ asset('css/theme.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/login.css') }}">
     <link rel="stylesheet" href="{{ asset('css/pages/auth/register.css') }}">
-</head>
-<body class="login-page">
+{% endblock %}
+
+{% block body %}
 
     <div class="login-container">
         <div class="login-header">
@@ -111,5 +110,4 @@
     </div>
 
     <script src="{{ asset('js/pages/auth/register.js') }}"></script>
-</body>
-</html>
+{% endblock %}
