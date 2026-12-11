@@ -1,0 +1,50 @@
+{#
+    Table cell macros for list pages.
+
+        {% import 'components/table.twig' as table %}
+        <td>{{ table.status_badge(row.status) }}</td>
+        <td>{{ table.row_actions(base ~ '/edit/' ~ row.id, base ~ '/delete', row.id, actions_opts) }}</td>
+#}
+
+{#
+    Green "Active" / grey otherwise; any letter case.
+#}
+{% macro status_badge(status) %}
+    <span class="badge rounded-pill bg-{{ status|lower == 'active' ? 'success' : 'secondary' }}">{{ status|capitalize }}</span>
+{% endmacro %}
+
+{#
+    Edit button + delete button. Delete posts `id` (with the CSRF token) to
+    delete_url after a confirmation. Options:
+        can_edit, can_delete   false hides that button      default true
+        confirm                confirmation question
+    layouts/list_page.twig provides these as `actions_opts`.
+#}
+{% macro row_actions(edit_url, delete_url, id, opts = {}) %}
+    {% if opts.can_edit ?? true %}
+        <a href="{{ edit_url }}" class="btn btn-warning btn-sm rounded-circle" title="Edit"><i class="fas fa-edit text-white"></i></a>
+    {% endif %}
+    {% if opts.can_delete ?? true %}
+        <form action="{{ delete_url }}" method="POST" class="d-inline" onsubmit="return confirm('{{ (opts.confirm ?? 'Are you sure?')|e('js') }}');">
+            {{ csrf_field() | raw }}
+            <input type="hidden" name="id" value="{{ id }}">
+            <button type="submit" class="btn btn-danger btn-sm rounded-circle" title="Delete"><i class="fas fa-trash"></i></button>
+        </form>
+    {% endif %}
+{% endmacro %}
+
+{#
+    Text that may be empty: shows the value, or a muted fallback.
+#}
+{% macro text_or(value, fallback = 'None') %}
+    {% if value %}<span class="text-secondary">{{ value }}</span>{% else %}<span class="text-muted small">{{ fallback }}</span>{% endif %}
+{% endmacro %}
+
+{#
+    The single row shown when a list is empty.
+#}
+{% macro empty_row(colspan, text) %}
+    <tr>
+        <td colspan="{{ colspan }}" class="text-center text-muted py-4">{{ text }}</td>
+    </tr>
+{% endmacro %}

@@ -1,0 +1,91 @@
+{#
+    Layout for a list (index) page: title, breadcrumbs, a card with an
+    "Add New" button and a table. A child fills in the rows.
+
+        {% extends 'layouts/list_page.twig' %}
+        {% import 'components/table.twig' as table %}
+        {% set title = 'Countries' %}
+        {% set entity = 'Country' %}
+        {% set columns = ['Code', 'Name', 'Status', 'Actions'] %}
+        {% set base = BASE_URL ~ '/master_library/countries' %}
+        {% set create_url = base ~ '/create' %}
+        {% block rows %}{% for country in countries %}<tr>...</tr>{% endfor %}{% endblock %}
+
+    Variables:
+        title        page heading, e.g. 'Countries'
+        entity       singular name, e.g. 'Country'
+        columns      table header labels
+    Optional:
+        create_url   shows the "Add New" button
+        list_title   card heading                default: entity ~ ' List'
+        icon         card heading icon           default: 'table'
+        module       parent crumb                default: Master Library
+        permission   e.g. 'product_types': show the buttons only to users with
+                     create_/edit_/delete_<permission> in permission_module
+                     (default 'master_library'). Without it every button shows.
+        flash_success  message shown in a green alert above the list
+
+    Gives the rows block `actions_opts`, to pass to table.row_actions().
+    Blocks: rows, header_actions (next to "Add New"), after_card.
+#}
+{% extends 'layouts/app.twig' %}
+{% import 'components/ui.twig' as ui %}
+
+{% set module = module ?? {label: 'Master Library', url: BASE_URL ~ '/master_library'} %}
+{% set gated = permission is defined %}
+{% set permission_module = permission_module ?? 'master_library' %}
+{% set can_create = not gated or canCreate(permission_module, 'create_' ~ permission) %}
+{% set actions_opts = {
+    can_edit: not gated or canEdit(permission_module, 'edit_' ~ permission),
+    can_delete: not gated or canDelete(permission_module, 'delete_' ~ permission),
+    confirm: 'Are you sure you want to delete this ' ~ entity|lower ~ '?'
+} %}
+
+{% block title %}{{ title }} | {{ module.label }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4">
+    {{ ui.page_header(title, [
+        {label: 'Dashboard', url: BASE_URL ~ '/dashboard'},
+        module,
+        {label: title}
+    ]) }}
+
+    {% if flash_success ?? false %}
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            {{ flash_success }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    {% endif %}
+
+    <div class="card shadow-lg border-0 rounded-3 mb-4">
+        <div class="card-header bg-transparent border-bottom py-3 d-flex justify-content-between align-items-center">
+            <div class="h5 mb-0 text-primary"><i class="fas fa-{{ icon ?? 'table' }} me-2"></i>{{ list_title ?? entity ~ ' List' }}</div>
+            <div class="d-flex gap-2">
+                {% block header_actions %}{% endblock %}
+                {% if create_url is defined and can_create %}
+                    <a href="{{ create_url }}" class="btn btn-primary px-4 rounded-pill"><i class="fas fa-plus me-1"></i> Add New</a>
+                {% endif %}
+            </div>
+        </div>
+        <div class="card-body p-4">
+            <div class="table-responsive">
+                <table id="datatablesSimple" class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            {% for column in columns %}
+                                <th>{{ column }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% block rows %}{% endblock %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    {% block after_card %}{% endblock %}
+</div>
+{% endblock %}
