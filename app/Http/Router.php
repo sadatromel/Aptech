@@ -317,20 +317,12 @@ class Router
                 // Capacity
                 $r->get('/capacity', ['App\Controllers\Production\CapacityController', 'index']);
 
-                // Cutting
-                $r->get('/cutting', ['App\Controllers\Production\CuttingController', 'index']);
-                $r->get('/cutting/create', ['App\Controllers\Production\CuttingController', 'create']);
-                $r->post('/cutting/store', ['App\Controllers\Production\CuttingController', 'store']);
-                $r->get('/cutting/bundles/{id:\d+}', ['App\Controllers\Production\CuttingController', 'bundles']);
-                $r->get('/cutting/generate-bundles/{id:\d+}', ['App\Controllers\Production\CuttingController', 'generateBundles']);
-
-                // Sewing
-                $r->get('/sewing', ['App\Controllers\Production\SewingController', 'index']);
-                $r->get('/sewing/lines', ['App\Controllers\Production\SewingController', 'lines']);
-                $r->get('/sewing/create', ['App\Controllers\Production\SewingController', 'create']);
-                $r->post('/sewing/store', ['App\Controllers\Production\SewingController', 'store']);
-                $r->get('/sewing/edit/{id:\d+}', ['App\Controllers\Production\SewingController', 'edit']);
-                $r->get('/sewing/performance', ['App\Controllers\Production\SewingController', 'performance']);
+                // Cutting, Sewing, Packing and Washing live in their own modules
+                // (/cutting, /sewing, /packing, /washing); old links redirect there.
+                $r->get('/cutting[/{rest:.+}]', self::redirectTo('/cutting/dashboard'));
+                $r->get('/sewing[/{rest:.+}]', self::redirectTo('/sewing/dashboard'));
+                $r->get('/packing[/{rest:.+}]', self::redirectTo('/packing/dashboard'));
+                $r->get('/washing[/{rest:.+}]', self::redirectTo('/washing/dashboard'));
 
                 // Finishing
                 $r->get('/finishing', ['App\Controllers\Production\FinishingController', 'index']);
@@ -339,16 +331,6 @@ class Router
                 // Quality
                 $r->get('/quality', ['App\Controllers\Production\QualityController', 'index']);
                 $r->get('/quality/{tab}', ['App\Controllers\Production\QualityController', 'showTab']);
-
-                // Packing
-                $r->get('/packing', ['App\Controllers\Production\PackingController', 'plans']);
-                $r->get('/packing/plans', ['App\Controllers\Production\PackingController', 'plans']);
-                $r->get('/packing/create', ['App\Controllers\Production\PackingController', 'createPlan']);
-                $r->get('/packing/cartons', ['App\Controllers\Production\PackingController', 'cartons']);
-
-                // Washing
-                $r->get('/washing', ['App\Controllers\Production\WashingController', 'batches']);
-                $r->get('/washing/create', ['App\Controllers\Production\WashingController', 'createBatch']);
             });
 
 
@@ -444,10 +426,9 @@ class Router
                 $r->put('/parts-inventory/{id:\d+}', ['App\Controllers\Transport\PartsInventoryController', 'update']);
                 $r->delete('/parts-inventory/{id:\d+}', ['App\Controllers\Transport\PartsInventoryController', 'destroy']);
 
-                // Vehicles
-                $r->get('/vehicles', ['App\Controllers\Transport\TransportController', 'vehicles']);
-                $r->get('/vehicles/create', ['App\Controllers\Transport\TransportController', 'createVehicle']);
-                $r->post('/vehicles', ['App\Controllers\Transport\TransportController', 'storeVehicle']);
+                // Vehicles are managed in the vehicle module (/vehicles)
+                $r->get('/vehicles', self::redirectTo('/vehicles'));
+                $r->get('/vehicles/create', self::redirectTo('/vehicles?action=create'));
                 
                 // Routes
                 $r->get('/routes', ['App\Controllers\Transport\TransportController', 'routes']);
@@ -455,7 +436,7 @@ class Router
                 // Requisition & Seat Allotment & Maintenance
                 $r->get('/vehicle-requisition', ['App\Controllers\Transport\TransportController', 'requisition']);
                 $r->get('/employee-seat-allotment', ['App\Controllers\Transport\TransportController', 'seatAllotment']);
-                $r->get('/maintenance', ['App\Controllers\Transport\TransportController', 'maintenance']);
+                $r->get('/maintenance', ['App\Controllers\Transport\MaintenanceController', 'index']);
             });
 
             // Procurement routes
@@ -825,6 +806,17 @@ class Router
             // Default route
             $r->get('/', ['App\Controllers\HomeController', 'index']);
         });
+    }
+
+    /**
+     * Route handler that sends the browser to another app path (relative to BASE_URL).
+     * Used for retired URLs so old links and bookmarks keep working.
+     */
+    private static function redirectTo(string $path): \Closure
+    {
+        return static function () use ($path): void {
+            header('Location: ' . (defined('BASE_URL') ? BASE_URL : '') . $path, true, 302);
+        };
     }
 
     public function dispatch(string $httpMethod, string $uri): array

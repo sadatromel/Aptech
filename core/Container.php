@@ -151,7 +151,6 @@ class Container
                 // Production Services
                 \App\Services\CapacityService::class => \DI\autowire(\App\Services\CapacityService::class),
                 \App\Services\PlanningService::class => \DI\autowire(\App\Services\PlanningService::class),
-                \App\Services\SewingService::class => \DI\autowire(\App\Services\SewingService::class),
 
                 // App Models
                 \App\Models\PartsInventory::class => \DI\autowire(\App\Models\PartsInventory::class),

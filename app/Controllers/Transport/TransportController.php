@@ -12,51 +12,6 @@ use Exception;
 class TransportController extends BaseController
 {
     // -------------------------------------------------------------------------
-    // VEHICLES
-    // -------------------------------------------------------------------------
-    public function vehicles(): void
-    {
-        $this->requireAuth();
-        
-        $vehicles = $this->db->select('vehicles', '*', ['ORDER' => 'registration_number']);
-        
-        $this->view('transport/vehicles/index', [
-            'vehicles' => $vehicles
-        ]);
-    }
-    
-    /**
-     * Vehicles are added through the full vehicle management form (VehicleController).
-     */
-    public function createVehicle(): void
-    {
-        $this->requireAuth();
-        $this->redirect('vehicles?action=create');
-    }
-
-    public function storeVehicle(): void
-    {
-        $this->verifyCsrf();
-        $this->requireAuth();
-        $data = $this->request->all();
-        
-        try {
-            $vehicleModel = new Vehicle();
-            $vehicleModel->create([
-                'registration_number' => $data['vehicle_number'], // Form field might still be vehicle_number
-                'vehicle_type' => $data['type'],
-                'total_seats' => $data['capacity'],
-                'assigned_driver' => $data['driver_name'] ?? '',
-                'status' => 1, // vehicles.status is INT (1 = active); a string fails under strict SQL mode
-                'created_at' => date('Y-m-d H:i:s')
-            ]);
-            $this->redirect('/transport/vehicles');
-        } catch (Exception $e) {
-            $this->redirect('/transport/vehicles/create');
-        }
-    }
-
-    // -------------------------------------------------------------------------
     // ROUTES
     // -------------------------------------------------------------------------
     public function routes(): void
@@ -312,12 +267,6 @@ class TransportController extends BaseController
     {
         $this->requireAuth();
         $this->view('transport/vehicle_requisition');
-    }
-
-    public function maintenance(): void
-    {
-        $this->requireAuth();
-        $this->view('transport/maintenance');
     }
 
     public function partsInventory(): void

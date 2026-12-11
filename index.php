@@ -64,8 +64,8 @@ if (isset($_GET['page']) && strpos($_SERVER['REQUEST_URI'], 'page=') !== false) 
         'production/cutting' => 'cutting/plans',
         'cutting_plans' => 'cutting/plans',
         'bundle_generation' => 'cutting/bundles',
-        'production/sewing' => 'production/sewing/lines',
-        'sewing_lines' => 'production/sewing/lines',
+        'production/sewing' => 'sewing/lines',
+        'sewing_lines' => 'sewing/lines',
         'sewing_progress' => 'sewing/performance',
         'sewing/performance' => 'sewing/performance',
         'incentives' => 'sewing/incentives',
@@ -90,18 +90,6 @@ if (isset($_GET['page']) && strpos($_SERVER['REQUEST_URI'], 'page=') !== false) 
         if ($clean_path === 'finance/general-ledger' && in_array($action_param, ['trial-balance', 'profit-and-loss', 'balance-sheet', 'cash-book'])) {
             $clean_path .= '/' . $action_param;
             unset($_GET['action']);
-        }
-        
-        // Handle sewing lines action endpoints
-        if ($clean_path === 'production/sewing/lines') {
-            if ($action_param === 'create') {
-                $clean_path = 'production/sewing/lines/create';
-                unset($_GET['action']);
-            } elseif ($action_param === 'edit' && isset($_GET['id'])) {
-                $clean_path = 'production/sewing/lines/' . $_GET['id'] . '/edit';
-                unset($_GET['action']);
-                unset($_GET['id']);
-            }
         }
         
         $query_params = $_GET;
@@ -1154,27 +1142,8 @@ switch ($page) {
         $controller->index();
         break;
 
-    case 'production/cutting':
-        $controller = $container->get(\App\Controllers\Production\CuttingController::class);
-        if ($action === 'create') {
-            $controller->create();
-        } elseif ($action === 'store' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-            $controller->store();
-        } else {
-            $controller->index();
-        }
-        break;
-
-    case 'production/sewing':
-        $controller = $container->get(\App\Controllers\Production\SewingController::class);
-        if ($action === 'create') {
-            $controller->create();
-        } elseif ($action === 'performance') {
-            $controller->performance();
-        } else {
-            $controller->index();
-        }
-        break;
+    // production/cutting, /sewing, /packing and /washing are handled by the
+    // Cutting, Sewing, Packing and Washing module cases further down.
 
     case 'production/finishing':
         $controller = $container->get(\App\Controllers\Production\FinishingController::class);
@@ -1191,26 +1160,6 @@ switch ($page) {
             $controller->showTab($action);
         } else {
             $controller->index();
-        }
-        break;
-
-    case 'production/packing':
-        $controller = $container->get(\App\Controllers\Production\PackingController::class);
-        if ($action === 'cartons') {
-            $controller->cartons();
-        } elseif ($action === 'create') {
-            $controller->createPlan();
-        } else {
-            $controller->plans();
-        }
-        break;
-
-    case 'production/washing':
-        $controller = $container->get(\App\Controllers\Production\WashingController::class);
-        if ($action === 'create') {
-            $controller->createBatch();
-        } else {
-            $controller->batches();
         }
         break;
 
@@ -1733,15 +1682,9 @@ switch ($page) {
     // Transport Module
     // ==========================================
     case 'transport':
-        $controller = $container->get(\App\Controllers\Transport\TransportController::class);
-        if ($action === 'create' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-            $controller->storeVehicle(); // Explicitly call storeVehicle
-        } elseif ($action === 'create') {
-             $controller->createVehicle();
-        } else {
-            $controller->vehicles();
-        }
-        break;
+        // Vehicles are managed in the vehicle module
+        header('Location: ' . (defined('BASE_URL') ? BASE_URL : '/Aptech') . '/vehicles' . ($action === 'create' ? '?action=create' : ''));
+        exit;
     
     case 'transport/maintenance':
     case 'vehicle_management/maintenance': 
