@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\MasterLibrary;
 
 use App\Controllers\BaseController;
+use App\Models\MasterLibrary\Country;
 use App\Models\MasterLibrary\Factory;
 use Core\Container;
 
@@ -27,7 +28,9 @@ class FactoryController extends BaseController
 
     public function create(): void
     {
-        $this->view('master_library/factory/create');
+        $this->view('master_library/factory/create', [
+            'countries' => Container::get(Country::class)->all()
+        ]);
     }
 
     public function store(): void
@@ -41,7 +44,10 @@ class FactoryController extends BaseController
     public function edit(int $id): void
     {
         $factory = $this->factoryModel->find($id);
-        $this->view('master_library/factory/edit', ['factory' => $factory]);
+        $this->view('master_library/factory/edit', [
+            'factory' => $factory,
+            'countries' => Container::get(Country::class)->all()
+        ]);
     }
 
     public function update(int $id): void

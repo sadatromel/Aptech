@@ -3,7 +3,7 @@
 
 {% set title = 'Factories' %}
 {% set entity = 'Factory' %}
-{% set columns = ['Code', 'Name', 'Location', 'Manager', 'Status', 'Actions'] %}
+{% set columns = ['Code', 'Name', 'City', 'Country', 'Status', 'Actions'] %}
 {% set base = BASE_URL ~ '/master_library/factories' %}
 {% set create_url = base ~ '/create' %}
 
@@ -12,8 +12,8 @@
 <tr>
     <td>{{ factory.factory_code }}</td>
     <td>{{ factory.factory_name }}</td>
-    <td>{{ factory.city }}</td>
-    <td>{{ factory.contact_person }}</td>
+    <td>{{ factory.city|default('—') }}</td>
+    <td>{{ factory.country|default('—') }}</td>
     <td>{{ table.status_badge(factory.status) }}</td>
     <td>{{ table.row_actions(base ~ '/edit/' ~ factory.factory_id, base ~ '/delete', factory.factory_id, actions_opts) }}</td>
 </tr>

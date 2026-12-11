@@ -10,8 +10,9 @@
 <div class="row g-3 mb-3">
     {{ form.input('factory_code', 'Factory Code', factory.factory_code, {required: true}) }}
     {{ form.input('factory_name', 'Factory Name', factory.factory_name, {required: true}) }}
-    {{ form.input('location', 'Location', factory.location, {col: 'col-md-12'}) }}
-    {{ form.input('manager_name', 'Manager Name', factory.manager_name) }}
-    {{ form.status(factory.status) }}
+    {{ form.textarea('address', 'Address', factory.address, {col: 'col-md-12', height: '80px'}) }}
+    {{ form.input('city', 'City', factory.city, {maxlength: 50, col: 'col-md-4'}) }}
+    {{ form.select('country', 'Country', countries|default([])|map(c => c.country_name), factory.country, {col: 'col-md-4', placeholder: '-- Select Country --'}) }}
+    {{ form.status(factory.status, {col: 'col-md-4'}) }}
 </div>
 {% endblock %}
