@@ -307,6 +307,7 @@ class StyleController extends BaseController
     public function bulkUpload(): void
     {
         $this->requireAuth();
+        $this->verifyCsrf();
 
         header('Content-Type: application/json');
 
@@ -494,6 +495,7 @@ class StyleController extends BaseController
     public function bulkStore(): void
     {
         $this->requireAuth();
+        $this->verifyCsrf();
 
         header('Content-Type: application/json');
         

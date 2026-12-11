@@ -98,7 +98,7 @@ return [
             ['label' => 'Sample Tracking (Req Wise)', 'icon' => 'clock', 'url' => '/merchandising/sample-planning', 'can' => [['merchandising', 'view_styles']]],
             ['label' => 'Sample Prod Tracking', 'icon' => 'chart-line', 'url' => '/merchandising/sample-production', 'can' => [['merchandising', 'view_styles']]],
             ['label' => 'Production Orders', 'icon' => 'industry', 'url' => '/merchandising/production-orders', 'can' => [['merchandising', 'production_orders']]],
-            ['label' => 'Transfer Quantities', 'icon' => 'exchange-alt', 'url' => '/transfer', 'can' => [['store_inventory', 'view_inventory']]],
+            ['label' => 'Transfer Quantities', 'icon' => 'exchange-alt', 'url' => '/merchandising/transfer', 'can' => [['store_inventory', 'view_inventory']]],
             ['label' => 'Bulk Costing', 'icon' => 'calculator', 'url' => '/merchandising/costing', 'can' => [['merchandising', 'view_styles']]],
             ['label' => 'Purchase Requests', 'icon' => 'file-invoice', 'url' => '/merchandising/purchase-requests', 'can' => [['procurement', 'view_purchase_requests'], ['procurement', 'view_purchase_orders']]],
             ['label' => 'Merchandising Reports', 'icon' => 'file-contract', 'class' => 'text-primary', 'url' => '/merchandising/reports'],

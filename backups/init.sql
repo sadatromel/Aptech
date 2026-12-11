@@ -401,7 +401,7 @@ CREATE TABLE `bom_components` (
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`component_id`),
   KEY `bom_id` (`bom_id`),
-  CONSTRAINT `bom_components_ibfk_1` FOREIGN KEY (`bom_id`) REFERENCES `bom` (`bom_id`) ON DELETE CASCADE
+  CONSTRAINT `bom_components_boms_fk` FOREIGN KEY (`bom_id`) REFERENCES `boms` (`bom_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 

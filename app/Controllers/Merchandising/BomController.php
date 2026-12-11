@@ -59,7 +59,7 @@ class BomController extends BaseController
         ], $data);
 
         if ($errors) {
-            $_SESSION['error_message'] = implode(', ', $errors);
+            $_SESSION['error_message'] = implode(', ', array_merge(...array_values($errors)));
             $this->redirect('merchandising/bom/create');
             return;
         }

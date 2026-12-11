@@ -80,6 +80,13 @@ class Router
                 header('Location: ' . (defined('BASE_URL') ? BASE_URL : '') . '/vehicles' . (($_GET['action'] ?? '') === 'create' ? '?action=create' : ''));
             });
 
+            // Old top-level names of merchandising pages
+            foreach (['/styles' => 'styles', '/bom' => 'bom', '/sampling' => 'sampling', '/sample-production' => 'sample-production',
+                      '/purchase_requests' => 'purchase-requests', '/production-orders' => 'production-orders', '/production_orders' => 'production-orders',
+                      '/bulk-costing' => 'costing', '/transfer' => 'transfer'] as $old => $page) {
+                $r->get($old, self::redirectTo('/merchandising/' . $page));
+            }
+
             // Admin Routes
             $r->addGroup('/admin', function (RouteCollector $r) {
                 // Role Management
@@ -394,6 +401,7 @@ class Router
 
             // Merchandising Routes
             $r->addGroup('/merchandising', function (RouteCollector $r) {
+                $r->get('', ['App\Controllers\Merchandising\MerchandisingDashboardController', 'index']);
                 $r->get('/dashboard', ['App\Controllers\Merchandising\MerchandisingDashboardController', 'index']);
                 
                 $r->get('/tna', ['App\Controllers\Merchandising\TnaController', 'index']);
@@ -422,11 +430,15 @@ class Router
                 $r->put('/costing/{id:\d+}', ['App\Controllers\Merchandising\BulkCostingController', 'update']);
                 $r->delete('/costing/{id:\d+}', ['App\Controllers\Merchandising\BulkCostingController', 'destroy']);
 
-                $r->get('/bom', ['App\Controllers\Merchandising\BomController', 'index']);
-                $r->post('/bom', ['App\Controllers\Merchandising\BomController', 'store']);
-                $r->get('/bom/{id:\d+}', ['App\Controllers\Merchandising\BomController', 'show']);
-                $r->put('/bom/{id:\d+}', ['App\Controllers\Merchandising\BomController', 'update']);
-                $r->delete('/bom/{id:\d+}', ['App\Controllers\Merchandising\BomController', 'destroy']);
+                // BOM: the create and edit pages' forms (/bom/store, /bom/update/{id}), the REST
+                // URLs, and the components the BOM page's script adds, edits and removes
+                self::resource($r, '/bom', 'App\Controllers\Merchandising\BomController', ['post_root' => 'store', 'extra' => [
+                    'PUT /{id:\d+}' => 'update',
+                    'DELETE /{id:\d+}' => 'destroy',
+                    'POST /components' => 'storeComponent',
+                    'PUT /components/{id:\d+}' => 'updateComponent',
+                    'DELETE /components/{id:\d+}' => 'destroyComponent',
+                ]]);
 
                 $r->get('/production-orders', ['App\Controllers\Merchandising\ProductionOrderController', 'index']);
                 $r->post('/production-orders/store', ['App\Controllers\Merchandising\ProductionOrderController', 'store']);
@@ -444,13 +456,17 @@ class Router
                 $r->delete('/sampling/{id:\d+}', ['App\Controllers\Merchandising\SamplingController', 'destroy']);
 
 
-                $r->get('/styles', ['App\Controllers\Merchandising\StyleController', 'index']);
-                $r->post('/styles', ['App\Controllers\Merchandising\StyleController', 'store']);
+                // Styles: the create and edit pages' forms (/styles/store, /styles/update/{id},
+                // /styles/edit?id=), and the list page's script, which sends POST /styles/{id}
+                // with _method PUT or DELETE
+                self::resource($r, '/styles', 'App\Controllers\Merchandising\StyleController', [
+                    'post_root' => 'store',
+                    'extra' => ['PUT /{id:\d+}' => 'update', 'DELETE /{id:\d+}' => 'delete', 'POST /delete/{id:\d+}' => 'delete'],
+                    'override' => ['POST /{id:\d+}' => self::methodOverride('App\Controllers\Merchandising\StyleController', ['PUT' => 'update', 'DELETE' => 'delete'], 'show')],
+                ]);
                 $r->get('/styles/download-template', ['App\Controllers\Merchandising\StyleController', 'downloadTemplate']);
                 $r->post('/styles/bulk-upload', ['App\Controllers\Merchandising\StyleController', 'bulkUpload']);
                 $r->post('/styles/bulk-store', ['App\Controllers\Merchandising\StyleController', 'bulkStore']);
-                $r->get('/styles/{id:\d+}', ['App\Controllers\Merchandising\StyleController', 'show']);
-                $r->put('/styles/{id:\d+}', ['App\Controllers\Merchandising\StyleController', 'update']);
 
                 $r->get('/purchase-requests', ['App\Controllers\Merchandising\PurchaseRequestController', 'index']);
                 $r->post('/purchase-requests', ['App\Controllers\Merchandising\PurchaseRequestController', 'store']);
@@ -458,6 +474,17 @@ class Router
                 $r->put('/purchase-requests/{id:\d+}', ['App\Controllers\Merchandising\PurchaseRequestController', 'update']);
                 $r->post('/purchase-requests/{id:\d+}/status', ['App\Controllers\Merchandising\PurchaseRequestController', 'updateStatus']);
                 $r->delete('/purchase-requests/{id:\d+}', ['App\Controllers\Merchandising\PurchaseRequestController', 'destroy']);
+
+                $r->get('/sample-planning', ['App\Controllers\Merchandising\SamplePlanningController', 'index']);
+                $r->post('/sample-planning', ['App\Controllers\Merchandising\SamplePlanningController', 'store']);
+
+                $r->get('/sample-production', ['App\Controllers\Merchandising\SampleProductionTrackingController', 'index']);
+                $r->post('/sample-production', ['App\Controllers\Merchandising\SampleProductionTrackingController', 'store']);
+                $r->get('/sample-production/requisitions', ['App\Controllers\Merchandising\SampleProductionTrackingController', 'requisitions']);
+                $r->put('/sample-production/{id:\d+}', ['App\Controllers\Merchandising\SampleProductionTrackingController', 'update']);
+                $r->delete('/sample-production/{id:\d+}', ['App\Controllers\Merchandising\SampleProductionTrackingController', 'destroy']);
+
+                $r->get('/production_orders[/{rest:.+}]', self::redirectTo('/merchandising/production-orders'));
 
                 $r->get('/transfer', ['App\Controllers\Merchandising\TransferController', 'index']);
                 $r->post('/transfer', ['App\Controllers\Merchandising\TransferController', 'store']);
@@ -732,6 +759,21 @@ class Router
             } elseif ($withoutId !== null) {
                 \Core\Container::getInstance()->make($class)->$withoutId();
             }
+        };
+    }
+
+    /**
+     * Handler for POST P/{id} from forms and scripts that cannot send PUT or
+     * DELETE: the _method they send (form field or JSON body) picks the
+     * controller method, as the legacy switch did; without one, $default.
+     */
+    private static function methodOverride(string $class, array $methods, string $default): \Closure
+    {
+        return static function (string $id) use ($class, $methods, $default): void {
+            $json = json_decode((string) file_get_contents('php://input'), true);
+            $override = strtoupper((string) ($_POST['_method'] ?? (is_array($json) ? ($json['_method'] ?? '') : '')));
+            $method = $methods[$override] ?? $default;
+            \Core\Container::getInstance()->make($class)->$method((int) $id);
         };
     }
 
