@@ -5,15 +5,24 @@ use Core\Controller;
 use Core\Request;
 
 class ModuleLoaderController extends Controller {
+    // Uploads PHP files onto the server, so only administrators may use it
+    private function requireAdmin(): void {
+        $this->requireAuth();
+        $this->requireAnyRole(['admin', 'super_admin']);
+    }
+
     public function index() {
+        $this->requireAdmin();
         $this->view('admin/module_loader', ['title' => 'Module Loader']);
     }
 
     public function upload() {
+        $this->requireAdmin();
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             header('Location: ' . (defined('BASE_URL') ? BASE_URL : '/Aptech') . '/admin/module_loader');
             exit;
         }
+        $this->verifyCsrf();
 
         $moduleName = trim($_POST['module_name'] ?? '');
         $file = $_FILES['module_file'] ?? null;

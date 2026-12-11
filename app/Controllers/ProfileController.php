@@ -55,6 +55,7 @@ class ProfileController extends BaseController
             header('Location: ' . (defined('BASE_URL') ? BASE_URL : '/Aptech') . '/login');
             exit;
         }
+        $this->verifyCsrf();
 
         $userId = (int) $_SESSION['user_id'];
         

@@ -216,6 +216,7 @@ class UserController extends BaseController
     {
         $this->requireAuth();
         $this->requireRole('admin');
+        $this->verifyCsrf();
 
         $user = $this->userService->getUser($id);
         if (!$user) {
@@ -254,6 +255,7 @@ class UserController extends BaseController
     {
         $this->requireAuth();
         $this->requireRole('admin');
+        $this->verifyCsrf();
 
         // Prevent self-deactivation
         if ($id == $this->auth->user()['user_id']) {
