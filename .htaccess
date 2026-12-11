@@ -8,6 +8,13 @@ RewriteEngine On
 RewriteCond %{HTTP:X-Forwarded-Proto} =http
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
+# Security - The site root is the project root, so refuse direct requests for
+# the folders that hold code, scripts, data and backups rather than web pages
+# (the application reads them from disk; pages go through index.php), and for
+# hidden folders such as .git
+RewriteRule ^(app|backups|bin|brain|cache|classes|config|core|data|database|docs|library|logs|scratch|setup|tests|vendor)(/|$) - [F,L]
+RewriteRule (^|/)\.(?!well-known/) - [F,L]
+
 # Allow direct access to index.php with parameters
 <Files "index.php">
     AcceptPathInfo On
