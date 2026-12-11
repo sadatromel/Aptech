@@ -345,6 +345,16 @@ class Router
                 $r->post('/export-documents', ['App\Controllers\Commercial\ExportController', 'store']);
                 $r->get('/export-documents/{id:\d+}', ['App\Controllers\Commercial\ExportController', 'show']);
                 $r->get('/export', ['App\Controllers\Commercial\ExportController', 'index']);
+                // Old page names
+                // .../create to the create page, an order's id (in the path or ?id=) to that order, else the list
+                foreach (['/orders', '/sales_orders'] as $p) {
+                    $r->get($p . '[/{rest:.+}]', static function (string $rest = ''): void {
+                        $id = preg_match('~(?:^|/)(\d+)(?:/|$)~', $rest, $m) ? (int) $m[1] : (int) ($_GET['id'] ?? 0);
+                        $to = str_starts_with($rest, 'create') ? '/create' : ($id > 0 ? '/' . $id : '');
+                        header('Location: ' . (defined('BASE_URL') ? BASE_URL : '') . '/commercial/sales-orders' . $to, true, 302);
+                    });
+                }
+                $r->get('/lc[/{rest:.+}]', self::redirectTo('/commercial/letters-of-credit'));
 
                 // Letters of Credit
                 $r->get('/letters-of-credit', ['App\Controllers\Commercial\LetterOfCreditController', 'index']);

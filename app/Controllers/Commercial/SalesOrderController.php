@@ -105,11 +105,11 @@ class SalesOrderController extends BaseController
                 'billing_address' => $data['billing_address'] ?? '',
                 'terms_conditions' => $data['terms_conditions'] ?? '',
                 'currency' => $data['currency'] ?? 'USD',
-                'status' => $data['status'] ?? 'draft',
+                'status' => $data['status'] ?? 'pending',
                 'total_amount' => $totalAmount,
                 'grand_total' => $totalAmount,
                 'contract_type' => 'single', // Defaulting for now
-                'created_by' => $this->auth->user()['id'],
+                'created_by' => $this->auth->user()['user_id'],
                 'created_at' => date('Y-m-d H:i:s')
             ];
 

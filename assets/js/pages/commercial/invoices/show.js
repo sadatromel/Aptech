@@ -7,7 +7,7 @@ document.querySelector('#paymentForm').addEventListener('submit', async (e) => {
     const data = Object.fromEntries(formData.entries());
 
     try {
-        const response = await fetch(window.BASE_URL + '/commercial/invoices/receive-payment/' + pageData.invoiceId, {
+        const response = await fetch(window.BASE_URL + '/commercial/invoices/' + pageData.invoiceId + '/payment', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data)

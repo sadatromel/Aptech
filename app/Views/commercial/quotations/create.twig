@@ -7,7 +7,7 @@
         <h1 class="h2">Create Quotation</h1>
     </div>
 
-    <form action="{{ BASE_URL }}/commercial/quotations/store" method="POST">
+    <form action="{{ BASE_URL }}/commercial/quotations" method="POST" data-json-form data-id-key="quotation_id" data-redirect="{{ BASE_URL }}/commercial/quotations/{id}">
     {{ csrf_field() | raw }}
         <div class="row mb-3">
             <div class="col-md-4">
@@ -57,5 +57,6 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ asset('js/shared/json-form.js') }}"></script>
 <script src="{{ asset('js/pages/commercial/quotations/create.js') }}"></script>
 {% endblock %}

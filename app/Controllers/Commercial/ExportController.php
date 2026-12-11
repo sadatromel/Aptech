@@ -64,13 +64,14 @@ class ExportController extends BaseController
     public function store(): void
     {
         $this->requireAuth();
+        $this->verifyCsrf();
         
         $docNumber = 'EXP-' . date('Ymd') . '-' . rand(100, 999);
         $data = [
             'document_number'   => $_POST['document_number'] ?? $docNumber,
             'order_id'          => (int)($_POST['order_id'] ?? 0),
             'buyer_id'          => (int)($_POST['buyer_id'] ?? 0),
-            'document_type'     => $_POST['document_type'] ?? 'commercial_invoice',
+            'document_type'     => $_POST['document_type'] ?? 'invoice',
             'export_date'       => $_POST['export_date'] ?? date('Y-m-d'),
             'consignee_name'    => $_POST['consignee_name'] ?? '',
             'consignee_address' => $_POST['consignee_address'] ?? '',

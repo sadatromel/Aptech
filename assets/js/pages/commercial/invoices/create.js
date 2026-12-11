@@ -85,7 +85,7 @@ document.querySelector('#invoiceForm').addEventListener('submit', async (e) => {
     });
 
     try {
-        const response = await fetch(window.BASE_URL + '/commercial/invoices/store', {
+        const response = await fetch(window.BASE_URL + '/commercial/invoices', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data)
@@ -93,7 +93,7 @@ document.querySelector('#invoiceForm').addEventListener('submit', async (e) => {
 
         const result = await response.json();
         if (result.success) {
-            window.location.href = window.BASE_URL + '/commercial/invoices/show/' + result.invoice_id;
+            window.location.href = window.BASE_URL + '/commercial/invoices/' + result.invoice_id;
         } else {
             alert(result.message || 'Failed to save invoice');
         }

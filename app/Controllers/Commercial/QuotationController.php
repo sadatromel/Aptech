@@ -102,7 +102,7 @@ class QuotationController extends BaseController
                 'status' => $data['status'] ?? 'draft',
                 'total_amount' => $totalAmount,
                 'grand_total' => $totalAmount, // Add tax/discount logic if fields exist
-                'created_by' => $this->auth->user()['id'],
+                'created_by' => $this->auth->user()['user_id'],
                 'created_at' => date('Y-m-d H:i:s')
             ];
 

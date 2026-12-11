@@ -13,7 +13,7 @@
             <p class="text-muted">Detailed view and payment history for this invoice.</p>
         </div>
         <div class="btn-group">
-            <a href="{{ BASE_URL }}/commercial/invoices/print/{{ invoice.id }}" target="_blank" class="btn btn-outline-secondary rounded-pill px-4 me-2 shadow-sm">
+            <a href="{{ BASE_URL }}/commercial/invoices/{{ invoice.id }}/print" target="_blank" class="btn btn-outline-secondary rounded-pill px-4 me-2 shadow-sm">
                 <i class="fas fa-print me-2"></i>Print
             </a>
             {% if invoice.status != 'paid' %}

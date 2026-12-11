@@ -144,7 +144,7 @@ class InvoiceController extends BaseController
             $invoiceId = $this->db->insert('commercial_invoices', [
                 'invoice_number' => $invoiceNumber,
                 'customer_id' => $data['customer_id'],
-                'order_id' => $data['order_id'] ?? null,
+                'order_id' => !empty($data['order_id']) ? (int) $data['order_id'] : null,
                 'invoice_date' => $data['invoice_date'],
                 'due_date' => $data['due_date'],
                 'total_amount' => $grandTotal,
@@ -155,7 +155,6 @@ class InvoiceController extends BaseController
                 'discount' => $data['discount'] ?? 0,
                 'status' => 'pending',
                 'notes' => $data['notes'] ?? '',
-                'created_by' => $this->auth->user()['id'],
                 'created_at' => date('Y-m-d H:i:s')
             ]);
 
@@ -188,10 +187,9 @@ class InvoiceController extends BaseController
                 'due_date' => $data['due_date'],
                 'amount' => $grandTotal,
                 'total_amount' => $grandTotal,
-                'due_amount' => $grandTotal,
                 'status' => 'pending',
                 'description' => "Invoice #$invoiceNumber",
-                'created_by' => $this->auth->user()['id'] ?? 0,
+                'created_by' => $this->auth->user()['user_id'] ?? 0,
                 'created_at' => date('Y-m-d H:i:s')
             ]);
 
@@ -295,7 +293,7 @@ class InvoiceController extends BaseController
                 'payment_method' => $data['payment_method'],
                 'reference_number' => $data['reference_number'] ?? '',
                 'notes' => $data['notes'] ?? '',
-                'created_by' => $this->auth->user()['id'],
+                'created_by' => $this->auth->user()['user_id'],
                 'created_at' => date('Y-m-d H:i:s')
             ]);
 
@@ -319,7 +317,6 @@ class InvoiceController extends BaseController
             if ($ar) {
                 $this->db->update('accounts_receivable', [
                     'paid_amount' => $newPaidAmount,
-                    'due_amount' => $newBalance,
                     'status' => $newStatus,
                     'updated_at' => date('Y-m-d H:i:s')
                 ], ['receivable_id' => $ar['receivable_id']]);

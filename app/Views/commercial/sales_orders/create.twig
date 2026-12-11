@@ -7,7 +7,7 @@
         <h1 class="h2">Create Sales Order</h1>
     </div>
 
-    <form action="{{ BASE_URL }}/commercial/sales_orders/store" method="POST">
+    <form action="{{ BASE_URL }}/commercial/sales-orders" method="POST" data-json-form data-id-key="so_id" data-redirect="{{ BASE_URL }}/commercial/sales-orders/{id}">
     {{ csrf_field() | raw }}
         <div class="row mb-3">
             <div class="col-md-4">
@@ -50,7 +50,11 @@
 
         <div class="mb-3">
             <button type="submit" class="btn btn-primary">Create Sales Order</button>
-            <a href="{{ BASE_URL }}/commercial/sales_orders" class="btn btn-light">Cancel</a>
+            <a href="{{ BASE_URL }}/commercial/sales-orders" class="btn btn-light">Cancel</a>
         </div>
     </form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('js/shared/json-form.js') }}"></script>
 {% endblock %}

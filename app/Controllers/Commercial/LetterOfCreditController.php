@@ -47,6 +47,7 @@ class LetterOfCreditController extends BaseController
     public function store(): void
     {
         $this->requireAuth();
+        $this->verifyCsrf();
 
         $lcNo = $_POST['lc_number'] ?? ('LC-' . date('Ymd') . '-' . rand(100, 999));
         $data = [
