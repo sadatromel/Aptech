@@ -256,6 +256,9 @@ class VehicleController extends BaseController
         }
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            // The requisition form sends the token (csrf_field()); updateRequisitionStatus() checks it too
+            $this->verifyCsrf();
+
             $data = [
                 'vehicle_id' => (int) ($_POST['vehicle_id'] ?? 0),
                 'employee_id' => (int) ($_POST['employee_id'] ?? 0),
