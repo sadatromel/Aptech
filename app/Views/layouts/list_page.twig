@@ -24,9 +24,12 @@
                      create_/edit_/delete_<permission> in permission_module
                      (default 'master_library'). Without it every button shows.
         flash_success  message shown in a green alert above the list
+        subtitle     one line of text under the heading
+        searchable   true adds a search box that filters the rows as you type
 
     Gives the rows block `actions_opts`, to pass to table.row_actions().
-    Blocks: rows, header_actions (next to "Add New"), after_card.
+    Blocks: rows, header_actions (next to "Add New"), before_card (stat cards,
+    filters), after_card (modals).
 #}
 {% extends 'layouts/app.twig' %}
 {% import 'components/ui.twig' as ui %}
@@ -50,6 +53,9 @@
         module,
         {label: title}
     ]) }}
+    {% if subtitle is defined %}
+        <p class="text-muted mt-n3 mb-4">{{ subtitle }}</p>
+    {% endif %}
 
     {% if flash_success ?? false %}
         <div class="alert alert-success alert-dismissible fade show" role="alert">
@@ -57,6 +63,8 @@
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     {% endif %}
+
+    {% block before_card %}{% endblock %}
 
     <div class="card shadow-lg border-0 rounded-3 mb-4">
         <div class="card-header bg-transparent border-bottom py-3 d-flex justify-content-between align-items-center">
@@ -69,6 +77,16 @@
             </div>
         </div>
         <div class="card-body p-4">
+            {% if searchable ?? false %}
+                <div class="row mb-3">
+                    <div class="col-md-4">
+                        <div class="input-group">
+                            <span class="input-group-text bg-transparent border-end-0"><i class="fas fa-search text-muted"></i></span>
+                            <input type="search" class="form-control border-start-0 ps-0" placeholder="Search {{ title|lower }}..." aria-label="Search {{ title|lower }}" data-table-search="#datatablesSimple">
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
             <div class="table-responsive">
                 <table id="datatablesSimple" class="table table-hover align-middle">
                     <thead class="table-light">
@@ -88,4 +106,22 @@
 
     {% block after_card %}{% endblock %}
 </div>
+{% endblock %}
+
+{% block scripts %}
+{% if searchable ?? false %}
+<script>
+// Quick search: hide table rows whose text does not contain the query.
+document.querySelectorAll('[data-table-search]').forEach(function (input) {
+    var rows = document.querySelectorAll(input.dataset.tableSearch + ' tbody tr');
+    input.addEventListener('input', function () {
+        var query = input.value.toLowerCase().trim();
+        rows.forEach(function (row) {
+            if (row.cells.length === 1) return; // the "nothing found" row
+            row.style.display = row.textContent.toLowerCase().indexOf(query) === -1 ? 'none' : '';
+        });
+    });
+});
+</script>
+{% endif %}
 {% endblock %}
