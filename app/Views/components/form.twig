@@ -29,6 +29,8 @@
         maxlength, step
         autofocus  true to focus on page load
         uppercase  true to force upper-case as the user types (codes)
+        class      extra CSS classes for the input
+        help       a line of help text under the field
 #}
 {% macro input(name, label, value = null, opts = {}) %}
     {% import _self as form %}
@@ -36,7 +38,7 @@
     {% set required = opts.required ?? false %}
     <div class="{{ opts.col ?? 'col-md-6' }}">
         <div class="form-floating">
-            <input class="form-control" id="{{ id }}" name="{{ name }}" type="{{ opts.type ?? 'text' }}" placeholder="{{ opts.placeholder ?? label }}"
+            <input class="form-control{{ opts.class is defined ? ' ' ~ opts.class }}" id="{{ id }}" name="{{ name }}" type="{{ opts.type ?? 'text' }}" placeholder="{{ opts.placeholder ?? label }}"
                 {%- if value is not null %} value="{{ value }}"{% endif %}
                 {%- if required %} required{% endif %}
                 {%- if opts.maxlength is defined %} maxlength="{{ opts.maxlength }}"{% endif %}
@@ -45,6 +47,7 @@
                 {%- if opts.uppercase ?? false %} style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase()"{% endif %}>
             {{ form.label(label, id, required) }}
         </div>
+        {% if opts.help is defined %}<div class="form-text">{{ opts.help }}</div>{% endif %}
     </div>
 {% endmacro %}
 
@@ -67,7 +70,11 @@
     Drop-down. `options` is a list of either plain strings (value = label) or
     {value, label} hashes; build the hashes from records with map():
         departments|map(d => {value: d.department_id, label: d.department_name})
-    Extra option: placeholder adds an empty first option with that text.
+    Extra options:
+        placeholder  adds an empty first option with that text
+        disabled     true renders the select disabled
+        attrs        extra attributes, e.g. the data-chain-* ones that
+                     assets/js/chained-select.js reads (see that file)
 #}
 {% macro select(name, label, options, selected = null, opts = {}) %}
     {% import _self as form %}
@@ -75,7 +82,7 @@
     {% set required = opts.required ?? false %}
     <div class="{{ opts.col ?? 'col-md-6' }}">
         <div class="form-floating">
-            <select class="form-select" id="{{ id }}" name="{{ name }}"{% if required %} required{% endif %}>
+            <select class="form-select" id="{{ id }}" name="{{ name }}"{% if required %} required{% endif %}{% if opts.disabled ?? false %} disabled{% endif %}{% for attr, attr_value in opts.attrs ?? {} %} {{ attr }}="{{ attr_value }}"{% endfor %}>
                 {% if opts.placeholder is defined %}
                     <option value="">{{ opts.placeholder }}</option>
                 {% endif %}

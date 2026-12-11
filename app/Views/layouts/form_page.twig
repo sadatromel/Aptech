@@ -15,6 +15,7 @@
         form_action  URL the form posts to
     Optional:
         module       parent crumb       default {label: 'Master Library', url: BASE_URL ~ '/master_library'}
+        form_id      id for the <form>, for page scripts
 #}
 {% extends 'layouts/app.twig' %}
 {% import 'components/ui.twig' as ui %}
@@ -40,7 +41,7 @@
             <h5 class="mb-0 text-primary"><i class="fas fa-{{ is_edit ? 'edit' : 'plus' }} me-2"></i>{{ is_edit ? 'Edit' : 'New' }} {{ entity }} Details</h5>
         </div>
         <div class="card-body p-4">
-            <form action="{{ form_action }}" method="POST">
+            <form action="{{ form_action }}" method="POST"{% if form_id is defined %} id="{{ form_id }}"{% endif %}>
                 {{ csrf_field() | raw }}
                 {% block fields %}{% endblock %}
                 {{ form.actions(list_page.url, (is_edit ? 'Update ' : 'Save ') ~ entity) }}
@@ -48,4 +49,8 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ ASSETS_URL }}/js/chained-select.js"></script>
 {% endblock %}
