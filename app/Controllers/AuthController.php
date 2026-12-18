@@ -55,9 +55,24 @@ class AuthController extends Controller
             return;
         }
 
+        // Too many failed sign-ins for this name or from this address: refuse
+        // without checking the password (App\Services\LoginThrottle)
+        $throttle = \Core\Container::get(\App\Services\LoginThrottle::class);
+        $ip = \App\Services\LoginThrottle::clientIp($_SERVER);
+        $wait = $throttle->lockedFor((string) $email, $ip);
+        if ($wait > 0) {
+            $this->response->setStatusCode(429);   // Too Many Requests
+            $this->view('auth/login', [
+                'error' => "Too many failed sign-ins. Try again in {$wait} minute" . ($wait === 1 ? '' : 's') . '.',
+                'email' => $email
+            ]);
+            return;
+        }
+
         $user = $this->authService->login($email, $password);
 
         if ($user) {
+            $throttle->recordSuccess((string) $email, $ip);
             // A new session ID at login: an ID known before login is useless after it
             session_regenerate_id(true);
             $_SESSION['user_id'] = $user['user_id'];
@@ -69,6 +84,7 @@ class AuthController extends Controller
             header('Location: ' . (defined('BASE_URL') ? BASE_URL : '/Aptech') . '/dashboard');
             exit;
         } else {
+            $throttle->recordFailure((string) $email, $ip);
             $this->view('auth/login', [
                 'error' => 'Invalid email/username or password',
                 'email' => $email
