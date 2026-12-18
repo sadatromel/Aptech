@@ -58,6 +58,8 @@ class AuthController extends Controller
         $user = $this->authService->login($email, $password);
 
         if ($user) {
+            // A new session ID at login: an ID known before login is useless after it
+            session_regenerate_id(true);
             $_SESSION['user_id'] = $user['user_id'];
             $_SESSION['user_email'] = $user['email'];
             $_SESSION['user_name'] = $user['name'];
