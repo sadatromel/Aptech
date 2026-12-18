@@ -296,6 +296,6 @@ class PurchaseOrderService
 
     private function generatePONumber(): string
     {
-        return 'PO-' . date('Y-m') . '-' . str_pad((string) mt_rand(1, 9999), 4, '0', STR_PAD_LEFT);
+        return (new \App\Services\DocumentNumber($this->db))->next('purchase_orders', 'po_number', 'PO-' . date('Y-m') . '-', 4);
     }
 }

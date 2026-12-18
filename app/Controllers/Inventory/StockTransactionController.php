@@ -229,7 +229,7 @@ class StockTransactionController extends BaseController
             $ledger = $this->ledger();
 
             // move() refuses to take out more than is on hand
-            $refNo = 'ISS-' . date('ymd') . '-' . rand(1000, 9999);
+            $refNo = \Core\Container::get(\App\Services\DocumentNumber::class)->next('stock_movements', 'reference_no', 'ISS-' . date('ymd') . '-', 4);
             $ledger->move($itemId, $ledger->locationForWarehouse($warehouseId), -$qty, 'out', [
                 'reference_type' => 'requisition', 'reference_id' => $deptId ?: null, 'reference_no' => $refNo,
                 'unit_cost' => $ledger->unitPrice($itemId),

@@ -60,7 +60,7 @@ class CartonBookingService
         $buyerId = isset($data['buyer_id']) && $data['buyer_id'] !== '' ? (int)$data['buyer_id'] : null;
 
         return $this->db->insert('carton_bookings', [
-            'booking_number' => 'CB-' . date('Ymd') . '-' . rand(100, 999),
+            'booking_number' => (new \App\Services\DocumentNumber($this->db))->next('carton_bookings', 'booking_number', 'CB-' . date('Ymd') . '-'),
             'booking_date'   => $data['booking_date'] ?? date('Y-m-d'),
             'order_id'       => $orderId,
             'style_id'       => $styleId,

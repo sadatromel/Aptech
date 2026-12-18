@@ -508,23 +508,24 @@ DROP TABLE IF EXISTS `bundle_generation`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `bundle_generation` (
   `bundle_id` int NOT NULL AUTO_INCREMENT,
-  `bundle_number` varchar(50) NOT NULL,
+  `bundle_number` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
   `marker_id` int NOT NULL,
   `style_id` int NOT NULL,
-  `size_name` varchar(20) NOT NULL,
+  `size_name` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   `quantity` int NOT NULL,
-  `bundle_type` varchar(20) DEFAULT 'Standard',
+  `bundle_type` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT 'Standard',
   `cutting_room_id` int DEFAULT NULL,
   `generated_date` date DEFAULT NULL,
   `cut_pieces` int DEFAULT '0',
   `sewing_pieces` int DEFAULT '0',
   `finished_pieces` int DEFAULT '0',
-  `status` enum('generated','in_progress','completed','cancelled') DEFAULT 'generated',
+  `status` enum('generated','in_progress','completed','cancelled') COLLATE utf8mb4_unicode_ci DEFAULT 'generated',
   `piece_count` int DEFAULT '0',
-  `notes` text,
+  `notes` text COLLATE utf8mb4_unicode_ci,
   `created_by` int DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`bundle_id`)
+  PRIMARY KEY (`bundle_id`),
+  UNIQUE KEY `uq_bundle_generation_bundle_number` (`bundle_number`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1231,22 +1232,23 @@ DROP TABLE IF EXISTS `cutting_plans`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `cutting_plans` (
   `plan_id` int NOT NULL AUTO_INCREMENT,
-  `plan_number` varchar(50) NOT NULL,
+  `plan_number` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
   `order_id` int NOT NULL,
   `style_id` int NOT NULL,
   `total_quantity` int NOT NULL,
   `planned_date` date NOT NULL,
   `cutting_room_id` int DEFAULT NULL,
   `marker_efficiency` decimal(5,2) DEFAULT '0.00',
-  `spreading_method` varchar(50) DEFAULT NULL,
-  `notes` text,
+  `spreading_method` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `notes` text COLLATE utf8mb4_unicode_ci,
   `created_by` int DEFAULT NULL,
-  `status` enum('planned','approved','in_progress','completed','cancelled') DEFAULT 'planned',
+  `status` enum('planned','approved','in_progress','completed','cancelled') COLLATE utf8mb4_unicode_ci DEFAULT 'planned',
   `completed_quantity` int DEFAULT '0',
   `actual_completion_date` date DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`plan_id`)
+  PRIMARY KEY (`plan_id`),
+  UNIQUE KEY `uq_cutting_plans_plan_number` (`plan_number`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -2070,27 +2072,28 @@ DROP TABLE IF EXISTS `export_documents`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `export_documents` (
   `document_id` int NOT NULL AUTO_INCREMENT,
-  `document_number` varchar(50) NOT NULL,
+  `document_number` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
   `order_id` int NOT NULL,
-  `document_type` enum('invoice','packing_list','other') NOT NULL,
+  `document_type` enum('invoice','packing_list','other') COLLATE utf8mb4_unicode_ci NOT NULL,
   `export_date` date NOT NULL,
   `buyer_id` int DEFAULT NULL,
-  `consignee_name` varchar(255) DEFAULT NULL,
-  `consignee_address` text,
-  `port_of_loading` varchar(100) DEFAULT NULL,
-  `port_of_discharge` varchar(100) DEFAULT NULL,
-  `vessel_name` varchar(100) DEFAULT NULL,
-  `voyage_number` varchar(50) DEFAULT NULL,
-  `invoice_number` varchar(50) DEFAULT NULL,
+  `consignee_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `consignee_address` text COLLATE utf8mb4_unicode_ci,
+  `port_of_loading` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `port_of_discharge` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `vessel_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `voyage_number` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `invoice_number` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `invoice_value` decimal(15,2) DEFAULT '0.00',
-  `currency` varchar(10) DEFAULT 'USD',
-  `payment_terms` varchar(100) DEFAULT NULL,
-  `shipment_terms` varchar(100) DEFAULT NULL,
-  `notes` text,
+  `currency` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT 'USD',
+  `payment_terms` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `shipment_terms` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `notes` text COLLATE utf8mb4_unicode_ci,
   `created_by` int DEFAULT NULL,
-  `status` enum('draft','finalized','sent') DEFAULT 'draft',
+  `status` enum('draft','finalized','sent') COLLATE utf8mb4_unicode_ci DEFAULT 'draft',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`document_id`)
+  PRIMARY KEY (`document_id`),
+  UNIQUE KEY `uq_export_documents_document_number` (`document_number`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -2137,21 +2140,22 @@ DROP TABLE IF EXISTS `cutting_executions`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `cutting_executions` (
   `execution_id` int NOT NULL AUTO_INCREMENT,
-  `execution_number` varchar(50) NOT NULL,
+  `execution_number` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
   `plan_id` int DEFAULT NULL,
   `style_id` int DEFAULT NULL,
   `cutting_room_id` int DEFAULT NULL,
-  `operator_name` varchar(100) DEFAULT NULL,
+  `operator_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `cutting_date` date DEFAULT NULL,
   `start_time` time DEFAULT NULL,
   `end_time` time DEFAULT NULL,
   `cut_quantity` int NOT NULL DEFAULT '0',
   `defect_quantity` int NOT NULL DEFAULT '0',
-  `notes` text,
-  `status` varchar(30) NOT NULL DEFAULT 'completed',
+  `notes` text COLLATE utf8mb4_unicode_ci,
+  `status` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'completed',
   `created_by` int DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`execution_id`),
+  UNIQUE KEY `uq_cutting_executions_execution_number` (`execution_number`),
   KEY `idx_ce_plan` (`plan_id`),
   KEY `idx_ce_style` (`style_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -2777,7 +2781,7 @@ DROP TABLE IF EXISTS `lay_sheets`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `lay_sheets` (
   `lay_id` int NOT NULL AUTO_INCREMENT,
-  `lay_number` varchar(50) NOT NULL,
+  `lay_number` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
   `plan_id` int DEFAULT NULL,
   `style_id` int DEFAULT NULL,
   `marker_id` int DEFAULT NULL,
@@ -2785,14 +2789,15 @@ CREATE TABLE `lay_sheets` (
   `total_plies` int NOT NULL DEFAULT '0',
   `fabric_width` decimal(10,2) NOT NULL DEFAULT '0.00',
   `lay_length` decimal(10,2) NOT NULL DEFAULT '0.00',
-  `spreading_method` varchar(50) DEFAULT NULL,
+  `spreading_method` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `relaxation_hours` int NOT NULL DEFAULT '24',
   `lay_date` date DEFAULT NULL,
-  `notes` text,
-  `status` varchar(30) NOT NULL DEFAULT 'pending',
+  `notes` text COLLATE utf8mb4_unicode_ci,
+  `status` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
   `created_by` int DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`lay_id`),
+  UNIQUE KEY `uq_lay_sheets_lay_number` (`lay_number`),
   KEY `idx_lay_plan` (`plan_id`),
   KEY `idx_lay_style` (`style_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -3932,21 +3937,22 @@ DROP TABLE IF EXISTS `markers`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `markers` (
   `marker_id` int NOT NULL AUTO_INCREMENT,
-  `marker_number` varchar(50) NOT NULL,
+  `marker_number` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
   `plan_id` int NOT NULL,
   `style_id` int NOT NULL,
-  `marker_type` varchar(50) DEFAULT 'Standard',
+  `marker_type` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT 'Standard',
   `total_pieces` int DEFAULT '0',
   `marker_length` decimal(10,2) DEFAULT NULL,
   `marker_width` decimal(10,2) DEFAULT NULL,
   `fabric_consumption` decimal(10,2) DEFAULT NULL,
   `efficiency` decimal(5,2) DEFAULT NULL,
   `created_date` date DEFAULT NULL,
-  `notes` text,
+  `notes` text COLLATE utf8mb4_unicode_ci,
   `created_by` int DEFAULT NULL,
-  `status` enum('active','approved','inactive') DEFAULT 'active',
+  `status` enum('active','approved','inactive') COLLATE utf8mb4_unicode_ci DEFAULT 'active',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`marker_id`)
+  PRIMARY KEY (`marker_id`),
+  UNIQUE KEY `uq_markers_marker_number` (`marker_number`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -4113,21 +4119,22 @@ DROP TABLE IF EXISTS `packing_plans`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `packing_plans` (
   `plan_id` int NOT NULL AUTO_INCREMENT,
-  `plan_number` varchar(50) NOT NULL,
+  `plan_number` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
   `order_id` int NOT NULL,
   `style_id` int NOT NULL,
   `packing_date` date NOT NULL,
   `target_quantity` int NOT NULL,
   `actual_quantity` int DEFAULT '0',
-  `packing_line` varchar(50) DEFAULT NULL,
+  `packing_line` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `supervisor_id` int DEFAULT NULL,
-  `status` enum('planned','in_progress','completed','cancelled') DEFAULT 'planned',
-  `notes` text,
+  `status` enum('planned','in_progress','completed','cancelled') COLLATE utf8mb4_unicode_ci DEFAULT 'planned',
+  `notes` text COLLATE utf8mb4_unicode_ci,
   `completion_date` date DEFAULT NULL,
   `created_by` int DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`plan_id`)
+  PRIMARY KEY (`plan_id`),
+  UNIQUE KEY `uq_packing_plans_plan_number` (`plan_number`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -5984,7 +5991,8 @@ CREATE TABLE `shipments` (
   `ship_date` date DEFAULT NULL,
   `status` varchar(30) COLLATE utf8mb4_unicode_ci DEFAULT 'loaded',
   `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_shipments_shipment_no` (`shipment_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -7553,26 +7561,27 @@ DROP TABLE IF EXISTS `wash_batches`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `wash_batches` (
   `batch_id` int NOT NULL AUTO_INCREMENT,
-  `batch_number` varchar(50) NOT NULL,
+  `batch_number` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
   `order_id` int NOT NULL,
   `style_id` int NOT NULL,
-  `wash_type` varchar(50) NOT NULL,
-  `recipe_name` varchar(100) DEFAULT NULL,
+  `wash_type` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `recipe_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `total_quantity` int NOT NULL,
-  `machine_no` varchar(50) DEFAULT NULL,
+  `machine_no` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `wash_date` date NOT NULL,
   `start_time` time DEFAULT NULL,
-  `washing_line` varchar(50) DEFAULT NULL,
+  `washing_line` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `supervisor_id` int DEFAULT NULL,
-  `notes` text,
+  `notes` text COLLATE utf8mb4_unicode_ci,
   `created_by` int DEFAULT NULL,
-  `status` enum('pending','in_progress','completed','washing','extracting','drying','qc_passed','qc_failed') DEFAULT 'pending',
+  `status` enum('pending','in_progress','completed','washing','extracting','drying','qc_passed','qc_failed') COLLATE utf8mb4_unicode_ci DEFAULT 'pending',
   `completed_quantity` int DEFAULT '0',
   `rejection_quantity` int DEFAULT '0',
   `actual_completion_date` date DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`batch_id`)
+  PRIMARY KEY (`batch_id`),
+  UNIQUE KEY `uq_wash_batches_batch_number` (`batch_number`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 

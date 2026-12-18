@@ -70,9 +70,9 @@ class ExportController extends BaseController
         $this->requireAuth();
         $this->verifyCsrf();
         
-        $docNumber = 'EXP-' . date('Ymd') . '-' . rand(100, 999);
+        $docNumber = \Core\Container::get(\App\Services\DocumentNumber::class)->next('export_documents', 'document_number', 'EXP-' . date('Ymd') . '-');
         $data = [
-            'document_number'   => $_POST['document_number'] ?? $docNumber,
+            'document_number'   => trim((string) ($_POST['document_number'] ?? '')) ?: $docNumber,
             'order_id'          => (int)($_POST['order_id'] ?? 0),
             'buyer_id'          => (int)($_POST['buyer_id'] ?? 0),
             'document_type'     => $_POST['document_type'] ?? 'invoice',

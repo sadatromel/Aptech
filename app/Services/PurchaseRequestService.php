@@ -202,6 +202,6 @@ class PurchaseRequestService
 
     private function generatePRNumber(): string
     {
-        return 'PR-' . date('Y-m') . '-' . str_pad((string) mt_rand(1, 9999), 4, '0', STR_PAD_LEFT);
+        return (new DocumentNumber($this->db))->next('purchase_requests', 'pr_number', 'PR-' . date('Y-m') . '-', 4);
     }
 }

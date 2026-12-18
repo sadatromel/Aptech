@@ -155,7 +155,7 @@ class PurchaseOrderController extends BaseController
     private function handleCreateRfq(array $data): void
     {
         try {
-            $rfqNo = 'RFQ-' . date('Ymd') . '-' . rand(100, 999);
+            $rfqNo = \Core\Container::get(\App\Services\DocumentNumber::class)->next('procurement_rfqs', 'rfq_no', 'RFQ-' . date('Ymd') . '-');
             $prId = isset($data['pr_id']) && $data['pr_id'] !== '' ? (int)$data['pr_id'] : null;
 
             $rfqId = $this->db->insert('procurement_rfqs', [

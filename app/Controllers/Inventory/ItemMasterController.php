@@ -138,7 +138,9 @@ class ItemMasterController extends BaseController
         
         try {
             if (empty($code)) {
-                $code = strtoupper(substr($name, 0, 3)) . rand(100, 999);
+                // The name's first letters and the next free number: FAB001, FAB002 ...
+                $letters = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $name), 0, 3)) ?: 'CAT';
+                $code = \Core\Container::get(\App\Services\DocumentNumber::class)->next('item_categories', 'category_code', $letters);
             }
             
             $this->db->insert('item_categories', [

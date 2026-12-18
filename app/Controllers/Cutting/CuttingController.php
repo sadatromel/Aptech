@@ -311,7 +311,7 @@ class CuttingController extends BaseController
                   planned_date, cutting_room_id, marker_efficiency, spreading_method, notes, status, created_by, created_at, updated_at)
                  VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 'planned', ?, NOW(), NOW())",
                 [
-                    $data['plan_number'] ?? ('CP-' . date('Ymd') . '-' . rand(100, 999)),
+                    ($data['plan_number'] ?? '') ?: \Core\Container::get(\App\Services\DocumentNumber::class)->next('cutting_plans', 'plan_number', 'CP-' . date('Ymd') . '-'),
                     (int)($data['order_id'] ?? 0),
                     (int)($data['style_id'] ?? 0),
                     (int)($data['total_quantity'] ?? 0),
@@ -344,7 +344,7 @@ class CuttingController extends BaseController
                   created_date, notes, created_by, status)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')",
                 [
-                    $data['marker_number'] ?? ('MK-' . date('Ymd') . '-' . rand(100, 999)),
+                    ($data['marker_number'] ?? '') ?: \Core\Container::get(\App\Services\DocumentNumber::class)->next('markers', 'marker_number', 'MK-' . date('Ymd') . '-'),
                     (int)($data['plan_id'] ?? 0) ?: null,
                     (int)($data['style_id'] ?? 0),
                     $data['marker_type'] ?? 'Standard',
@@ -376,7 +376,7 @@ class CuttingController extends BaseController
                   relaxation_hours, lay_date, notes, status, created_by)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
                 [
-                    $data['lay_number'] ?? ('LAY-' . date('Ymd') . '-' . rand(100, 999)),
+                    ($data['lay_number'] ?? '') ?: \Core\Container::get(\App\Services\DocumentNumber::class)->next('lay_sheets', 'lay_number', 'LAY-' . date('Ymd') . '-'),
                     (int)($data['plan_id'] ?? 0) ?: null,
                     (int)($data['style_id'] ?? 0),
                     (int)($data['marker_id'] ?? 0) ?: null,
@@ -405,7 +405,7 @@ class CuttingController extends BaseController
             if ($this->missingChoice($data, ['marker_id' => 'a marker', 'style_id' => 'a style'], 'cutting/bundles')) {
                 return;
             }
-            $bundleNumber = $data['bundle_number'] ?? ('BD-' . date('Ymd') . '-' . rand(100, 999));
+            $bundleNumber = ($data['bundle_number'] ?? '') ?: \Core\Container::get(\App\Services\DocumentNumber::class)->next('bundle_generation', 'bundle_number', 'BD-' . date('Ymd') . '-');
             $quantity = (int)($data['bundle_quantity'] ?? 0);
 
             $this->db->beginTransaction();
@@ -462,7 +462,7 @@ class CuttingController extends BaseController
                   cut_quantity, defect_quantity, notes, status, created_by)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?)",
                 [
-                    $data['execution_number'] ?? ('EX-' . date('Ymd') . '-' . rand(100, 999)),
+                    ($data['execution_number'] ?? '') ?: \Core\Container::get(\App\Services\DocumentNumber::class)->next('cutting_executions', 'execution_number', 'EX-' . date('Ymd') . '-'),
                     (int)($data['plan_id'] ?? 0) ?: null,
                     (int)($data['style_id'] ?? 0),
                     (int)($data['cutting_room_id'] ?? 0) ?: null,

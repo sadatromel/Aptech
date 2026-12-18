@@ -153,13 +153,19 @@ class WashingController extends BaseController
                 return;
             }
 
-            $batchNo = 'WASH-' . date('Ymd') . '-' . rand(100, 999);
+            $quantity = (int)($data['quantity'] ?? 0);
+            if ($quantity <= 0) {
+                $_SESSION['error_message'] = 'Enter the batch quantity (above 0). Nothing was saved.';
+                $this->redirect('washing/plan');
+                return;
+            }
+            $batchNo = \Core\Container::get(\App\Services\DocumentNumber::class)->next('wash_batches', 'batch_number', 'WASH-' . date('Ymd') . '-');
 
             $this->db->insert('wash_batches', [
                 'batch_number'   => $batchNo,
                 'recipe_name'    => $data['recipe_name'] ?? 'Regular wash',
                 'wash_type'      => $data['wash_type'] ?? 'regular',
-                'total_quantity' => (int)($data['quantity'] ?? 100),
+                'total_quantity' => $quantity,
                 'machine_no'     => $data['machine_no'] ?? 'M-01',
                 'wash_date'      => $data['wash_date'] ?? date('Y-m-d'),
                 'start_time'     => $data['start_time'] ?? date('H:i:s'),

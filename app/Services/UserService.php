@@ -164,11 +164,8 @@ class UserService
         // Generate username from email
         $username = explode('@', $data['email'])[0];
         
-        // Ensure username is unique
-        $checkUser = $this->db->count('users', ['username' => $username]);
-        if ($checkUser > 0) {
-            $username .= rand(100, 999);
-        }
+        // A free username: the name itself, else name2, name3 ...
+        $username = (new DocumentNumber($this->db))->free('users', 'username', mb_substr($username, 0, 45));
 
         $payload = [
             'username' => $username,
