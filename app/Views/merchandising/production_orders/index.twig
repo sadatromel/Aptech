@@ -131,7 +131,7 @@
                             </thead>
                             <tbody>
                                 {% for po in production_orders %}
-                                    <tr data-po='{{ po|json_encode|raw }}'>
+                                    <tr data-po='{{ po|json_encode|e('html_attr') }}'>
                                         <td>
                                             <strong>{{ po.po_number }}</strong>
                                             {% if po.allocation_number %}
@@ -347,7 +347,7 @@
                                 <input class="form-control" list="sizeRangeList" id="sizeRangeInput" name="size_range_name" placeholder="Select or Type Range Name" autocomplete="off">
                                 <datalist id="sizeRangeList">
                                     {% for range in dropdowns.size_ranges %}
-                                        <option value="{{ range.range_name }}" data-id="{{ range.size_range_id }}" data-sizes='{{ range.sizes|raw }}'></option>
+                                        <option value="{{ range.range_name }}" data-id="{{ range.size_range_id }}" data-sizes="{{ range.sizes|e('html_attr') }}"></option>
                                     {% endfor %}
                                 </datalist>
                                     <input type="hidden" name="size_range_id" id="sizeRangeId">

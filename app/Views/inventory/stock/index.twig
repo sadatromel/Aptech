@@ -129,7 +129,7 @@
                                 </td>
                                 <td class="text-end">
                                     <div class="btn-group btn-group-sm">
-                                        <button class="btn btn-outline-primary" data-adjust-stock data-stock='{{ stock|json_encode|raw }}'><i class="fas fa-edit"></i></button>
+                                        <button class="btn btn-outline-primary" data-adjust-stock data-stock='{{ stock|json_encode|e('html_attr') }}'><i class="fas fa-edit"></i></button>
                                         <button class="btn btn-outline-danger" data-delete-stock data-stock-id="{{ stock.stock_id }}"><i class="fas fa-trash"></i></button>
                                     </div>
                                 </td>

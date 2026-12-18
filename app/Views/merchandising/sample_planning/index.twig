@@ -106,7 +106,7 @@
                                 </td>
                                 <td class="text-end pe-4">
                                      <button class="btn btn-sm btn-primary px-3 rounded-pill shadow-sm fw-bold" 
-                                             onclick="prepareApproval({{ req|json_encode|raw }})" title="Approve & Assign Targets">
+                                             onclick="prepareApproval({{ req|json_encode|e('html_attr') }})" title="Approve & Assign Targets">
                                          <i class="fas fa-signature me-1"></i> Assign
                                      </button>
                                 </td>

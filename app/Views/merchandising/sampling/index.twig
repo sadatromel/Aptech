@@ -284,7 +284,7 @@
                 </thead>
                     <tbody>
                         {% for sample in samples %}
-                            <tr data-sample='{{ sample|json_encode|raw }}'>
+                            <tr data-sample='{{ sample|json_encode|e('html_attr') }}'>
                                 <td class="ps-4">
                                     <div class="fw-bold text-primary">{{ sample.requisition_no ?: '—' }}</div>
                                 </td>

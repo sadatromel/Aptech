@@ -68,7 +68,7 @@
                     </thead>
                     <tbody>
                         {% for component in components %}
-                            <tr data-component='{{ component|json_encode|raw }}'>
+                            <tr data-component='{{ component|json_encode|e('html_attr') }}'>
                                 <td class="ps-4 fw-bold">{{ component.material_name }}</td>
                                 <td>{{ component.material_code ?: '—' }}</td>
                                 <td>{{ component.quantity|number_format(3) }}</td>

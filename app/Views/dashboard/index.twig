@@ -74,6 +74,6 @@
 
 {% block scripts %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script>window.pageData = { buyerMonthlyOrders: {{ buyerMonthlyOrders|raw }} };</script>
+<script>window.pageData = { buyerMonthlyOrders: {{ buyerMonthlyOrders|json_script }} };</script>
 <script src="{{ asset('js/pages/dashboard/index.js') }}"></script>
 {% endblock %}

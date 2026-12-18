@@ -25,7 +25,7 @@ class ExportController extends BaseController
         $this->requireAuth();
         
         $search = $_GET['search'] ?? '';
-        $documents = $this->service->listDocuments('50', $search);
+        $documents = $this->service->listDocuments(50, $search);
 
         /** @var Database $db */
         $db = Container::get(Database::class);

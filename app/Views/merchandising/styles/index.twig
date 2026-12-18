@@ -118,7 +118,7 @@
                 </thead>
                 <tbody>
                     {% for style in styles %}
-                        <tr data-style='{{ style|json_encode|raw }}'>
+                        <tr data-style='{{ style|json_encode|e('html_attr') }}'>
                             <td class="text-center ps-4">
                                 {% if style.photo_path %}
                                     <div class="style-photo-wrapper mx-auto">
