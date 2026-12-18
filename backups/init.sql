@@ -2553,6 +2553,25 @@ CREATE TABLE `lc_amendments` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `login_attempts`
+--
+
+DROP TABLE IF EXISTS `login_attempts`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `login_attempts` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `identifier` varchar(190) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'the email or username typed, trimmed and lower-cased',
+  `ip` varchar(45) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `succeeded` tinyint(1) NOT NULL DEFAULT '0',
+  `attempted_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_login_attempts_identifier` (`identifier`,`attempted_at`),
+  KEY `idx_login_attempts_ip` (`ip`,`attempted_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `fabric_rolls`
 --
 

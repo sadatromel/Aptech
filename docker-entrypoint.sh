@@ -23,6 +23,7 @@ php /var/www/html/database/migrate_opening_balances.php || true
 php /var/www/html/database/migrate_sales_orders.php || true
 php /var/www/html/database/migrate_bulk_costing.php || true
 php /var/www/html/database/migrate_document_numbers.php || true
+php /var/www/html/database/migrate_login_attempts.php || true
 php /var/www/html/database/migrate_collation_unicode_ci.php || true
 
 # Execute main process
