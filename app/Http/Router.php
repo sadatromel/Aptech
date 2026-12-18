@@ -17,11 +17,6 @@ class Router
         $this->dispatcher = simpleDispatcher(function (RouteCollector $r) {
             // API Routes
             $r->addGroup('/api', function (RouteCollector $r) {
-                $r->get('/users', ['App\Controllers\Api\UserController', 'index']);
-                $r->post('/users', ['App\Controllers\Api\UserController', 'store']);
-                $r->get('/users/{id}', ['App\Controllers\Api\UserController', 'show']);
-                $r->put('/users/{id}', ['App\Controllers\Api\UserController', 'update']);
-                $r->delete('/users/{id}', ['App\Controllers\Api\UserController', 'destroy']);
 
                 // HR APIs
                 $r->get('/hr/employee-details', ['App\Controllers\HR\LeaveController', 'getEmployeeDetailsApi']);
@@ -47,6 +42,100 @@ class Router
                 $r->addRoute(['GET', 'POST'], '/{tab:[a-zA-Z0-9_-]+}', ['App\Controllers\Cutting\CuttingController', 'showTab']);
                 $r->addRoute(['GET', 'POST'], '', ['App\Controllers\Cutting\CuttingController', 'index']);
             });
+
+            // Tabbed production modules: one page per module, each tab at its own URL.
+            // A tab's forms post back to that URL, where showTab() handles them, so every
+            // tab answers GET and POST. Old page names (cutting_plans, sewing_lines, ...)
+            // are kept as aliases.
+            self::tabs($r, '', 'App\Controllers\Cutting\CuttingController', [], ['/cutting_plans' => 'plans', '/bundle_generation' => 'bundles']);
+            self::tabs($r, '/sewing', 'App\Controllers\Sewing\SewingController',
+                ['dashboard', 'lines', 'input', 'production', 'output', 'wip', 'quality', 'machine', 'operator', 'incentives', 'productivity', 'reports'],
+                ['/sewing/performance' => 'production', '/sewing_lines' => 'lines', '/sewing_progress' => 'production', '/incentives' => 'incentives']);
+            self::tabs($r, '/washing', 'App\Controllers\Washing\WashingController', ['dashboard', 'plan', 'recipe', 'progress', 'qc', 'reports']);
+            self::tabs($r, '/packing', 'App\Controllers\Packing\PackingController', ['dashboard', 'list', 'cartons', 'scan', 'shipment', 'reports']);
+
+            // Ex-factory shipments and order closing
+            $exf = 'App\Controllers\Packing\ExFactoryController';
+            $r->get('/packing/ex-factory', [$exf, 'index']);
+            $r->get('/packing/ex-factory/orders', [$exf, 'orders']);
+            $r->get('/packing/ex-factory/order/{poId:\d+}', [$exf, 'order']);
+            $r->post('/packing/ex-factory/order/{poId:\d+}/close', [$exf, 'completeOrder']);
+            $r->post('/packing/ex-factory/order/{poId:\d+}/reopen', [$exf, 'reopen']);
+            $r->get('/packing/ex-factory/create', [$exf, 'create']);
+            $r->post('/packing/ex-factory', [$exf, 'store']);
+            $r->get('/packing/ex-factory/{id:\d+}', [$exf, 'show']);
+            $r->get('/packing/ex-factory/{id:\d+}/print', [$exf, 'printChallan']);
+            $r->post('/packing/ex-factory/{id:\d+}/cancel', [$exf, 'cancel']);
+            self::tabs($r, '/finishing', 'App\Controllers\Production\FinishingController', ['dashboard', 'receive', 'ironing', 'qc', 'packing', 'reports']);
+            self::tabs($r, '/quality', 'App\Controllers\Production\QualityController', ['dashboard', 'inline', 'audit', 'library', 'capa', 'reports'],
+                ['/qc_checks' => 'inline', '/defects' => 'inline', '/sewing/qc' => 'inline']);
+
+            // Pages that pick their action from ?action= (or, for some, a last path
+            // segment); the logic per page is in App\Http\ActionPages.
+            foreach (['/vehicles', '/vehicle_management'] as $p) { $r->addRoute(['GET', 'POST'], $p, self::actionPage('vehicles')); }
+            // One requisition's page; before the next line, whose {action} would take the id
+            $r->get('/vehicle_requisitions/{id:\d+}', ['App\Controllers\Transport\VehicleController', 'showRequisition']);
+            foreach (['/vehicle_requisition', '/vehicle_requisitions'] as $p) { $r->addRoute(['GET', 'POST'], $p . '[/{action}]', self::actionPage('vehicleRequisitions')); }
+            $r->addRoute(['GET', 'POST'], '/vehicle_routes', self::actionPage('vehicleRoutes'));
+            $r->addRoute(['GET', 'POST'], '/employee_seat_allotment', self::actionPage('seatAllotment'));
+            $r->addRoute(['GET', 'POST'], '/visitor_log', self::actionPage('visitorLog'));
+            $r->addRoute(['GET', 'POST'], '/add_visitor', self::actionPage('addVisitor'));
+            $r->addRoute(['GET', 'POST', 'DELETE'], '/purchase_orders', self::actionPage('purchaseOrders'));
+            $r->addRoute(['GET', 'POST', 'DELETE'], '/carton_booking', self::actionPage('cartonBooking'));
+            $r->addRoute(['GET', 'POST', 'DELETE'], '/procurement/carton-booking[/{action}]', self::actionPage('cartonBooking'));
+
+            // Single pages known by older names
+            $r->addRoute(['GET', 'POST'], '/finance/ledger', ['App\Controllers\Finance\FinancialReportsController', 'index']);
+            $r->addRoute(['GET', 'POST'], '/general_ledger', ['App\Controllers\Finance\FinancialReportsController', 'index']);
+            $r->addRoute(['GET', 'POST'], '/chart_of_accounts', ['App\Controllers\Finance\ChartOfAccountsController', 'index']);
+            $r->addRoute(['GET', 'POST'], '/parts_inventory', ['App\Controllers\Transport\PartsInventoryController', 'index']);
+            // The maintenance forms post ?action=store|updateStatus|delete back to the page's own path
+            foreach (['/maintenance', '/vehicle_management/maintenance'] as $p) { $r->addRoute(['GET', 'POST'], $p, self::actionPage('maintenance')); }
+            $r->addRoute(['POST'], '/transport/maintenance', self::actionPage('maintenance'));
+            $r->addRoute(['GET', 'POST'], '/transport', static function (): void {
+                header('Location: ' . (defined('BASE_URL') ? BASE_URL : '') . '/vehicles' . (($_GET['action'] ?? '') === 'create' ? '?action=create' : ''));
+            });
+
+            foreach (['/production_floors', '/production_lines'] as $p) { $r->get($p, self::redirectTo('/master_library' . $p)); }
+
+            // Old top-level names of production planning pages: the production page's tabs
+            self::tabs($r, '', 'App\Controllers\Production\ProductionController', [], [
+                '/capacity_planning' => 'capacity', '/line_loading' => 'line-planning',
+                '/production_planning' => 'planning', '/planning' => 'planning',
+            ]);
+
+            // Old top-level names of merchandising pages
+            foreach (['/styles' => 'styles', '/bom' => 'bom', '/sampling' => 'sampling', '/sample-production' => 'sample-production',
+                      '/purchase_requests' => 'purchase-requests', '/production-orders' => 'production-orders', '/production_orders' => 'production-orders',
+                      '/bulk-costing' => 'costing', '/transfer' => 'transfer'] as $old => $page) {
+                $r->get($old, self::redirectTo('/merchandising/' . $page));
+            }
+
+            // Old names of HR pages
+            foreach (['/employees' => '/hr/employees', '/attendance' => '/hr/attendance', '/payroll' => '/hr/payroll',
+                      '/leave_management' => '/hr/leave', '/hr/leave/entry' => '/hr/leave-entry',
+                      '/hr/leave/delete' => '/hr/leave-delete'] as $old => $new) {
+                $r->get($old, self::redirectTo($new));
+            }
+
+            // Old names of admin pages
+            foreach (['/users' => '/admin/users', '/user_management' => '/admin/users', '/role_permissions' => '/admin/roles',
+                      '/permissions' => '/admin/permissions', '/system_settings' => '/admin/settings',
+                      '/system_library' => '/admin/setup', '/backups' => '/admin/setup/backup'] as $old => $new) {
+                $r->get($old, self::redirectTo($new));
+            }
+            $r->get('/admin', static function (): void {
+                header('Location: ' . (defined('BASE_URL') ? BASE_URL : '') . '/dashboard', true, 302);
+            });
+
+            // Old top-level names of master library pages
+            foreach (['countries', 'cities', 'districts', 'sub_districts', 'banks', 'currencies', 'factories', 'stores',
+                      'store_locations', 'item_categories', 'store_rooms', 'store_racks', 'buyers', 'buyer_brands',
+                      'product_categories', 'product_departments', 'garment_sample_types', 'product_natures', 'product_types',
+                      'garments_items', 'size-ranges', 'trims_costing_template', 'terms_conditions', 'uoms',
+                      'employee_departments', 'employee_sections', 'employee_designations', 'vendors'] as $page) {
+                $r->get('/' . $page, self::redirectTo('/master_library/' . $page));
+            }
 
             // Admin Routes
             $r->addGroup('/admin', function (RouteCollector $r) {
@@ -78,10 +167,20 @@ class Router
                 $r->delete('/users/{id:\d+}', ['App\Controllers\Admin\UserController', 'destroy']);
                 $r->post('/users/{id:\d+}/reset-password', ['App\Controllers\Admin\UserController', 'resetPassword']);
                 $r->post('/users/{id:\d+}/toggle-status', ['App\Controllers\Admin\UserController', 'toggleStatus']);
+                // The names the user pages call, with the id as ?id= or in the posted body
+                $r->post('/users/store', ['App\Controllers\Admin\UserController', 'store']);
+                $r->get('/users/show', self::idFromBody('App\Controllers\Admin\UserController', 'show', 'index'));
+                $r->get('/users/edit', self::idFromBody('App\Controllers\Admin\UserController', 'edit', 'index'));
+                $r->post('/users/edit', self::idFromBody('App\Controllers\Admin\UserController', 'update'));
+                $r->post('/users/reset_password', self::idFromBody('App\Controllers\Admin\UserController', 'resetPassword'));
+                $r->post('/users/toggle_status', self::idFromBody('App\Controllers\Admin\UserController', 'toggleStatus'));
+                foreach (['/users/delete', '/users/destroy'] as $p) { $r->post($p, self::idFromBody('App\Controllers\Admin\UserController', 'destroy')); }
 
-                // Dashboard & Audit
-                $r->get('/dashboard', ['App\Controllers\Admin\DashboardController', 'index']);
-                $r->get('/audit-logs', ['App\Controllers\Admin\AuditLogController', 'index']);
+                // Access applications are listed on the users page
+                $r->post('/access_applications/approve', ['App\Controllers\Admin\AccessApplicationController', 'approve']);
+                $r->post('/access_applications/reject', ['App\Controllers\Admin\AccessApplicationController', 'reject']);
+                $r->get('/access_applications[/{rest:.+}]', self::redirectTo('/admin/users'));
+
 
                 // Setup & Installation Routes
                 $r->get('/setup', ['App\Controllers\Admin\SetupInstallationController', 'index']);
@@ -91,21 +190,35 @@ class Router
                 $r->post('/setup/delete-config', ['App\Controllers\Admin\SetupInstallationController', 'deleteConfiguration']);
                 $r->get('/setup/backup', ['App\Controllers\Admin\SetupInstallationController', 'backup']);
                 $r->post('/setup/create-backup', ['App\Controllers\Admin\SetupInstallationController', 'createBackup']);
-                $r->get('/setup/download', ['App\Controllers\Admin\SetupInstallationController', 'downloadBackup']);
+                // ?filename=... names the backup; both spellings are linked from the backup pages
+                $r->get('/setup/download', self::withQueryArg('App\Controllers\Admin\SetupInstallationController', 'downloadBackup', 'filename'));
+                $r->get('/setup/download_backup', self::withQueryArg('App\Controllers\Admin\SetupInstallationController', 'downloadBackup', 'filename'));
                 $r->post('/setup/delete-backup', ['App\Controllers\Admin\SetupInstallationController', 'deleteBackup']);
                 $r->get('/setup/wizard', ['App\Controllers\Admin\SetupInstallationController', 'wizard']);
                 $r->post('/setup/install', ['App\Controllers\Admin\SetupInstallationController', 'install']);
+                // The names the backup page's script calls
+                $r->post('/setup/create_backup', ['App\Controllers\Admin\SetupInstallationController', 'createBackup']);
+                $r->post('/setup/delete_backup', ['App\Controllers\Admin\SetupInstallationController', 'deleteBackup']);
+                $r->post('/setup/save_config', ['App\Controllers\Admin\SetupInstallationController', 'saveConfiguration']);
+                $r->get('/setup/phpinfo', ['App\Controllers\Admin\SetupInstallationController', 'phpInfo']);
                 
                 // Settings Routes
                 $r->get('/settings', ['App\Controllers\Admin\SettingsController', 'index']);
                 $r->post('/settings', ['App\Controllers\Admin\SettingsController', 'update']);
             });
 
+            // Core pages
+            foreach (['/dashboard', '/home'] as $p) { $r->get($p, ['App\Controllers\DashboardController', 'index']); }
+            $r->get('/profile', ['App\Controllers\ProfileController', 'index']);
+            $r->post('/profile', ['App\Controllers\ProfileController', 'update']);
+
             // Auth Routes
             $r->get('/login', ['App\Controllers\AuthController', 'showLogin']);
             $r->post('/login', ['App\Controllers\AuthController', 'login']);
             $r->post('/logout', ['App\Controllers\AuthController', 'logout']);
             $r->get('/logout', ['App\Controllers\AuthController', 'logout']);
+            $r->get('/register', ['App\Controllers\AuthController', 'showRegister']);
+            $r->post('/register', ['App\Controllers\AuthController', 'register']);
 
 
 
@@ -124,7 +237,8 @@ class Router
                 $r->get('/employees/export', ['App\Controllers\HR\EmployeeController', 'export']);
                 $r->get('/employees/{id:\d+}', ['App\Controllers\HR\EmployeeController', 'show']);
                 $r->get('/employees/{id:\d+}/edit', ['App\Controllers\HR\EmployeeController', 'edit']);
-                $r->put('/employees/{id:\d+}', ['App\Controllers\HR\EmployeeController', 'update']);
+                // The edit form posts here (an HTML form cannot send PUT)
+                $r->addRoute(['PUT', 'POST'], '/employees/{id:\d+}', ['App\Controllers\HR\EmployeeController', 'update']);
                 $r->delete('/employees/{id:\d+}', ['App\Controllers\HR\EmployeeController', 'destroy']);
                 
                 $r->get('/attendance', ['App\Controllers\HR\AttendanceController', 'index']);
@@ -151,6 +265,8 @@ class Router
                 $r->addRoute(['GET', 'POST'], '/payroll/salary-adjustment', ['App\Controllers\HR\HRPayrollProcessController', 'salaryAdjustment']);
                 $r->addRoute(['GET', 'POST'], '/payroll/period-lock', ['App\Controllers\HR\HRPayrollProcessController', 'salaryPeriodLock']);
                 $r->addRoute(['GET', 'POST'], '/payroll/tiffin-bill', ['App\Controllers\HR\HRPayrollProcessController', 'tiffinBill']);
+                $r->addRoute(['GET', 'POST'], '/payroll/rules', ['App\Controllers\HR\HRPayrollProcessController', 'rules']);
+                $r->post('/payroll/process-runs/{id:\d+}/reverse', ['App\Controllers\HR\HRPayrollProcessController', 'reverseRun']);
 
                 // Extended HR Employee Career Processes
                 $r->addRoute(['GET', 'POST'], '/employees/increment-entry', ['App\Controllers\HR\HRCareerProcessController', 'incrementEntry']);
@@ -225,36 +341,16 @@ class Router
                 $r->get('/reports/monthly-detailed-attendance/export-excel', ['App\Controllers\HR\HRReportController', 'exportMonthlyAttendanceExcel']);
             });
 
-            // Generic Module Reports Hub Routes
-            $r->get('/commercial/reports', function() {
-                (new \App\Controllers\GenericReportController())->show('commercial');
-            });
-            $r->get('/merchandising/reports', function() {
-                (new \App\Controllers\GenericReportController())->show('merchandising');
-            });
-            $r->get('/procurement/reports', function() {
-                (new \App\Controllers\GenericReportController())->show('procurement');
-            });
-            $r->get('/inventory/reports', function() {
-                (new \App\Controllers\GenericReportController())->show('inventory');
-            });
-            $r->get('/transport/reports', function() {
-                (new \App\Controllers\GenericReportController())->show('transport');
-            });
-            $r->get('/master_library/reports', function() {
-                (new \App\Controllers\GenericReportController())->show('master_library');
-            });
+            // Generic Module Reports Hub Routes (App\Http\PageAccess names each
+            // "GenericReportController::<module>" by the closure's $module)
+            foreach (['commercial', 'merchandising', 'procurement', 'inventory', 'transport', 'master_library'] as $module) {
+                $r->get("/{$module}/reports", static function () use ($module): void {
+                    (new \App\Controllers\GenericReportController())->show($module);
+                });
+            }
 
             // Commercial Routes
             $r->addGroup('/commercial', function (RouteCollector $r) {
-                $r->get('/customers', ['App\Controllers\Commercial\CustomerController', 'index']);
-                $r->get('/customers/create', ['App\Controllers\Commercial\CustomerController', 'create']);
-                $r->post('/customers', ['App\Controllers\Commercial\CustomerController', 'store']);
-                $r->get('/customers/{id:\d+}', ['App\Controllers\Commercial\CustomerController', 'show']);
-                $r->get('/customers/{id:\d+}/edit', ['App\Controllers\Commercial\CustomerController', 'edit']);
-                $r->put('/customers/{id:\d+}', ['App\Controllers\Commercial\CustomerController', 'update']);
-                $r->delete('/customers/{id:\d+}', ['App\Controllers\Commercial\CustomerController', 'destroy']);
-                $r->get('/customers/export', ['App\Controllers\Commercial\CustomerController', 'export']);
 
                 // Commercial Dashboard
                 $r->get('', ['App\Controllers\Commercial\CommercialDashboardController', 'index']);
@@ -268,6 +364,7 @@ class Router
                 $r->get('/quotations/{id:\d+}/edit', ['App\Controllers\Commercial\QuotationController', 'edit']);
                 $r->post('/quotations/{id:\d+}', ['App\Controllers\Commercial\QuotationController', 'update']);
                 $r->delete('/quotations/{id:\d+}', ['App\Controllers\Commercial\QuotationController', 'destroy']);
+                $r->post('/quotations/{id:\d+}/status', ['App\Controllers\Commercial\QuotationController', 'status']);
 
                 // Sales Contracts
                 $r->get('/sales-contracts', ['App\Controllers\Commercial\SalesContractController', 'index']);
@@ -275,9 +372,6 @@ class Router
                 $r->get('/sales-contracts/allocation/{number}', ['App\Controllers\Commercial\SalesContractController', 'getOrdersByAllocation']);
                 $r->post('/sales-contracts', ['App\Controllers\Commercial\SalesContractController', 'store']);
                 $r->get('/sales-contracts/{id:\d+}', ['App\Controllers\Commercial\SalesContractController', 'show']);
-                $r->get('/sales-contracts/{id:\d+}/edit', ['App\Controllers\Commercial\SalesContractController', 'edit']);
-                $r->post('/sales-contracts/{id:\d+}', ['App\Controllers\Commercial\SalesContractController', 'update']);
-                $r->delete('/sales-contracts/{id:\d+}', ['App\Controllers\Commercial\SalesContractController', 'destroy']);
 
                 // Sales Orders
                 $r->get('/sales-orders', ['App\Controllers\Commercial\SalesOrderController', 'index']);
@@ -286,7 +380,7 @@ class Router
                 $r->get('/sales-orders/{id:\d+}', ['App\Controllers\Commercial\SalesOrderController', 'show']);
                 $r->get('/sales-orders/{id:\d+}/edit', ['App\Controllers\Commercial\SalesOrderController', 'edit']);
                 $r->post('/sales-orders/{id:\d+}', ['App\Controllers\Commercial\SalesOrderController', 'update']);
-                $r->delete('/sales-orders/{id:\d+}', ['App\Controllers\Commercial\SalesOrderController', 'destroy']);
+                $r->post('/sales-orders/{id:\d+}/status', ['App\Controllers\Commercial\SalesOrderController', 'status']);
                 
                 // Commercial Invoices
                 $r->get('/invoices', ['App\Controllers\Commercial\InvoiceController', 'index']);
@@ -300,11 +394,42 @@ class Router
                 $r->get('/export-documents', ['App\Controllers\Commercial\ExportController', 'index']);
                 $r->post('/export-documents', ['App\Controllers\Commercial\ExportController', 'store']);
                 $r->get('/export-documents/{id:\d+}', ['App\Controllers\Commercial\ExportController', 'show']);
+
+                // Export bills and realization
+                $eb = 'App\Controllers\Commercial\ExportBillController';
+                $r->get('/export-bills', [$eb, 'index']);
+                $r->get('/export-bills/create', [$eb, 'create']);
+                $r->post('/export-bills', [$eb, 'store']);
+                $r->get('/export-bills/{id:\d+}', [$eb, 'show']);
+                $r->post('/export-bills/{id:\d+}/accept', [$eb, 'accept']);
+                $r->post('/export-bills/{id:\d+}/realize', [$eb, 'realize']);
+                $r->post('/export-bills/{id:\d+}/cancel', [$eb, 'cancel']);
                 $r->get('/export', ['App\Controllers\Commercial\ExportController', 'index']);
+                // Old page names
+                // .../create to the create page, an order's id (in the path or ?id=) to that order, else the list
+                foreach (['/orders', '/sales_orders'] as $p) {
+                    $r->get($p . '[/{rest:.+}]', static function (string $rest = ''): void {
+                        $id = preg_match('~(?:^|/)(\d+)(?:/|$)~', $rest, $m) ? (int) $m[1] : (int) ($_GET['id'] ?? 0);
+                        $to = str_starts_with($rest, 'create') ? '/create' : ($id > 0 ? '/' . $id : '');
+                        header('Location: ' . (defined('BASE_URL') ? BASE_URL : '') . '/commercial/sales-orders' . $to, true, 302);
+                    });
+                }
+                $r->get('/lc[/{rest:.+}]', self::redirectTo('/commercial/letters-of-credit'));
 
                 // Letters of Credit
-                $r->get('/letters-of-credit', ['App\Controllers\Commercial\LetterOfCreditController', 'index']);
-                $r->post('/letters-of-credit', ['App\Controllers\Commercial\LetterOfCreditController', 'store']);
+                $lc = 'App\Controllers\Commercial\LetterOfCreditController';
+                $r->get('/letters-of-credit', [$lc, 'index']);
+                $r->post('/letters-of-credit', [$lc, 'store']);
+                $r->get('/letters-of-credit/maturities', [$lc, 'maturities']);
+                $r->get('/letters-of-credit/btb/create', [$lc, 'createBtb']);
+                $r->post('/letters-of-credit/btb', [$lc, 'storeBtb']);
+                $r->get('/letters-of-credit/{id:\d+}', [$lc, 'show']);
+                $r->post('/letters-of-credit/{id:\d+}/amend', [$lc, 'amend']);
+                $r->post('/letters-of-credit/{id:\d+}/cancel', [$lc, 'cancel']);
+                $r->post('/letters-of-credit/{id:\d+}/bills', [$lc, 'storeBill']);
+                $r->post('/letters-of-credit/bills/{billId:\d+}/accept', [$lc, 'acceptBill']);
+                $r->post('/letters-of-credit/bills/{billId:\d+}/refuse', [$lc, 'refuseBill']);
+                $r->post('/letters-of-credit/bills/{billId:\d+}/pay', [$lc, 'payBill']);
             });
 
             // Production Routes
@@ -317,24 +442,41 @@ class Router
                 $r->get('/planning/create', ['App\Controllers\Production\PlanningController', 'create']);
                 $r->get('/planning/line-loading', ['App\Controllers\Production\PlanningController', 'lineLoading']);
                 $r->get('/planning/capacity-report', ['App\Controllers\Production\PlanningController', 'capacityReport']);
+                $r->post('/planning/store', ['App\Controllers\Production\PlanningController', 'store']);
+
+                // The production page's other tabs (the Gantt line plan posts to /line-planning)
+                self::tabs($r, '', 'App\Controllers\Production\ProductionController', [], [
+                    '/line-planning' => 'line-planning', '/mrp' => 'mrp', '/wip' => 'wip',
+                    '/monitoring' => 'monitoring', '/reports' => 'reports',
+                ]);
 
                 // Capacity
                 $r->get('/capacity', ['App\Controllers\Production\CapacityController', 'index']);
 
-                // Cutting
-                $r->get('/cutting', ['App\Controllers\Production\CuttingController', 'index']);
-                $r->get('/cutting/create', ['App\Controllers\Production\CuttingController', 'create']);
-                $r->post('/cutting/store', ['App\Controllers\Production\CuttingController', 'store']);
-                $r->get('/cutting/bundles/{id:\d+}', ['App\Controllers\Production\CuttingController', 'bundles']);
-                $r->get('/cutting/generate-bundles/{id:\d+}', ['App\Controllers\Production\CuttingController', 'generateBundles']);
+                // Subcontract & embellishment work orders
+                $sc = 'App\Controllers\Production\SubcontractController';
+                $r->get('/subcontract', [$sc, 'index']);
+                $r->get('/subcontract/create', [$sc, 'create']);
+                $r->post('/subcontract', [$sc, 'store']);
+                $r->get('/subcontract/{id:\d+}', [$sc, 'show']);
+                $r->get('/subcontract/{id:\d+}/edit', [$sc, 'edit']);
+                $r->post('/subcontract/{id:\d+}', [$sc, 'update']);
+                $r->post('/subcontract/{id:\d+}/approve', [$sc, 'approve']);
+                $r->post('/subcontract/{id:\d+}/issue', [$sc, 'issue']);
+                $r->post('/subcontract/{id:\d+}/receive', [$sc, 'receive']);
+                $r->post('/subcontract/{id:\d+}/close', [$sc, 'complete']);
+                $r->post('/subcontract/{id:\d+}/cancel', [$sc, 'cancel']);
+                $r->post('/subcontract/{id:\d+}/delete', [$sc, 'destroy']);
+                $r->post('/subcontract/{id:\d+}/bills', [$sc, 'storeBill']);
+                $r->post('/subcontract/bills/{billId:\d+}/cancel', [$sc, 'cancelBill']);
+                $r->get('/subcontract/{id:\d+}/challans/{challanId:\d+}/print', [$sc, 'printChallan']);
 
-                // Sewing
-                $r->get('/sewing', ['App\Controllers\Production\SewingController', 'index']);
-                $r->get('/sewing/lines', ['App\Controllers\Production\SewingController', 'lines']);
-                $r->get('/sewing/create', ['App\Controllers\Production\SewingController', 'create']);
-                $r->post('/sewing/store', ['App\Controllers\Production\SewingController', 'store']);
-                $r->get('/sewing/edit/{id:\d+}', ['App\Controllers\Production\SewingController', 'edit']);
-                $r->get('/sewing/performance', ['App\Controllers\Production\SewingController', 'performance']);
+                // Cutting, Sewing, Packing and Washing live in their own modules
+                // (/cutting, /sewing, /packing, /washing); old links redirect there.
+                $r->get('/cutting[/{rest:.+}]', self::redirectTo('/cutting/dashboard'));
+                $r->get('/sewing[/{rest:.+}]', self::redirectTo('/sewing/dashboard'));
+                $r->get('/packing[/{rest:.+}]', self::redirectTo('/packing/dashboard'));
+                $r->get('/washing[/{rest:.+}]', self::redirectTo('/washing/dashboard'));
 
                 // Finishing
                 $r->get('/finishing', ['App\Controllers\Production\FinishingController', 'index']);
@@ -343,21 +485,12 @@ class Router
                 // Quality
                 $r->get('/quality', ['App\Controllers\Production\QualityController', 'index']);
                 $r->get('/quality/{tab}', ['App\Controllers\Production\QualityController', 'showTab']);
-
-                // Packing
-                $r->get('/packing', ['App\Controllers\Production\PackingController', 'plans']);
-                $r->get('/packing/plans', ['App\Controllers\Production\PackingController', 'plans']);
-                $r->get('/packing/create', ['App\Controllers\Production\PackingController', 'createPlan']);
-                $r->get('/packing/cartons', ['App\Controllers\Production\PackingController', 'cartons']);
-
-                // Washing
-                $r->get('/washing', ['App\Controllers\Production\WashingController', 'batches']);
-                $r->get('/washing/create', ['App\Controllers\Production\WashingController', 'createBatch']);
             });
 
 
             // Merchandising Routes
             $r->addGroup('/merchandising', function (RouteCollector $r) {
+                $r->get('', ['App\Controllers\Merchandising\MerchandisingDashboardController', 'index']);
                 $r->get('/dashboard', ['App\Controllers\Merchandising\MerchandisingDashboardController', 'index']);
                 
                 $r->get('/tna', ['App\Controllers\Merchandising\TnaController', 'index']);
@@ -375,6 +508,7 @@ class Router
                 $r->get('/bulk-costing/{id:\d+}/report', ['App\Controllers\Merchandising\BulkCostingController', 'report']);
                 $r->put('/bulk-costing/{id:\d+}', ['App\Controllers\Merchandising\BulkCostingController', 'update']);
                 $r->delete('/bulk-costing/{id:\d+}', ['App\Controllers\Merchandising\BulkCostingController', 'destroy']);
+                $r->post('/bulk-costing/{id:\d+}/status', ['App\Controllers\Merchandising\BulkCostingController', 'status']);
 
                 // Costing aliases matching sidebar & views
                 $r->get('/costing', ['App\Controllers\Merchandising\BulkCostingController', 'index']);
@@ -386,11 +520,16 @@ class Router
                 $r->put('/costing/{id:\d+}', ['App\Controllers\Merchandising\BulkCostingController', 'update']);
                 $r->delete('/costing/{id:\d+}', ['App\Controllers\Merchandising\BulkCostingController', 'destroy']);
 
-                $r->get('/bom', ['App\Controllers\Merchandising\BomController', 'index']);
-                $r->post('/bom', ['App\Controllers\Merchandising\BomController', 'store']);
-                $r->get('/bom/{id:\d+}', ['App\Controllers\Merchandising\BomController', 'show']);
-                $r->put('/bom/{id:\d+}', ['App\Controllers\Merchandising\BomController', 'update']);
-                $r->delete('/bom/{id:\d+}', ['App\Controllers\Merchandising\BomController', 'destroy']);
+                // BOM: the create and edit pages' forms (/bom/store, /bom/update/{id}), the REST
+                // URLs, and the components the BOM page's script adds, edits and removes
+                self::resource($r, '/bom', 'App\Controllers\Merchandising\BomController', ['post_root' => 'store', 'extra' => [
+                    'PUT /{id:\d+}' => 'update',
+                    'DELETE /{id:\d+}' => 'destroy',
+                    'POST /components' => 'storeComponent',
+                    'GET /components/{id:\d+}' => 'showComponent',
+                    'PUT /components/{id:\d+}' => 'updateComponent',
+                    'DELETE /components/{id:\d+}' => 'destroyComponent',
+                ]]);
 
                 $r->get('/production-orders', ['App\Controllers\Merchandising\ProductionOrderController', 'index']);
                 $r->post('/production-orders/store', ['App\Controllers\Merchandising\ProductionOrderController', 'store']);
@@ -407,23 +546,18 @@ class Router
                 $r->post('/sampling/{id:\d+}/status', ['App\Controllers\Merchandising\SamplingController', 'updateStatus']);
                 $r->delete('/sampling/{id:\d+}', ['App\Controllers\Merchandising\SamplingController', 'destroy']);
 
-                $r->get('/size-ranges', ['App\Controllers\Merchandising\SizeRangeController', 'index']);
-                $r->post('/size-ranges', ['App\Controllers\Merchandising\SizeRangeController', 'store']);
-                $r->get('/size-ranges/{id:\d+}', ['App\Controllers\Merchandising\SizeRangeController', 'show']);
-                $r->put('/size-ranges/{id:\d+}', ['App\Controllers\Merchandising\SizeRangeController', 'update']);
-                $r->delete('/size-ranges/{id:\d+}', ['App\Controllers\Merchandising\SizeRangeController', 'destroy']);
-                $r->post('/size-ranges/{id:\d+}/breakdowns', ['App\Controllers\Merchandising\SizeRangeController', 'storeBreakdown']);
-                $r->put('/size-ranges/breakdowns/{breakdownId:\d+}', ['App\Controllers\Merchandising\SizeRangeController', 'updateBreakdown']);
-                $r->delete('/size-ranges/breakdowns/{breakdownId:\d+}', ['App\Controllers\Merchandising\SizeRangeController', 'destroyBreakdown']);
 
-                $r->get('/styles', ['App\Controllers\Merchandising\StyleController', 'index']);
-                $r->post('/styles', ['App\Controllers\Merchandising\StyleController', 'store']);
+                // Styles: the create and edit pages' forms (/styles/store, /styles/update/{id},
+                // /styles/edit?id=), and the list page's script, which sends POST /styles/{id}
+                // with _method PUT or DELETE
+                self::resource($r, '/styles', 'App\Controllers\Merchandising\StyleController', [
+                    'post_root' => 'store',
+                    'extra' => ['PUT /{id:\d+}' => 'update', 'DELETE /{id:\d+}' => 'delete', 'POST /delete/{id:\d+}' => 'delete'],
+                    'override' => ['POST /{id:\d+}' => self::methodOverride('App\Controllers\Merchandising\StyleController', ['PUT' => 'update', 'DELETE' => 'delete'], 'show')],
+                ]);
                 $r->get('/styles/download-template', ['App\Controllers\Merchandising\StyleController', 'downloadTemplate']);
                 $r->post('/styles/bulk-upload', ['App\Controllers\Merchandising\StyleController', 'bulkUpload']);
                 $r->post('/styles/bulk-store', ['App\Controllers\Merchandising\StyleController', 'bulkStore']);
-                $r->get('/styles/{id:\d+}', ['App\Controllers\Merchandising\StyleController', 'show']);
-                $r->put('/styles/{id:\d+}', ['App\Controllers\Merchandising\StyleController', 'update']);
-                $r->delete('/styles/{id:\d+}', ['App\Controllers\Merchandising\StyleController', 'destroy']);
 
                 $r->get('/purchase-requests', ['App\Controllers\Merchandising\PurchaseRequestController', 'index']);
                 $r->post('/purchase-requests', ['App\Controllers\Merchandising\PurchaseRequestController', 'store']);
@@ -431,6 +565,38 @@ class Router
                 $r->put('/purchase-requests/{id:\d+}', ['App\Controllers\Merchandising\PurchaseRequestController', 'update']);
                 $r->post('/purchase-requests/{id:\d+}/status', ['App\Controllers\Merchandising\PurchaseRequestController', 'updateStatus']);
                 $r->delete('/purchase-requests/{id:\d+}', ['App\Controllers\Merchandising\PurchaseRequestController', 'destroy']);
+
+                $r->get('/sample-planning', ['App\Controllers\Merchandising\SamplePlanningController', 'index']);
+                $r->post('/sample-planning', ['App\Controllers\Merchandising\SamplePlanningController', 'store']);
+
+                $r->get('/sample-production', ['App\Controllers\Merchandising\SampleProductionTrackingController', 'index']);
+                $r->post('/sample-production', ['App\Controllers\Merchandising\SampleProductionTrackingController', 'store']);
+                $r->get('/sample-production/requisitions', ['App\Controllers\Merchandising\SampleProductionTrackingController', 'requisitions']);
+                $r->put('/sample-production/{id:\d+}', ['App\Controllers\Merchandising\SampleProductionTrackingController', 'update']);
+                $r->delete('/sample-production/{id:\d+}', ['App\Controllers\Merchandising\SampleProductionTrackingController', 'destroy']);
+
+                $r->get('/production_orders[/{rest:.+}]', self::redirectTo('/merchandising/production-orders'));
+
+                // Fabric & trims booking
+                $booking = 'App\Controllers\Merchandising\MaterialBookingController';
+                $r->get('/profitability', ['App\Controllers\Merchandising\OrderProfitabilityController', 'index']);
+                $r->get('/profitability/{poId:\d+}', ['App\Controllers\Merchandising\OrderProfitabilityController', 'show']);
+
+                $r->get('/bookings', [$booking, 'index']);
+                $r->get('/bookings/orders', [$booking, 'orders']);
+                $r->get('/bookings/order/{poId:\d+}', [$booking, 'order']);
+                $r->get('/bookings/create', [$booking, 'create']);
+                $r->post('/bookings', [$booking, 'store']);
+                $r->get('/bookings/{id:\d+}', [$booking, 'show']);
+                $r->get('/bookings/{id:\d+}/edit', [$booking, 'edit']);
+                $r->post('/bookings/{id:\d+}', [$booking, 'update']);
+                $r->post('/bookings/{id:\d+}/confirm', [$booking, 'approve']);
+                $r->post('/bookings/{id:\d+}/cancel', [$booking, 'cancel']);
+                $r->post('/bookings/{id:\d+}/receive', [$booking, 'receive']);
+                $r->post('/bookings/{id:\d+}/delete', [$booking, 'destroy']);
+                $r->post('/bookings/{id:\d+}/bills', [$booking, 'storeBill']);
+                $r->post('/bookings/bills/{billId:\d+}/cancel', [$booking, 'cancelBill']);
+                $r->get('/bookings/{id:\d+}/print', [$booking, 'printBooking']);
 
                 $r->get('/transfer', ['App\Controllers\Merchandising\TransferController', 'index']);
                 $r->post('/transfer', ['App\Controllers\Merchandising\TransferController', 'store']);
@@ -448,10 +614,9 @@ class Router
                 $r->put('/parts-inventory/{id:\d+}', ['App\Controllers\Transport\PartsInventoryController', 'update']);
                 $r->delete('/parts-inventory/{id:\d+}', ['App\Controllers\Transport\PartsInventoryController', 'destroy']);
 
-                // Vehicles
-                $r->get('/vehicles', ['App\Controllers\Transport\TransportController', 'vehicles']);
-                $r->get('/vehicles/create', ['App\Controllers\Transport\TransportController', 'createVehicle']);
-                $r->post('/vehicles', ['App\Controllers\Transport\TransportController', 'storeVehicle']);
+                // Vehicles are managed in the vehicle module (/vehicles)
+                $r->get('/vehicles', self::redirectTo('/vehicles'));
+                $r->get('/vehicles/create', self::redirectTo('/vehicles?action=create'));
                 
                 // Routes
                 $r->get('/routes', ['App\Controllers\Transport\TransportController', 'routes']);
@@ -459,7 +624,7 @@ class Router
                 // Requisition & Seat Allotment & Maintenance
                 $r->get('/vehicle-requisition', ['App\Controllers\Transport\TransportController', 'requisition']);
                 $r->get('/employee-seat-allotment', ['App\Controllers\Transport\TransportController', 'seatAllotment']);
-                $r->get('/maintenance', ['App\Controllers\Transport\TransportController', 'maintenance']);
+                $r->get('/maintenance', ['App\Controllers\Transport\MaintenanceController', 'index']);
             });
 
             // Procurement routes
@@ -471,18 +636,7 @@ class Router
                 $r->post('/purchase-orders/{id:\d+}/status', ['App\Controllers\Procurement\PurchaseOrderController', 'updateStatus']);
                 $r->delete('/purchase-orders/{id:\d+}', ['App\Controllers\Procurement\PurchaseOrderController', 'destroy']);
 
-                $r->get('/vendors', ['App\Controllers\Procurement\VendorController', 'index']);
-                $r->post('/vendors', ['App\Controllers\Procurement\VendorController', 'index']);
-                $r->get('/vendors/create', ['App\Controllers\Procurement\VendorController', 'create']);
-                $r->post('/vendors/create', ['App\Controllers\Procurement\VendorController', 'store']);
-                $r->post('/vendors/store', ['App\Controllers\Procurement\VendorController', 'store']);
-                $r->get('/vendors/edit/{id:\d+}', ['App\Controllers\Procurement\VendorController', 'edit']);
-                $r->post('/vendors/edit/{id:\d+}', ['App\Controllers\Procurement\VendorController', 'update']);
-                $r->post('/vendors/update', ['App\Controllers\Procurement\VendorController', 'update']);
-                $r->post('/vendors/delete', ['App\Controllers\Procurement\VendorController', 'destroy']);
-                $r->get('/vendors/{id:\d+}/edit', ['App\Controllers\Procurement\VendorController', 'edit']);
-                $r->post('/vendors/{id:\d+}', ['App\Controllers\Procurement\VendorController', 'update']);
-                $r->post('/vendors/{id:\d+}/delete', ['App\Controllers\Procurement\VendorController', 'destroy']);
+                self::resource($r, '/vendors', 'App\Controllers\Procurement\VendorController', ['extra' => ['POST /import' => 'import', 'GET /download_template' => 'downloadTemplate']]);
             });
 
             // Inventory routes
@@ -500,6 +654,8 @@ class Router
                 
                 $r->get('/transactions', ['App\Controllers\Inventory\StockTransactionController', 'index']);
                 $r->post('/transactions/grn', ['App\Controllers\Inventory\StockTransactionController', 'storeGRN']);
+                $r->get('/grn/{id:\d+}', ['App\Controllers\Inventory\GrnController', 'show']);
+                $r->post('/grn/{id:\d+}/inspect', ['App\Controllers\Inventory\GrnController', 'inspect']);
                 $r->post('/transactions/requisition', ['App\Controllers\Inventory\StockTransactionController', 'storeRequisition']);
                 $r->post('/transactions/issue', ['App\Controllers\Inventory\StockTransactionController', 'storeIssue']);
                 $r->post('/transactions/transfer', ['App\Controllers\Inventory\StockTransactionController', 'storeTransfer']);
@@ -511,6 +667,14 @@ class Router
                 $r->get('/control', ['App\Controllers\Inventory\InventoryControlController', 'index']);
                 $r->post('/control/approval', ['App\Controllers\Inventory\InventoryControlController', 'processApproval']);
                 $r->get('/control/barcode', ['App\Controllers\Inventory\InventoryControlController', 'generateBarcode']);
+                // Physical counts (count sheet), warehouse capacity and user access, leftover fabric
+                $r->post('/control/count', ['App\Controllers\Inventory\InventoryControlController', 'storeCount']);
+                $r->get('/control/count/{id:\d+}', ['App\Controllers\Inventory\InventoryControlController', 'showCount']);
+                $r->post('/control/count/{id:\d+}', ['App\Controllers\Inventory\InventoryControlController', 'updateCount']);
+                $r->post('/warehouses/{id:\d+}/capacity', ['App\Controllers\Inventory\WarehouseController', 'updateCapacity']);
+                $r->post('/warehouses/users/{id:\d+}', ['App\Controllers\Inventory\WarehouseController', 'updateUserAccess']);
+                $r->post('/production/leftover', ['App\Controllers\Inventory\ProductionStoreController', 'storeLeftover']);
+                $r->post('/production/leftover/{id:\d+}', ['App\Controllers\Inventory\ProductionStoreController', 'updateLeftover']);
                 
                 // Keep compatibility routes
                 $r->get('/stock', ['App\Controllers\Inventory\StockController', 'index']);
@@ -524,6 +688,12 @@ class Router
                 $r->get('/gate-passes/show/{id:\d+}', ['App\Controllers\Inventory\GatePassController', 'show']);
                 $r->post('/gate-passes/delete/{id:\d+}', ['App\Controllers\Inventory\GatePassController', 'destroy']);
             });
+            $r->get('/inventory', self::redirectTo('/inventory/dashboard'));
+            foreach (['/stock', '/stock_transfers'] as $p) { $r->get($p, self::redirectTo('/inventory/stock')); }
+            // Store requisitions: the pages use both names
+            foreach (['/store_requisitions', '/store_requisition'] as $p) {
+                self::resource($r, $p, 'App\Controllers\Inventory\StoreRequisitionController', ['post_root' => 'store']);
+            }
 
 
             $r->addGroup('/finance', function ($r) {
@@ -548,12 +718,22 @@ class Router
                 $r->post('/cash-bank/transfer', ['App\Controllers\Finance\CashBankController', 'storeTransfer']);
                 $r->post('/cash-bank/cheque', ['App\Controllers\Finance\CashBankController', 'storeCheque']);
                 $r->post('/cash-bank/reconciliation', ['App\Controllers\Finance\CashBankController', 'storeReconciliation']);
+                $r->post('/cash-bank/cheque/{id:\d+}/status', ['App\Controllers\Finance\CashBankController', 'updateCheque']);
 
                 // Subledgers, Cost & Profit Centers
                 $r->get('/subledgers', ['App\Controllers\Finance\FinanceSubledgerController', 'index']);
+                // Supplier bills matched to goods receipts
+                $r->get('/grn-bills', ['App\Controllers\Finance\SupplierBillController', 'index']);
+                $r->post('/grn-bills', ['App\Controllers\Finance\SupplierBillController', 'storeBill']);
+                $r->post('/grn-bills/{billId:\d+}/cancel', ['App\Controllers\Finance\SupplierBillController', 'cancelBill']);
                 $r->post('/subledgers/receipt', ['App\Controllers\Finance\FinanceSubledgerController', 'storeReceipt']);
                 $r->post('/subledgers/payment', ['App\Controllers\Finance\FinanceSubledgerController', 'storePayment']);
                 $r->post('/subledgers/cost-center', ['App\Controllers\Finance\FinanceSubledgerController', 'storeCostCenter']);
+                $r->post('/subledgers/cost-center/{id:\d+}', ['App\Controllers\Finance\FinanceSubledgerController', 'updateCostCenter']);
+                $r->post('/subledgers/profit-center', ['App\Controllers\Finance\FinanceSubledgerController', 'storeProfitCenter']);
+                $r->post('/subledgers/receivable/{id:\d+}/receive', ['App\Controllers\Finance\FinanceSubledgerController', 'receive']);
+                $r->post('/subledgers/payable/{id:\d+}/pay', ['App\Controllers\Finance\FinanceSubledgerController', 'payBill']);
+                $r->get('/subledgers/statement', ['App\Controllers\Finance\FinanceSubledgerController', 'statement']);
 
                 // General Ledger
                 $r->get('/general-ledger', ['App\Controllers\Finance\GeneralLedgerController', 'index']);
@@ -577,6 +757,8 @@ class Router
                 $r->get('/general-ledger/cash-book', ['App\Controllers\Finance\FinancialReportsController', 'cashBook']);
                 $r->post('/reports/budget', ['App\Controllers\Finance\FinancialReportsController', 'storeBudget']);
                 $r->post('/reports/vat', ['App\Controllers\Finance\FinancialReportsController', 'storeVAT']);
+                $r->post('/reports/vat/{id:\d+}/pay', ['App\Controllers\Finance\FinancialReportsController', 'payVAT']);
+                $r->post('/reports/asset', ['App\Controllers\Finance\FinancialReportsController', 'storeAsset']);
             });
 
             // Master Library Routes
@@ -584,251 +766,277 @@ class Router
                 $r->get('', ['App\Controllers\MasterLibrary\MasterLibraryController', 'index']);
                 
                 // Countries
-                $r->get('/countries', ['App\Controllers\MasterLibrary\CountryController', 'index']);
-                $r->get('/countries/create', ['App\Controllers\MasterLibrary\CountryController', 'create']);
-                $r->post('/countries', ['App\Controllers\MasterLibrary\CountryController', 'store']);
-                $r->get('/countries/{id:\d+}/edit', ['App\Controllers\MasterLibrary\CountryController', 'edit']);
-                $r->post('/countries/{id:\d+}', ['App\Controllers\MasterLibrary\CountryController', 'update']);
-                $r->post('/countries/{id:\d+}/delete', ['App\Controllers\MasterLibrary\CountryController', 'destroy']);
+                self::resource($r, '/countries', 'App\Controllers\MasterLibrary\CountryController', ['post_root' => 'store']);
 
                 // Cities
-                $r->get('/cities', ['App\Controllers\MasterLibrary\CityController', 'index']);
-                $r->get('/cities/create', ['App\Controllers\MasterLibrary\CityController', 'create']);
-                $r->post('/cities', ['App\Controllers\MasterLibrary\CityController', 'store']);
-                $r->get('/cities/{id:\d+}/edit', ['App\Controllers\MasterLibrary\CityController', 'edit']);
-                $r->post('/cities/{id:\d+}', ['App\Controllers\MasterLibrary\CityController', 'update']);
-                $r->post('/cities/{id:\d+}/delete', ['App\Controllers\MasterLibrary\CityController', 'destroy']);
+                self::resource($r, '/cities', 'App\Controllers\MasterLibrary\CityController', ['post_root' => 'store']);
 
                 // Banks
-                $r->get('/banks', ['App\Controllers\MasterLibrary\BankController', 'index']);
-                $r->get('/banks/create', ['App\Controllers\MasterLibrary\BankController', 'create']);
-                $r->post('/banks', ['App\Controllers\MasterLibrary\BankController', 'store']);
-                $r->get('/banks/{id:\d+}/edit', ['App\Controllers\MasterLibrary\BankController', 'edit']);
-                $r->post('/banks/{id:\d+}', ['App\Controllers\MasterLibrary\BankController', 'update']);
-                $r->post('/banks/{id:\d+}/delete', ['App\Controllers\MasterLibrary\BankController', 'destroy']);
+                self::resource($r, '/banks', 'App\Controllers\MasterLibrary\BankController', ['post_root' => 'store', 'extra' => ['POST /import' => 'import']]);
 
                 // Currencies
-                $r->get('/currencies', ['App\Controllers\MasterLibrary\CurrencyController', 'index']);
-                $r->get('/currencies/create', ['App\Controllers\MasterLibrary\CurrencyController', 'create']);
-                $r->post('/currencies', ['App\Controllers\MasterLibrary\CurrencyController', 'store']);
-                $r->get('/currencies/{id:\d+}/edit', ['App\Controllers\MasterLibrary\CurrencyController', 'edit']);
-                $r->post('/currencies/{id:\d+}', ['App\Controllers\MasterLibrary\CurrencyController', 'update']);
-                $r->post('/currencies/{id:\d+}/delete', ['App\Controllers\MasterLibrary\CurrencyController', 'destroy']);
+                self::resource($r, '/currencies', 'App\Controllers\MasterLibrary\CurrencyController', ['post_root' => 'store']);
 
                 // Factories
-                $r->get('/factories', ['App\Controllers\MasterLibrary\FactoryController', 'index']);
-                $r->get('/factories/create', ['App\Controllers\MasterLibrary\FactoryController', 'create']);
-                $r->post('/factories', ['App\Controllers\MasterLibrary\FactoryController', 'store']);
-                $r->get('/factories/{id:\d+}/edit', ['App\Controllers\MasterLibrary\FactoryController', 'edit']);
-                $r->post('/factories/{id:\d+}', ['App\Controllers\MasterLibrary\FactoryController', 'update']);
-                $r->post('/factories/{id:\d+}/delete', ['App\Controllers\MasterLibrary\FactoryController', 'destroy']);
+                self::resource($r, '/factories', 'App\Controllers\MasterLibrary\FactoryController', ['post_root' => 'store']);
 
                 // Stores
-                $r->get('/stores', ['App\Controllers\MasterLibrary\StoreController', 'index']);
-                $r->get('/stores/create', ['App\Controllers\MasterLibrary\StoreController', 'create']);
-                $r->post('/stores', ['App\Controllers\MasterLibrary\StoreController', 'store']);
-                $r->get('/stores/{id:\d+}/edit', ['App\Controllers\MasterLibrary\StoreController', 'edit']);
-                $r->post('/stores/{id:\d+}', ['App\Controllers\MasterLibrary\StoreController', 'update']);
-                $r->post('/stores/{id:\d+}/delete', ['App\Controllers\MasterLibrary\StoreController', 'destroy']);
+                self::resource($r, '/stores', 'App\Controllers\MasterLibrary\StoreController', ['post_root' => 'store']);
 
                 // Store Locations
-                $r->get('/store_locations', ['App\Controllers\MasterLibrary\StoreLocationController', 'index']);
-                $r->get('/store_locations/create', ['App\Controllers\MasterLibrary\StoreLocationController', 'create']);
-                $r->post('/store_locations/create', ['App\Controllers\MasterLibrary\StoreLocationController', 'store']);
-                $r->post('/store_locations/store', ['App\Controllers\MasterLibrary\StoreLocationController', 'store']);
-                $r->post('/store_locations', ['App\Controllers\MasterLibrary\StoreLocationController', 'store']);
-                $r->get('/store_locations/edit/{id:\d+}', ['App\Controllers\MasterLibrary\StoreLocationController', 'edit']);
-                $r->post('/store_locations/edit/{id:\d+}', ['App\Controllers\MasterLibrary\StoreLocationController', 'update']);
-                $r->get('/store_locations/{id:\d+}/edit', ['App\Controllers\MasterLibrary\StoreLocationController', 'edit']);
-                $r->post('/store_locations/{id:\d+}', ['App\Controllers\MasterLibrary\StoreLocationController', 'update']);
-                $r->post('/store_locations/delete', ['App\Controllers\MasterLibrary\StoreLocationController', 'destroy']);
-                $r->post('/store_locations/{id:\d+}/delete', ['App\Controllers\MasterLibrary\StoreLocationController', 'destroy']);
-                $r->get('/store_locations/get-stores', ['App\Controllers\MasterLibrary\StoreLocationController', 'getStoresByFactory']);
-                $r->get('/store_locations/get-locations', ['App\Controllers\MasterLibrary\StoreLocationController', 'getLocationsByStore']);
+                self::resource($r, '/store_locations', 'App\Controllers\MasterLibrary\StoreLocationController', [
+                    'post_root' => 'store',
+                    'extra' => ['GET /get-stores' => 'getStoresByFactory', 'GET /get-locations' => 'getLocationsByStore'],
+                    // destroy() reads the posted id itself
+                    'override' => ['POST /delete' => ['App\Controllers\MasterLibrary\StoreLocationController', 'destroy']],
+                ]);
 
                 // Item Categories
-                $r->get('/item_categories', ['App\Controllers\MasterLibrary\ItemCategoryController', 'index']);
-                $r->get('/item_categories/create', ['App\Controllers\MasterLibrary\ItemCategoryController', 'create']);
-                $r->post('/item_categories', ['App\Controllers\MasterLibrary\ItemCategoryController', 'store']);
-                $r->get('/item_categories/{id:\d+}/edit', ['App\Controllers\MasterLibrary\ItemCategoryController', 'edit']);
-                $r->post('/item_categories/{id:\d+}', ['App\Controllers\MasterLibrary\ItemCategoryController', 'update']);
-                $r->post('/item_categories/{id:\d+}/delete', ['App\Controllers\MasterLibrary\ItemCategoryController', 'destroy']);
+                self::resource($r, '/item_categories', 'App\Controllers\MasterLibrary\ItemCategoryController', ['post_root' => 'store']);
 
                 // Production Floors
-                $r->get('/production_floors', ['App\Controllers\MasterLibrary\ProductionFloorController', 'index']);
-                $r->get('/production_floors/create', ['App\Controllers\MasterLibrary\ProductionFloorController', 'create']);
-                $r->post('/production_floors', ['App\Controllers\MasterLibrary\ProductionFloorController', 'store']);
-                $r->get('/production_floors/{id:\d+}/edit', ['App\Controllers\MasterLibrary\ProductionFloorController', 'edit']);
-                $r->post('/production_floors/{id:\d+}', ['App\Controllers\MasterLibrary\ProductionFloorController', 'update']);
-                $r->post('/production_floors/{id:\d+}/delete', ['App\Controllers\MasterLibrary\ProductionFloorController', 'destroy']);
-                $r->get('/production_floors/get-floors', ['App\Controllers\MasterLibrary\ProductionFloorController', 'getFloorsByLocation']);
+                self::resource($r, '/production_floors', 'App\Controllers\MasterLibrary\ProductionFloorController', ['post_root' => 'store', 'extra' => ['GET /get-floors' => 'getFloorsByLocation']]);
 
                 // Store Rooms
-                $r->get('/store_rooms', ['App\Controllers\MasterLibrary\StoreRoomController', 'index']);
-                $r->get('/store_rooms/create', ['App\Controllers\MasterLibrary\StoreRoomController', 'create']);
-                $r->post('/store_rooms/create', ['App\Controllers\MasterLibrary\StoreRoomController', 'store']);
-                $r->post('/store_rooms/store', ['App\Controllers\MasterLibrary\StoreRoomController', 'store']);
-                $r->post('/store_rooms', ['App\Controllers\MasterLibrary\StoreRoomController', 'store']);
-                $r->get('/store_rooms/edit/{id:\d+}', ['App\Controllers\MasterLibrary\StoreRoomController', 'edit']);
-                $r->post('/store_rooms/edit/{id:\d+}', ['App\Controllers\MasterLibrary\StoreRoomController', 'update']);
-                $r->get('/store_rooms/{id:\d+}/edit', ['App\Controllers\MasterLibrary\StoreRoomController', 'edit']);
-                $r->post('/store_rooms/{id:\d+}', ['App\Controllers\MasterLibrary\StoreRoomController', 'update']);
-                $r->post('/store_rooms/delete', ['App\Controllers\MasterLibrary\StoreRoomController', 'destroy']);
-                $r->post('/store_rooms/{id:\d+}/delete', ['App\Controllers\MasterLibrary\StoreRoomController', 'destroy']);
-                $r->get('/store_rooms/get-rooms', ['App\Controllers\MasterLibrary\StoreRoomController', 'getRoomsByFloor']);
+                self::resource($r, '/store_rooms', 'App\Controllers\MasterLibrary\StoreRoomController', ['post_root' => 'store', 'extra' => ['GET /get-rooms' => 'getRoomsByFloor']]);
 
                 // Store Racks
-                $r->get('/store_racks', ['App\Controllers\MasterLibrary\StoreRackController', 'index']);
-                $r->get('/store_racks/create', ['App\Controllers\MasterLibrary\StoreRackController', 'create']);
-                $r->post('/store_racks/create', ['App\Controllers\MasterLibrary\StoreRackController', 'store']);
-                $r->post('/store_racks/store', ['App\Controllers\MasterLibrary\StoreRackController', 'store']);
-                $r->post('/store_racks', ['App\Controllers\MasterLibrary\StoreRackController', 'store']);
-                $r->get('/store_racks/edit/{id:\d+}', ['App\Controllers\MasterLibrary\StoreRackController', 'edit']);
-                $r->post('/store_racks/edit/{id:\d+}', ['App\Controllers\MasterLibrary\StoreRackController', 'update']);
-                $r->get('/store_racks/{id:\d+}/edit', ['App\Controllers\MasterLibrary\StoreRackController', 'edit']);
-                $r->post('/store_racks/{id:\d+}', ['App\Controllers\MasterLibrary\StoreRackController', 'update']);
-                $r->post('/store_racks/delete', ['App\Controllers\MasterLibrary\StoreRackController', 'destroy']);
-                $r->post('/store_racks/{id:\d+}/delete', ['App\Controllers\MasterLibrary\StoreRackController', 'destroy']);
+                self::resource($r, '/store_racks', 'App\Controllers\MasterLibrary\StoreRackController', ['post_root' => 'store']);
 
                 // Production Lines
-                $r->get('/production_lines', ['App\Controllers\MasterLibrary\ProductionLineController', 'index']);
-                $r->get('/production_lines/create', ['App\Controllers\MasterLibrary\ProductionLineController', 'create']);
-                $r->post('/production_lines', ['App\Controllers\MasterLibrary\ProductionLineController', 'store']);
-                $r->get('/production_lines/{id:\d+}/edit', ['App\Controllers\MasterLibrary\ProductionLineController', 'edit']);
-                $r->post('/production_lines/{id:\d+}', ['App\Controllers\MasterLibrary\ProductionLineController', 'update']);
-                $r->post('/production_lines/{id:\d+}/delete', ['App\Controllers\MasterLibrary\ProductionLineController', 'destroy']);
+                self::resource($r, '/production_lines', 'App\Controllers\MasterLibrary\ProductionLineController', ['post_root' => 'store']);
 
                 // Trims Costing Template
-                $r->get('/trims_costing_template', ['App\Controllers\MasterLibrary\TrimsCostingTemplateController', 'index']);
-                $r->get('/trims_costing_template/create', ['App\Controllers\MasterLibrary\TrimsCostingTemplateController', 'create']);
-                $r->post('/trims_costing_template', ['App\Controllers\MasterLibrary\TrimsCostingTemplateController', 'store']);
-                $r->get('/trims_costing_template/{id:\d+}/edit', ['App\Controllers\MasterLibrary\TrimsCostingTemplateController', 'edit']);
-                $r->post('/trims_costing_template/{id:\d+}', ['App\Controllers\MasterLibrary\TrimsCostingTemplateController', 'update']);
-                $r->post('/trims_costing_template/{id:\d+}/delete', ['App\Controllers\MasterLibrary\TrimsCostingTemplateController', 'destroy']);
+                self::resource($r, '/trims_costing_template', 'App\Controllers\MasterLibrary\TrimsCostingTemplateController', [
+                    'post_root' => 'store',
+                    'extra' => ['GET /show' => 'show', 'GET /templates-by-buyer' => 'getTemplatesByBuyer', 'POST /copy' => 'copyTemplate'],
+                    // show() reads ?id=, so an id in the path is passed on as ?id=
+                    'override' => ['GET /show/{id:\d+}' => self::idAsQuery('App\Controllers\MasterLibrary\TrimsCostingTemplateController', 'show'), 'GET /{id:\d+}' => self::idAsQuery('App\Controllers\MasterLibrary\TrimsCostingTemplateController', 'show')],
+                ]);
                 
                 // API endpoints for AJAX operations
-                $r->get('/trims_costing_template/show', ['App\Controllers\MasterLibrary\TrimsCostingTemplateController', 'show']);
-                $r->get('/trims_costing_template/templates-by-buyer', ['App\Controllers\MasterLibrary\TrimsCostingTemplateController', 'getTemplatesByBuyer']);
-                $r->post('/trims_costing_template/copy', ['App\Controllers\MasterLibrary\TrimsCostingTemplateController', 'copyTemplate']);
 
                 // Employee Departments
-                $r->get('/employee_departments', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'index']);
-                $r->post('/employee_departments', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'index']);
-                $r->get('/employee_departments/create', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'create']);
-                $r->post('/employee_departments/create', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'store']);
-                $r->post('/employee_departments/store', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'store']);
-                $r->get('/employee_departments/edit/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'edit']);
-                $r->post('/employee_departments/edit/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'update']);
-                $r->post('/employee_departments/update', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'update']);
-                $r->post('/employee_departments/delete', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'destroy']);
-                $r->get('/employee_departments/{id:\d+}/edit', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'edit']);
-                $r->post('/employee_departments/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'update']);
-                $r->post('/employee_departments/{id:\d+}/delete', ['App\Controllers\MasterLibrary\EmployeeDepartmentController', 'destroy']);
+                self::resource($r, '/employee_departments', 'App\Controllers\MasterLibrary\EmployeeDepartmentController', []);
 
                 // Employee Sections
-                $r->get('/employee_sections', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'index']);
-                $r->post('/employee_sections', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'index']);
-                $r->get('/employee_sections/create', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'create']);
-                $r->post('/employee_sections/create', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'store']);
-                $r->post('/employee_sections/store', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'store']);
-                $r->get('/employee_sections/edit/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'edit']);
-                $r->post('/employee_sections/edit/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'update']);
-                $r->post('/employee_sections/update', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'update']);
-                $r->post('/employee_sections/delete', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'destroy']);
-                $r->get('/employee_sections/{id:\d+}/edit', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'edit']);
-                $r->post('/employee_sections/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'update']);
-                $r->post('/employee_sections/{id:\d+}/delete', ['App\Controllers\MasterLibrary\EmployeeSectionController', 'destroy']);
+                self::resource($r, '/employee_sections', 'App\Controllers\MasterLibrary\EmployeeSectionController', []);
 
                 // Employee Designations
-                $r->get('/employee_designations', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'index']);
-                $r->post('/employee_designations', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'index']);
-                $r->get('/employee_designations/create', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'create']);
-                $r->post('/employee_designations/create', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'store']);
-                $r->post('/employee_designations/store', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'store']);
-                $r->get('/employee_designations/edit/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'edit']);
-                $r->post('/employee_designations/edit/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'update']);
-                $r->post('/employee_designations/update', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'update']);
-                $r->post('/employee_designations/delete', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'destroy']);
-                $r->get('/employee_designations/{id:\d+}/edit', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'edit']);
-                $r->post('/employee_designations/{id:\d+}', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'update']);
-                $r->post('/employee_designations/{id:\d+}/delete', ['App\Controllers\MasterLibrary\EmployeeDesignationController', 'destroy']);
+                self::resource($r, '/employee_designations', 'App\Controllers\MasterLibrary\EmployeeDesignationController', []);
 
                 // Garment Sample Types
-                $r->get('/garment_sample_types', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'index']);
-                $r->get('/garment_sample_types/create', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'create']);
-                $r->post('/garment_sample_types/create', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'store']);
-                $r->post('/garment_sample_types/store', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'store']);
-                $r->post('/garment_sample_types', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'store']);
-                $r->get('/garment_sample_types/edit/{id:\d+}', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'edit']);
-                $r->post('/garment_sample_types/edit/{id:\d+}', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'update']);
-                $r->post('/garment_sample_types/update', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'update']);
-                $r->post('/garment_sample_types/delete', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'destroy']);
+                self::resource($r, '/garment_sample_types', 'App\Controllers\MasterLibrary\GarmentSampleTypeController', ['post_root' => 'store']);
                 
                 // Compatibility with slash/id suffix formats
-                $r->get('/garment_sample_types/{id:\d+}/edit', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'edit']);
-                $r->post('/garment_sample_types/{id:\d+}', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'update']);
-                $r->post('/garment_sample_types/{id:\d+}/delete', ['App\Controllers\MasterLibrary\GarmentSampleTypeController', 'destroy']);
 
                 // Product Natures
-                $r->get('/product_natures', ['App\Controllers\MasterLibrary\ProductNatureController', 'index']);
-                $r->post('/product_natures', ['App\Controllers\MasterLibrary\ProductNatureController', 'index']);
-                $r->get('/product_natures/create', ['App\Controllers\MasterLibrary\ProductNatureController', 'create']);
-                $r->post('/product_natures/create', ['App\Controllers\MasterLibrary\ProductNatureController', 'store']);
-                $r->post('/product_natures/store', ['App\Controllers\MasterLibrary\ProductNatureController', 'store']);
-                $r->get('/product_natures/edit/{id:\d+}', ['App\Controllers\MasterLibrary\ProductNatureController', 'edit']);
-                $r->post('/product_natures/edit/{id:\d+}', ['App\Controllers\MasterLibrary\ProductNatureController', 'update']);
-                $r->post('/product_natures/update', ['App\Controllers\MasterLibrary\ProductNatureController', 'update']);
-                $r->post('/product_natures/delete', ['App\Controllers\MasterLibrary\ProductNatureController', 'destroy']);
-                $r->get('/product_natures/{id:\d+}/edit', ['App\Controllers\MasterLibrary\ProductNatureController', 'edit']);
-                $r->post('/product_natures/{id:\d+}', ['App\Controllers\MasterLibrary\ProductNatureController', 'update']);
-                $r->post('/product_natures/{id:\d+}/delete', ['App\Controllers\MasterLibrary\ProductNatureController', 'destroy']);
+                self::resource($r, '/product_natures', 'App\Controllers\MasterLibrary\ProductNatureController', []);
 
                 // Product Types
-                $r->get('/product_types', ['App\Controllers\MasterLibrary\ProductTypeController', 'index']);
-                $r->post('/product_types', ['App\Controllers\MasterLibrary\ProductTypeController', 'index']);
-                $r->get('/product_types/create', ['App\Controllers\MasterLibrary\ProductTypeController', 'create']);
-                $r->post('/product_types/create', ['App\Controllers\MasterLibrary\ProductTypeController', 'store']);
-                $r->post('/product_types/store', ['App\Controllers\MasterLibrary\ProductTypeController', 'store']);
-                $r->get('/product_types/edit/{id:\d+}', ['App\Controllers\MasterLibrary\ProductTypeController', 'edit']);
-                $r->post('/product_types/edit/{id:\d+}', ['App\Controllers\MasterLibrary\ProductTypeController', 'update']);
-                $r->post('/product_types/update', ['App\Controllers\MasterLibrary\ProductTypeController', 'update']);
-                $r->post('/product_types/delete', ['App\Controllers\MasterLibrary\ProductTypeController', 'destroy']);
-                $r->get('/product_types/{id:\d+}/edit', ['App\Controllers\MasterLibrary\ProductTypeController', 'edit']);
-                $r->post('/product_types/{id:\d+}', ['App\Controllers\MasterLibrary\ProductTypeController', 'update']);
-                $r->post('/product_types/{id:\d+}/delete', ['App\Controllers\MasterLibrary\ProductTypeController', 'destroy']);
+                self::resource($r, '/product_types', 'App\Controllers\MasterLibrary\ProductTypeController', []);
 
                 // Garments Items
-                $r->get('/garments_items', ['App\Controllers\MasterLibrary\GarmentsItemController', 'index']);
-                $r->post('/garments_items', ['App\Controllers\MasterLibrary\GarmentsItemController', 'index']);
-                $r->get('/garments_items/create', ['App\Controllers\MasterLibrary\GarmentsItemController', 'create']);
-                $r->post('/garments_items/create', ['App\Controllers\MasterLibrary\GarmentsItemController', 'store']);
-                $r->post('/garments_items/store', ['App\Controllers\MasterLibrary\GarmentsItemController', 'store']);
-                $r->get('/garments_items/edit/{id:\d+}', ['App\Controllers\MasterLibrary\GarmentsItemController', 'edit']);
-                $r->post('/garments_items/edit/{id:\d+}', ['App\Controllers\MasterLibrary\GarmentsItemController', 'update']);
-                $r->post('/garments_items/update', ['App\Controllers\MasterLibrary\GarmentsItemController', 'update']);
-                $r->post('/garments_items/delete', ['App\Controllers\MasterLibrary\GarmentsItemController', 'destroy']);
-                $r->get('/garments_items/{id:\d+}/edit', ['App\Controllers\MasterLibrary\GarmentsItemController', 'edit']);
-                $r->post('/garments_items/{id:\d+}/delete', ['App\Controllers\MasterLibrary\GarmentsItemController', 'destroy']);
-                $r->post('/garments_items/{id:\d+}', ['App\Controllers\MasterLibrary\GarmentsItemController', 'update']);
+                self::resource($r, '/garments_items', 'App\Controllers\MasterLibrary\GarmentsItemController', []);
 
                 // Units of Measure (UOM)
-                $r->get('/uoms', ['App\Controllers\MasterLibrary\UomController', 'index']);
-                $r->post('/uoms', ['App\Controllers\MasterLibrary\UomController', 'index']);
-                $r->get('/uoms/create', ['App\Controllers\MasterLibrary\UomController', 'create']);
-                $r->post('/uoms/create', ['App\Controllers\MasterLibrary\UomController', 'store']);
-                $r->post('/uoms/store', ['App\Controllers\MasterLibrary\UomController', 'store']);
-                $r->get('/uoms/edit/{id:\d+}', ['App\Controllers\MasterLibrary\UomController', 'edit']);
-                $r->post('/uoms/edit/{id:\d+}', ['App\Controllers\MasterLibrary\UomController', 'update']);
-                $r->post('/uoms/update', ['App\Controllers\MasterLibrary\UomController', 'update']);
-                $r->post('/uoms/delete', ['App\Controllers\MasterLibrary\UomController', 'destroy']);
-                $r->get('/uoms/{id:\d+}/edit', ['App\Controllers\MasterLibrary\UomController', 'edit']);
-                $r->post('/uoms/{id:\d+}', ['App\Controllers\MasterLibrary\UomController', 'update']);
-                $r->post('/uoms/{id:\d+}/delete', ['App\Controllers\MasterLibrary\UomController', 'destroy']);
+                self::resource($r, '/uoms', 'App\Controllers\MasterLibrary\UomController', []);
+
+                // Pages that only the old page switch in index.php (since removed) answered until now
+                self::resource($r, '/districts', 'App\Controllers\MasterLibrary\DistrictController', []);
+                self::resource($r, '/sub_districts', 'App\Controllers\MasterLibrary\SubDistrictController', ['extra' => [
+                    // ?district_id= lists one district's sub-districts; without it, the list page
+                    'GET /get-by-district' => static function (): void {
+                        $controller = \Core\Container::getInstance()->make('App\Controllers\MasterLibrary\SubDistrictController');
+                        isset($_GET['district_id']) ? $controller->getSubDistrictsByDistrict((int) $_GET['district_id']) : $controller->index();
+                    },
+                ]]);
+                self::resource($r, '/buyers', 'App\Controllers\MasterLibrary\BuyerController', []);
+                self::resource($r, '/buyer_brands', 'App\Controllers\MasterLibrary\BuyerBrandController', []);
+                self::resource($r, '/product_categories', 'App\Controllers\MasterLibrary\ProductCategoryController', []);
+                self::resource($r, '/product_departments', 'App\Controllers\MasterLibrary\ProductDepartmentController', []);
+                self::resource($r, '/terms_conditions', 'App\Controllers\MasterLibrary\TermsConditionController', []);
+                // POST to the list page or /index stores, as the old page switch did; there is no GET delete
+                self::resource($r, '/size-ranges', 'App\Controllers\MasterLibrary\SizeRangeController', ['post_root' => 'store', 'extra' => ['POST /index' => 'store']]);
+                // The sidebar's Vendors link: the procurement vendor pages under /master_library/vendors
+                self::resource($r, '/vendors', 'App\Controllers\Procurement\VendorController', ['extra' => ['POST /import' => 'import', 'GET /download_template' => 'downloadTemplate']]);
             });
 
             // Default route
             $r->get('/', ['App\Controllers\HomeController', 'index']);
         });
+    }
+
+    /**
+     * Route handler that sends the browser to another app path (relative to BASE_URL).
+     * Used for retired URLs so old links and bookmarks keep working. The query
+     * string is kept, so ?action=edit&id=3 still reaches the new page.
+     */
+    private static function redirectTo(string $path): \Closure
+    {
+        return static function () use ($path): void {
+            $query = $_SERVER['QUERY_STRING'] ?? '';
+            // .htaccess adds page=<path> to every rewritten request; it is not part of the link
+            parse_str($query, $params);
+            unset($params['page']);
+            $query = http_build_query($params);
+            header('Location: ' . (defined('BASE_URL') ? BASE_URL : '') . $path . ($query !== '' ? '?' . $query : ''), true, 302);
+        };
+    }
+
+    /**
+     * Handler for POST routes whose form sends the record id in the body
+     * (`id`) rather than in the URL, e.g. the delete buttons on list pages.
+     * Same rules as the old page switch: the id comes from ?id= or the posted
+     * id, and nothing is done without one.
+     */
+    private static function idFromBody(string $class, string $method, ?string $withoutId = null): \Closure
+    {
+        return static function () use ($class, $method, $withoutId): void {
+            $id = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
+            if ($id > 0) {
+                \Core\Container::getInstance()->make($class)->$method($id);
+            } elseif ($withoutId !== null) {
+                \Core\Container::getInstance()->make($class)->$withoutId();
+            }
+        };
+    }
+
+    /**
+     * Handler for POST P/{id} from forms and scripts that cannot send PUT or
+     * DELETE: the _method they send (form field or JSON body) picks the
+     * controller method, as the old page switch did; without one, $default.
+     */
+    private static function methodOverride(string $class, array $methods, string $default): \Closure
+    {
+        return static function (string $id) use ($class, $methods, $default): void {
+            $json = json_decode((string) file_get_contents('php://input'), true);
+            $override = strtoupper((string) ($_POST['_method'] ?? (is_array($json) ? ($json['_method'] ?? '') : '')));
+            $method = $methods[$override] ?? $default;
+            \Core\Container::getInstance()->make($class)->$method((int) $id);
+        };
+    }
+
+    /**
+     * Handler for a controller method that reads the record id from ?id= rather
+     * than taking it as an argument: the id from the path is put there first.
+     */
+    private static function idAsQuery(string $class, string $method): \Closure
+    {
+        return static function (string $id) use ($class, $method): void {
+            $_GET['id'] = (int) $id;
+            \Core\Container::getInstance()->make($class)->$method();
+        };
+    }
+
+    /**
+     * Handler for a page in App\Http\ActionPages. The action is the last path
+     * segment when the route has one ({action}), else ?action=, else "index",
+     * as the old page switch read it.
+     */
+    private static function actionPage(string $name): \Closure
+    {
+        return static function (?string $action = null) use ($name): void {
+            ActionPages::$name(\Core\Container::getInstance(), $action ?? (string) ($_GET['action'] ?? 'index'));
+        };
+    }
+
+    /**
+     * Register a tabbed module page answered by $class->showTab($tab): $path is the
+     * dashboard tab and $path/<tab> each listed tab, for GET and POST (tab forms
+     * post back to their own URL). $aliases maps other full paths to a tab. With
+     * $path '' only the aliases are registered.
+     */
+    private static function tabs(RouteCollector $r, string $path, string $class, array $tabs, array $aliases = []): void
+    {
+        $show = static fn (string $tab): \Closure => static function () use ($class, $tab): void {
+            \Core\Container::getInstance()->make($class)->showTab($tab);
+        };
+        if ($path !== '') {
+            $r->addRoute(['GET', 'POST'], $path, $show('dashboard'));
+            foreach ($tabs as $tab) {
+                $r->addRoute(['GET', 'POST'], "$path/$tab", $show($tab));
+            }
+        }
+        foreach ($aliases as $alias => $tab) {
+            $r->addRoute(['GET', 'POST'], $alias, $show($tab));
+        }
+    }
+
+    /**
+     * Register the standard URLs of one master-data page, answering them the way
+     * the old page switch's handleCrud() (since removed) did:
+     *
+     *   GET  P, P/create                                   index, create
+     *   POST P                                             index (or store, see post_root)
+     *   POST P/create, P/store                             store
+     *   GET  P/edit/{id}, P/{id}/edit, P/edit?id=          edit (P/edit without an id: index)
+     *   POST P/edit/{id}, P/{id}, P/update/{id}            update
+     *   POST P/update                                      update, id in the body
+     *   POST P/delete/{id}, P/{id}/delete                  destroy
+     *   POST P/delete                                      destroy, id in the body
+     *   GET  P/show/{id}, P/{id}, P/show?id=               show, if the controller has one
+     *
+     * A URL whose method the controller does not have is not registered.
+     *
+     * Options:
+     *   post_root  what a POST to P itself does: 'index' (default) or 'store'
+     *   extra      more URLs of the page: ['GET /get-stores' => 'methodName' or a handler]
+     *   override   another handler for one of the URLs above: ['POST /delete' => handler]
+     */
+    private static function resource(RouteCollector $r, string $path, string $class, array $options = []): void
+    {
+        $routes = [
+            'GET '                  => [$class, 'index'],
+            'POST '                 => [$class, $options['post_root'] ?? 'index'],
+            'GET /create'           => [$class, 'create'],
+            'POST /create'          => [$class, 'store'],
+            'POST /store'           => [$class, 'store'],
+            'GET /edit/{id:\d+}'    => [$class, 'edit'],
+            'POST /edit/{id:\d+}'   => [$class, 'update'],
+            'GET /{id:\d+}/edit'    => [$class, 'edit'],
+            'POST /{id:\d+}'        => [$class, 'update'],
+            'GET /edit'             => self::idFromBody($class, 'edit', 'index'),
+            'POST /update'          => self::idFromBody($class, 'update'),
+            'POST /update/{id:\d+}' => [$class, 'update'],
+            'POST /delete'          => self::idFromBody($class, 'destroy'),
+            'POST /delete/{id:\d+}' => [$class, 'destroy'],
+            'POST /{id:\d+}/delete' => [$class, 'destroy'],
+        ];
+        if (method_exists($class, 'show')) {
+            $routes['GET /show/{id:\d+}'] = [$class, 'show'];
+            $routes['GET /{id:\d+}'] = [$class, 'show'];
+            $routes['GET /show'] = self::idFromBody($class, 'show', 'index');
+        }
+        // The id-in-the-body handlers above, by the method they call
+        $needs = ['GET /edit' => 'edit', 'POST /update' => 'update', 'POST /delete' => 'destroy'];
+        foreach ($options['extra'] ?? [] as $key => $handler) {
+            $routes[$key] = is_string($handler) ? [$class, $handler] : $handler;
+        }
+        foreach ($options['override'] ?? [] as $key => $handler) {
+            $routes[$key] = $handler;
+        }
+        foreach ($routes as $key => $handler) {
+            $missing = is_array($handler)
+                ? !method_exists($handler[0], $handler[1])
+                : isset($needs[$key]) && $handler !== ($options['override'][$key] ?? null) && !method_exists($class, $needs[$key]);
+            if ($missing) {
+                continue;
+            }
+            [$verb, $suffix] = explode(' ', $key, 2);
+            $r->addRoute($verb, $path . $suffix, $handler);
+        }
+    }
+
+    /**
+     * Handler that passes one query-string value to the controller method,
+     * e.g. ?filename=... for a download.
+     */
+    private static function withQueryArg(string $class, string $method, string $param): \Closure
+    {
+        return static function () use ($class, $method, $param): void {
+            \Core\Container::getInstance()->make($class)->$method((string) ($_GET[$param] ?? ''));
+        };
     }
 
     public function dispatch(string $httpMethod, string $uri): array

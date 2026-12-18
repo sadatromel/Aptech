@@ -29,7 +29,10 @@
     <link href="{{ ASSETS_URL }}/css/dashboard.css?v={{ date().timestamp }}" rel="stylesheet">
     <link rel="stylesheet" href="{{ ASSETS_URL }}/css/theme.css?v={{ date().timestamp }}">
     <link rel="stylesheet" href="{{ ASSETS_URL }}/css/dark-mode-enhanced.css?v={{ date().timestamp }}">
-    
+
+    <!-- App base path for scripts (defined first so every page script can use it) -->
+    <script>window.BASE_URL = {{ BASE_URL|json_encode|raw }};</script>
+
     <!-- Theme initialization script - Prevents flash of unstyled content -->
     <script>
     (function() {
@@ -181,11 +184,6 @@
             return _send.apply(this, args);
         };
     })();
-
-    /**
-     * Global Configuration
-     */
-    window.BASE_URL = '{{ BASE_URL }}';
 
     /**
      * Theme Manager

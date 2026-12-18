@@ -17,24 +17,6 @@ class CuttingPlanController extends BaseController
         $this->service = new CuttingPlanService($this->db);
     }
 
-    public function index()
-    {
-        // Get dropdown data
-        $orders = $this->db->query("SELECT po.po_id as order_id, po.po_number as order_number, s.style_code, s.style_name FROM production_orders po LEFT JOIN styles s ON po.style_id = s.style_id WHERE po.status IN ('approved', 'planned', 'in_production') ORDER BY po.po_number")->fetchAll();
-        $styles = $this->db->query("SELECT s.style_id, s.style_code, s.style_name FROM styles s WHERE status != 'cancelled' ORDER BY s.style_code")->fetchAll();
-        $cutting_rooms = $this->db->query("SELECT cutting_room_id, cutting_room_name FROM cutting_rooms WHERE status = 'active' ORDER BY cutting_room_name")->fetchAll();
-
-        $data = [
-            'plans' => $this->service->listPlans(),
-            'stats' => $this->service->getStats(),
-            'orders' => $orders,
-            'styles' => $styles,
-            'cutting_rooms' => $cutting_rooms
-        ];
-
-        $this->view('cutting/plans/index', $data);
-    }
-
     public function store()
     {
         $this->verifyCsrf();

@@ -3,32 +3,7 @@
 {% block title %}Item Master Management{% endblock %}
 
 {% block styles %}
-<style>
-    .premium-glass-card {
-        background: rgba(255, 255, 255, 0.85);
-        backdrop-filter: blur(15px);
-        -webkit-backdrop-filter: blur(15px);
-        border: 1px solid rgba(255, 255, 255, 0.4);
-        box-shadow: 0 8px 32px rgba(31, 38, 135, 0.05);
-        border-radius: var(--border-radius);
-    }
-    [data-theme="dark"] .premium-glass-card {
-        background: rgba(30, 41, 59, 0.85);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    }
-    .nav-tabs .nav-link {
-        border: none;
-        color: #718096;
-        font-weight: 600;
-        padding: 12px 20px;
-    }
-    .nav-tabs .nav-link.active {
-        background: transparent;
-        color: var(--primary);
-        border-bottom: 3px solid var(--primary);
-    }
-</style>
+<link rel="stylesheet" href="{{ asset('css/shared/inventory.css') }}">
 <!-- DataTables CSS -->
 <link href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" rel="stylesheet">
 {% endblock %}
@@ -220,12 +195,9 @@
                                         <label class="form-label font-weight-bold">Select Target Warehouse</label>
                                         <select class="form-select" name="warehouse_id" required>
                                             <option value="">-- Choose Warehouse --</option>
-                                            {% for wh in suppliers %}
-                                                <!-- Simplified: use first warehouse mapping dynamically in Controller -->
+                                            {% for wh in warehouses %}
+                                            <option value="{{ wh.warehouse_id }}">{{ wh.warehouse_name }} ({{ wh.warehouse_code }})</option>
                                             {% endfor %}
-                                            <option value="1">Main Fabric Store (W1)</option>
-                                            <option value="2">Accessories Store (W2)</option>
-                                            <option value="3">Washing Chemical Room</option>
                                         </select>
                                     </div>
                                     <div class="mb-3">
@@ -297,7 +269,15 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label font-weight-bold">Opening Balance Qty</label>
-                            <input type="number" class="form-control" name="opening_balance" placeholder="0">
+                            <input type="number" class="form-control" name="opening_balance" placeholder="0" min="0">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label font-weight-bold">Opening Balance Warehouse</label>
+                            <select class="form-select" name="opening_warehouse_id">
+                                {% for wh in warehouses %}
+                                <option value="{{ wh.warehouse_id }}">{{ wh.warehouse_name }} ({{ wh.warehouse_code }})</option>
+                                {% endfor %}
+                            </select>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label font-weight-bold">Min/Safety Stock Level</label>
@@ -339,12 +319,5 @@
 <!-- DataTables JS -->
 <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
-<script>
-$(document).ready(function() {
-    $('#itemsTable').DataTable({
-        order: [[0, 'desc']],
-        pageLength: 10
-    });
-});
-</script>
+<script src="{{ asset('js/pages/inventory/item_master.js') }}"></script>
 {% endblock %}

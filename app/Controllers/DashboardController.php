@@ -48,7 +48,7 @@ class DashboardController extends BaseController
         // Render Twig Template
         $this->response->view('dashboard/index', [
             'user' => $user,
-            'buyerMonthlyOrders' => json_encode($buyerMonthlyOrders),
+            'buyerMonthlyOrders' => $buyerMonthlyOrders,   // printed with |json_script (safe inside <script>)
             'factories' => $factories,
             'selectedFactory' => $factoryId,
             'notifications' => $dashboardData['notifications']

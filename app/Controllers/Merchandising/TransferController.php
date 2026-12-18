@@ -21,7 +21,6 @@ class TransferController extends BaseController
     public function index(): void
     {
         $this->requireAuth();
-        $this->requireAnyRole(['merchandising_manager', 'admin', 'manager']);
 
         $productionOrders = $this->transferService->getProductionOrders();
         $sourcePOId = $this->request->get('source', '');
@@ -38,7 +37,6 @@ class TransferController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireAnyRole(['merchandising_manager', 'admin', 'manager']);
 
         $data = $this->request->all();
         
@@ -54,7 +52,6 @@ class TransferController extends BaseController
     public function history(): void
     {
         $this->requireAuth();
-        $this->requireAnyRole(['merchandising_manager', 'admin', 'manager']);
 
         $page = (int)($this->request->get('page', '1'));
         $limit = 20;
@@ -72,7 +69,6 @@ class TransferController extends BaseController
     public function show(int $transferId): void
     {
         $this->requireAuth();
-        $this->requireAnyRole(['merchandising_manager', 'admin', 'manager']);
         
         try {
             $transferData = $this->transferService->getTransferDetails($transferId);
@@ -86,7 +82,6 @@ class TransferController extends BaseController
     public function getPOSKUs(): void
     {
         $this->requireAuth();
-        $this->requireAnyRole(['merchandising_manager', 'admin', 'manager']);
 
         $poId = (int)$this->request->get('po_id', '0');
         

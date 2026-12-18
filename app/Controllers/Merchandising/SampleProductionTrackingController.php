@@ -21,7 +21,6 @@ class SampleProductionTrackingController extends BaseController
     public function index(): void
     {
         $this->requireAuth();
-        $this->requireRole('merchandising_manager');
 
         $filters = [
             'buyer_id'  => $this->request->get('buyer_id', ''),
@@ -58,7 +57,6 @@ class SampleProductionTrackingController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('merchandising_manager');
 
         $data = $this->request->json();
         if (empty($data)) {
@@ -92,7 +90,6 @@ class SampleProductionTrackingController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('merchandising_manager');
 
         $data = $this->request->json();
         if (empty($data)) {
@@ -125,7 +122,6 @@ class SampleProductionTrackingController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('merchandising_manager');
 
         if ($this->service->deleteRecord($id)) {
             $this->json(['success' => true, 'message' => 'Record deleted.']);

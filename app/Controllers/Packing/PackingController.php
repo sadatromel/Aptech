@@ -75,7 +75,7 @@ class PackingController extends BaseController
         // ── Process POST submissions ───────────────────────────────────────
         if ($this->request->isPost()) {
             $this->verifyCsrf();
-            $action = $this->request->get('action', '');
+            $action = $this->request->input('action', ''); // the forms post it
             $data   = $this->request->all();
 
             if ($action === 'create_packing_plan') {
@@ -130,7 +130,7 @@ class PackingController extends BaseController
             }
         }
 
-        $this->view('Packing/index', [
+        $this->view('packing/index', [
             'activeTab'           => $tab,
             'packingPlans'        => $packingPlans,
             'cartons'             => $cartons,
@@ -149,20 +149,24 @@ class PackingController extends BaseController
     private function handleCreatePackingPlan(array $data): void
     {
         try {
-            $orderId = (int)($data['order_id'] ?? 1);
-            $order = $this->db->get('production_orders', '*', ['po_id' => $orderId]);
-            if (!$order) {
-                $order = $this->db->query("SELECT po_id, style_id FROM production_orders LIMIT 1")->fetch(\PDO::FETCH_ASSOC);
-                $orderId = $order ? (int)$order['po_id'] : 1;
+            // The plan is for the order chosen, with the cartons entered (it used to fall back
+            // to order 1 or the first order found, and to 100 cartons)
+            $orderId = (int)($data['order_id'] ?? 0);
+            $order = $orderId > 0 ? $this->db->get('production_orders', '*', ['po_id' => $orderId]) : null;
+            $cartons = (int)($data['total_cartons'] ?? 0);
+            if (!$order || $cartons <= 0) {
+                $_SESSION['error_message'] = 'Choose the production order and enter the cartons (above 0). Nothing was saved.';
+                $this->redirect('packing/list');
+                return;
             }
-            $styleId = $order ? (int)$order['style_id'] : 1;
+            $styleId = (int)$order['style_id'] ?: null;
 
             $this->db->insert('packing_plans', [
-                'plan_number'     => 'PKG-' . date('Ymd') . '-' . rand(100, 999),
+                'plan_number'     => \Core\Container::get(\App\Services\DocumentNumber::class)->next('packing_plans', 'plan_number', 'PKG-' . date('Ymd') . '-'),
                 'order_id'        => $orderId,
                 'style_id'        => $styleId,
-                'packing_date'    => $data['planned_date'] ?? date('Y-m-d'),
-                'target_quantity' => (int)($data['total_cartons'] ?? 100),
+                'packing_date'    => ($data['planned_date'] ?? '') ?: date('Y-m-d'),
+                'target_quantity' => $cartons,
                 'status'          => 'planned',
                 'created_at'      => date('Y-m-d H:i:s'),
                 'updated_at'      => date('Y-m-d H:i:s')
@@ -205,6 +209,9 @@ class PackingController extends BaseController
             $dev = $weight - $target;
             $status = (abs($dev) <= 0.5) ? 'verified' : 'diverted'; // ±0.5kg tolerance
 
+            // The scan and the carton register change together
+            $this->db->beginTransaction();
+
             // Insert into scan history
             $this->db->insert('packing_scans', [
                 'carton_number' => $barcode,
@@ -234,8 +241,12 @@ class PackingController extends BaseController
                 ]);
             }
 
+            $this->db->commit();
             $_SESSION['success_message'] = "Scan complete. Carton " . ($status === 'verified' ? 'VERIFIED' : 'DIVERTED (Weight out of tolerance)');
         } catch (\Exception $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             $_SESSION['error_message'] = "Scan failed: " . $e->getMessage();
         }
         $this->redirect('packing/scan');
@@ -245,7 +256,7 @@ class PackingController extends BaseController
     {
         try {
             $this->db->insert('shipments', [
-                'shipment_no'  => 'SHIP-' . date('Ymd') . '-' . rand(100, 999),
+                'shipment_no'  => \Core\Container::get(\App\Services\DocumentNumber::class)->next('shipments', 'shipment_no', 'SHIP-' . date('Ymd') . '-'),
                 'container_no' => $data['container_no'] ?? '',
                 'invoice_no'   => $data['invoice_no'] ?? '',
                 'qty_cartons'  => (int)($data['qty_cartons'] ?? 0),

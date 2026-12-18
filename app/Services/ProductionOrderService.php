@@ -501,6 +501,39 @@ class ProductionOrderService
             );
         }
 
+        // The production records that point at the order (no foreign keys enforce it)
+        $uses = [
+            'production plans' => ['production_plans', 'po_id'],
+            'cutting plans' => ['cutting_plans', 'order_id'],
+            'wash batches' => ['wash_batches', 'order_id'],
+            'sewing bundle inputs' => ['sewing_inputs', 'order_id'],
+            'packing plans' => ['packing_plans', 'order_id'],
+            'carton bookings' => ['carton_bookings', 'order_id'],
+            'cartons' => ['cartons', 'order_id'],
+            'commercial invoices' => ['commercial_invoices', 'order_id'],
+            'export documents' => ['export_documents', 'order_id'],
+        ];
+        $found = [];
+        foreach ($uses as $label => [$table, $column]) {
+            try {
+                $n = (int) $this->db->query("SELECT COUNT(*) FROM `{$table}` WHERE `{$column}` = ?", [$id])->fetchColumn();
+            } catch (\PDOException $e) {
+                if ($e->getCode() === '42S02') {
+                    continue; // a table this installation does not have
+                }
+                throw $e;
+            }
+            if ($n > 0) {
+                $found[] = "{$n} {$label}";
+            }
+        }
+        if ($found) {
+            throw new \DomainException(
+                'This production order is still used by ' . implode(', ', $found)
+                . '. Remove or change those first, or set the order to Cancelled.'
+            );
+        }
+
         $this->db->delete('order_breakdowns', ['order_id' => $id]);
         $result = $this->db->delete('production_orders', ['po_id' => $id]);
         return $result !== null;

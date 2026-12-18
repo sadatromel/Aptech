@@ -41,7 +41,8 @@ class BundleService
         $this->db->beginTransaction();
         try {
             $payload = [
-                'bundle_number' => $data['bundle_number'],
+                // The number entered, else the next of the day (BD-<date>-NNN)
+                'bundle_number' => trim((string) ($data['bundle_number'] ?? '')) ?: \Core\Container::get(\App\Services\DocumentNumber::class)->next('bundle_generation', 'bundle_number', 'BD-' . date('Ymd') . '-'),
                 'marker_id' => (int)$data['marker_id'],
                 'style_id' => (int)$data['style_id'],
                 'size_name' => $data['size_name'],
@@ -63,7 +64,7 @@ class BundleService
             // Generate bundle pieces
             $quantity = (int)$data['bundle_quantity'];
             for ($i = 1; $i <= $quantity; $i++) {
-                $pieceNumber = $data['bundle_number'] . '-' . str_pad((string)$i, 3, '0', STR_PAD_LEFT);
+                $pieceNumber = $payload['bundle_number'] . '-' . str_pad((string)$i, 3, '0', STR_PAD_LEFT);
                 $this->db->insert('bundle_pieces', [
                     'bundle_id' => $bundleId,
                     'piece_number' => $pieceNumber,

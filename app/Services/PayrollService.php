@@ -40,7 +40,7 @@ class PayrollService
                 $stats = $this->getAttendanceStats($employee['employee_id'], $startDate, $endDate);
 
                 // 2. Calculate Components
-                $salary = $this->calculateSalaryComponents($employee, $stats);
+                $salary = $this->calculateSalaryComponents($employee, $stats, $period);
 
                 // 3. Prepare Data
                 $payrollData = [
@@ -49,6 +49,7 @@ class PayrollService
                     'start_date' => $startDate,
                     'end_date' => $endDate,
                     'payment_date' => $paymentDate,
+                    'pay_date' => $paymentDate, // required column; the employee page lists payslips by it
                     
                     // Base Components from Employee
                     'basic_salary' => $salary['basic'],
@@ -107,22 +108,18 @@ class PayrollService
 
     private function getAttendanceStats($employeeId, $startDate, $endDate): array
     {
-        $sql = "SELECT 
+        // late_minutes and overtime_hours are attendance columns (they were left
+        // out as 0, so overtime was never paid); Late days count as present
+        $sql = "SELECT
                     COUNT(*) as working_days,
-                    SUM(CASE WHEN status = 'Present' THEN 1 ELSE 0 END) as present_days,
+                    SUM(CASE WHEN status IN ('Present', 'Late') THEN 1 ELSE 0 END) as present_days,
                     SUM(CASE WHEN status = 'Absent' THEN 1 ELSE 0 END) as absent_days,
                     SUM(CASE WHEN status = 'Leave' THEN 1 ELSE 0 END) as leave_days,
-                    -- SUM(late_minutes) as total_late_minutes, 
-                    -- SUM(overtime_hours) as total_overtime_hours
-                    0 as total_late_minutes, -- Placeholder if columns missing
-                    0 as total_overtime_hours -- Placeholder if columns missing
-                FROM attendance 
+                    COALESCE(SUM(late_minutes), 0) as total_late_minutes,
+                    COALESCE(SUM(overtime_hours), 0) as total_overtime_hours
+                FROM attendance
                 WHERE employee_id = ? AND date BETWEEN ? AND ?";
-        
-        // Note: The legacy code assumed late_minutes and overtime_hours exist in attendance.
-        // My previous check of attendance table didn't explicitly show them, but I will query carefully.
-        // If they don't exist, I'll default to 0 to avoid crashes.
-        
+
         $stmt = $this->db->query($sql, [$employeeId, $startDate, $endDate]);
         $result = $stmt->fetch(\PDO::FETCH_ASSOC);
 
@@ -135,61 +132,51 @@ class PayrollService
         ];
     }
 
-    private function calculateSalaryComponents(array $employee, array $stats): array
+    /**
+     * A month's pay from the employee's salary structure, attendance and the
+     * HR payroll rules (HR › Payroll Rules):
+     *   earnings   the monthly components, plus overtime and the allowances
+     *              processed for the month that are paid with salary (night,
+     *              tiffin, holiday duty, monthly bill)
+     *   overtime   hours x (basic ÷ divisor) x multiplier (BLA s.108: basic/208 x 2)
+     *   absence    each absent day deducts a day of basic (or gross)
+     *   PF, tax    as the rules set them (0 = none)
+     * Absence is deducted once (earnings are not also cut by days present).
+     */
+    private function calculateSalaryComponents(array $employee, array $stats, string $period = ''): array
     {
-        // 1. Get Base Components
-        $basic = (float)($employee['basic_salary'] ?? 15000); // Default if missing
-        // Legacy fallback logic
-        $house_rent = (float)($employee['house_rent'] ?? 3000);
-        $medical = (float)($employee['medical_allowance'] ?? 1000);
-        $transport = (float)($employee['transport_allowance'] ?? 1500);
-        $food = (float)($employee['food_allowance'] ?? 1000);
-        $other = (float)($employee['other_allowances'] ?? 500);
-
+        $rules = \Core\Container::get(\App\Services\HR\HrRules::class);
+        $basic = (float) ($employee['basic_salary'] ?? 0);
+        $house_rent = (float) ($employee['house_rent'] ?? 0);
+        $medical = (float) ($employee['medical_allowance'] ?? 0);
+        $transport = (float) ($employee['transport_allowance'] ?? 0);
+        $food = (float) ($employee['food_allowance'] ?? 0);
+        $other = (float) ($employee['other_allowances'] ?? 0);
         $gross = $basic + $house_rent + $medical + $transport + $food + $other;
-        
-        // 2. Proration Factors
-        $presentDays = $stats['present'] + $stats['leave']; // Leaves are usually paid
-        // If we strictly follow legacy: "$basic * ($present_days / 30)" - legacy didn't seem to count leave as paid in that specific line?
-        // Legacy: $earned_basic = $basic_salary * ($present_days / 30);
-        // Wait, normally Paid Leave counts as Present for salary. but legacy code used $attendance_data['present_days'].
-        // Let's stick closer to standard: Paid Days = Present + Leave.
-        // But to be safe vs legacy, I'll verify. Legacy: "$earned_basic = $basic_salary * ($present_days / 30);"
-        // It seems strict. I will add leave days to be fair, or user might complain salary is low.
-        $paidDays = $stats['present'] + $stats['leave']; 
-        $proration = min(1, $paidDays / 30); // Cap at 1
 
-        // 3. Earned Amounts
-        $earned_basic = $basic * $proration;
-        $earned_house_rent = $house_rent * $proration;
-        $earned_medical = $medical * $proration;
-        $earned_transport = $transport * $proration;
-        $earned_food = $food * $proration;
-        $earned_other = $other * $proration;
-        
+        $processed = $period !== ''
+            ? \Core\Container::get(\App\Services\HR\PayrollProcessService::class)->salaryAllowances((int) $employee['employee_id'], $period)
+            : 0.0;
+
+        $earned_basic = $basic;
+        $earned_house_rent = $house_rent;
+        $earned_medical = $medical;
+        $earned_transport = $transport;
+        $earned_food = $food;
+        $earned_other = $other + $processed;
         $total_earned = $earned_basic + $earned_house_rent + $earned_medical + $earned_transport + $earned_food + $earned_other;
 
-        // 4. Overtime
-        $hourly_rate = $gross / 240; // 30 days * 8 hours
-        $overtime_rate = $hourly_rate * 1.5;
-        $overtime_amount = $stats['overtime_hours'] * $overtime_rate;
+        $overtime_amount = round((float) $stats['overtime_hours'] * $basic / $rules->num('ot_hour_divisor') * $rules->num('ot_multiplier'), 2);
 
-        // 5. Deductions
-        $daily_rate = $gross / 30;
-        $absent_deduction = $stats['absent'] * $daily_rate;
-        
-        // Late deduction logic from legacy
-        $late_deduction = 0;
-        if ($stats['late_minutes'] > 0) {
-             $late_deduction = min(100, ($stats['late_minutes'] / 60) * $hourly_rate);
-        }
-
-        $provident_fund = $basic * 0.05; // 5% PF
-        $tax_deduction = $total_earned > 20000 ? ($total_earned - 20000) * 0.10 : 0;
+        $wageDays = $rules->num('wage_days_per_month');
+        $absent_deduction = round((float) $stats['absent'] * ($rules->get('absent_deduction_base') === 'gross' ? $gross : $basic) / $wageDays, 2);
+        $hourly_rate = $basic / $rules->num('ot_hour_divisor');
+        $late_deduction = $stats['late_minutes'] > 0 ? min(100, ($stats['late_minutes'] / 60) * $hourly_rate) : 0;
+        $provident_fund = round($basic * $rules->num('provident_fund_percent') / 100, 2);
+        $threshold = $rules->num('monthly_tax_threshold');
+        $tax_deduction = $threshold > 0 && $total_earned > $threshold ? round(($total_earned - $threshold) * $rules->num('monthly_tax_percent') / 100, 2) : 0;
 
         $total_deductions = $absent_deduction + $late_deduction + $provident_fund + $tax_deduction;
-
-        // 6. Net
         $net_salary = $total_earned + $overtime_amount - $total_deductions;
 
         return [
@@ -199,7 +186,7 @@ class PayrollService
             'transport' => $transport,
             'food' => $food,
             'other' => $other,
-            
+
             'earned_basic' => $earned_basic,
             'earned_house_rent' => $earned_house_rent,
             'earned_medical' => $earned_medical,
@@ -207,19 +194,18 @@ class PayrollService
             'earned_food' => $earned_food,
             'earned_other' => $earned_other,
             'total_earned' => $total_earned,
-            
+
             'overtime_amount' => $overtime_amount,
-            
+
             'absent_deduction' => $absent_deduction,
             'late_deduction' => $late_deduction,
             'provident_fund' => $provident_fund,
             'tax_deduction' => $tax_deduction,
             'total_deductions' => $total_deductions,
-            
+
             'net_salary' => $net_salary
         ];
     }
-    
     public function approve(int $id, int $approverId): bool
     {
         $payroll = new Payroll();

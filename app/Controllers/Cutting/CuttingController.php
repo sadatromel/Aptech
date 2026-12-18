@@ -34,7 +34,7 @@ class CuttingController extends BaseController
         // Process POST submissions
         if ($this->request->isPost()) {
             $this->verifyCsrf();
-            $action = $this->request->get('action', '');
+            $action = $this->request->input('action', ''); // the forms post it
 
             if ($action === 'create_plan') {
                 $this->handleCreatePlan();
@@ -260,7 +260,7 @@ class CuttingController extends BaseController
         }
 
         // Render Cutting view
-        $this->view('Cutting/index', [
+        $this->view('cutting/index', [
             'activeTab'       => $tab,
             'plans'           => $plans,
             'markers'         => $markers,
@@ -279,22 +279,44 @@ class CuttingController extends BaseController
         ]);
     }
 
+    /**
+     * Sets an error and redirects to $to when a field the table requires was
+     * left unchosen ($fields: name => what to choose). Returns true if so.
+     */
+    private function missingChoice(array $data, array $fields, string $to): bool
+    {
+        $missing = [];
+        foreach ($fields as $name => $label) {
+            if ((int) ($data[$name] ?? 0) <= 0) {
+                $missing[] = $label;
+            }
+        }
+        if (!$missing) {
+            return false;
+        }
+        $_SESSION['error_message'] = 'Choose ' . implode(' and ', $missing) . '. Nothing was saved.';
+        $this->redirect($to);
+        return true;
+    }
     private function handleCreatePlan(): void
     {
         try {
             $data = $this->request->all();
+            if ($this->missingChoice($data, ['order_id' => 'a production order', 'style_id' => 'a style'], 'cutting/plans')) {
+                return;
+            }
             $this->db->query(
                 "INSERT INTO cutting_plans
                  (plan_number, order_id, style_id, total_quantity, completed_quantity,
                   planned_date, cutting_room_id, marker_efficiency, spreading_method, notes, status, created_by, created_at, updated_at)
                  VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 'planned', ?, NOW(), NOW())",
                 [
-                    $data['plan_number'] ?? ('CP-' . date('Ymd') . '-' . rand(100, 999)),
+                    ($data['plan_number'] ?? '') ?: \Core\Container::get(\App\Services\DocumentNumber::class)->next('cutting_plans', 'plan_number', 'CP-' . date('Ymd') . '-'),
                     (int)($data['order_id'] ?? 0),
                     (int)($data['style_id'] ?? 0),
                     (int)($data['total_quantity'] ?? 0),
                     $data['planned_date'] ?? date('Y-m-d'),
-                    (int)($data['cutting_room_id'] ?? 0),
+                    (int)($data['cutting_room_id'] ?? 0) ?: null,
                     (float)($data['marker_efficiency'] ?? 0),
                     $data['spreading_method'] ?? '',
                     $data['notes'] ?? '',
@@ -312,6 +334,9 @@ class CuttingController extends BaseController
     {
         try {
             $data = $this->request->all();
+            if ($this->missingChoice($data, ['plan_id' => 'a cutting plan', 'style_id' => 'a style'], 'cutting/markers')) {
+                return;
+            }
             $this->db->query(
                 "INSERT INTO markers
                  (marker_number, plan_id, style_id, marker_type, total_pieces,
@@ -319,8 +344,8 @@ class CuttingController extends BaseController
                   created_date, notes, created_by, status)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')",
                 [
-                    $data['marker_number'] ?? ('MK-' . date('Ymd') . '-' . rand(100, 999)),
-                    (int)($data['plan_id'] ?? 0),
+                    ($data['marker_number'] ?? '') ?: \Core\Container::get(\App\Services\DocumentNumber::class)->next('markers', 'marker_number', 'MK-' . date('Ymd') . '-'),
+                    (int)($data['plan_id'] ?? 0) ?: null,
                     (int)($data['style_id'] ?? 0),
                     $data['marker_type'] ?? 'Standard',
                     (int)($data['total_pieces'] ?? 0),
@@ -351,11 +376,11 @@ class CuttingController extends BaseController
                   relaxation_hours, lay_date, notes, status, created_by)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
                 [
-                    $data['lay_number'] ?? ('LAY-' . date('Ymd') . '-' . rand(100, 999)),
-                    (int)($data['plan_id'] ?? 0),
+                    ($data['lay_number'] ?? '') ?: \Core\Container::get(\App\Services\DocumentNumber::class)->next('lay_sheets', 'lay_number', 'LAY-' . date('Ymd') . '-'),
+                    (int)($data['plan_id'] ?? 0) ?: null,
                     (int)($data['style_id'] ?? 0),
                     (int)($data['marker_id'] ?? 0) ?: null,
-                    (int)($data['cutting_room_id'] ?? 0),
+                    (int)($data['cutting_room_id'] ?? 0) ?: null,
                     (int)($data['total_plies'] ?? 0),
                     (float)($data['fabric_width'] ?? 0),
                     (float)($data['lay_length'] ?? 0),
@@ -377,7 +402,10 @@ class CuttingController extends BaseController
     {
         try {
             $data = $this->request->all();
-            $bundleNumber = $data['bundle_number'] ?? ('BD-' . date('Ymd') . '-' . rand(100, 999));
+            if ($this->missingChoice($data, ['marker_id' => 'a marker', 'style_id' => 'a style'], 'cutting/bundles')) {
+                return;
+            }
+            $bundleNumber = ($data['bundle_number'] ?? '') ?: \Core\Container::get(\App\Services\DocumentNumber::class)->next('bundle_generation', 'bundle_number', 'BD-' . date('Ymd') . '-');
             $quantity = (int)($data['bundle_quantity'] ?? 0);
 
             $this->db->beginTransaction();
@@ -396,7 +424,7 @@ class CuttingController extends BaseController
                     $quantity,
                     $data['bundle_type'] ?? 'Standard',
                     $data['generated_date'] ?? date('Y-m-d'),
-                    (int)($data['cutting_room_id'] ?? 0),
+                    (int)($data['cutting_room_id'] ?? 0) ?: null,
                     $data['notes'] ?? '',
                     $quantity,
                     $quantity,
@@ -434,10 +462,10 @@ class CuttingController extends BaseController
                   cut_quantity, defect_quantity, notes, status, created_by)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?)",
                 [
-                    $data['execution_number'] ?? ('EX-' . date('Ymd') . '-' . rand(100, 999)),
-                    (int)($data['plan_id'] ?? 0),
+                    ($data['execution_number'] ?? '') ?: \Core\Container::get(\App\Services\DocumentNumber::class)->next('cutting_executions', 'execution_number', 'EX-' . date('Ymd') . '-'),
+                    (int)($data['plan_id'] ?? 0) ?: null,
                     (int)($data['style_id'] ?? 0),
-                    (int)($data['cutting_room_id'] ?? 0),
+                    (int)($data['cutting_room_id'] ?? 0) ?: null,
                     $data['operator_name'] ?? '',
                     $data['cutting_date'] ?? date('Y-m-d'),
                     $data['start_time'] ?? null,
@@ -465,7 +493,7 @@ class CuttingController extends BaseController
                   operator_name, notes, status, created_by)
                  VALUES (?, ?, ?, ?, ?, ?, ?, 'completed', ?)",
                 [
-                    (int)($data['bundle_id'] ?? 0),
+                    (int)($data['bundle_id'] ?? 0) ?: null,
                     (int)($data['style_id'] ?? 0),
                     $data['size_name'] ?? '',
                     (int)($data['panel_count'] ?? 0),
@@ -492,7 +520,7 @@ class CuttingController extends BaseController
                   printed_date, operator_name, notes, status, created_by)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'printed', ?)",
                 [
-                    (int)($data['bundle_id'] ?? 0),
+                    (int)($data['bundle_id'] ?? 0) ?: null,
                     (int)($data['style_id'] ?? 0),
                     $data['size_name'] ?? '',
                     (int)($data['ticket_count'] ?? 0),
@@ -521,9 +549,9 @@ class CuttingController extends BaseController
                   defect_type, result, notes, created_by)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
-                    (int)($data['plan_id'] ?? 0),
+                    (int)($data['plan_id'] ?? 0) ?: null,
                     (int)($data['style_id'] ?? 0),
-                    (int)($data['cutting_room_id'] ?? 0),
+                    (int)($data['cutting_room_id'] ?? 0) ?: null,
                     $data['inspector_name'] ?? '',
                     $data['inspection_date'] ?? date('Y-m-d'),
                     (int)($data['checked_quantity'] ?? 0),

@@ -1,0 +1,14 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set designation = designation|default({}) %}
+{% set entity = 'Designation' %}
+{% set list_page = {label: 'Employee Designations', url: BASE_URL ~ '/master_library/employee_designations'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ designation.position_id : list_page.url ~ '/create' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('position_name', 'Designation Name', designation.position_name, {required: true, maxlength: 150, col: 'col-md-8'}) }}
+    {{ form.status(designation.status, {col: 'col-md-4'}) }}
+</div>
+{% endblock %}

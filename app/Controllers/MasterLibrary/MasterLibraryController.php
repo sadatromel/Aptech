@@ -10,6 +10,7 @@ class MasterLibraryController extends BaseController
 {
     public function index(): void
     {
+        $this->requirePermission('view_master_library_dashboard');
         $this->view('master_library/dashboard');
     }
 }

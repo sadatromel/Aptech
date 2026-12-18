@@ -16,22 +16,6 @@ class MarkerController extends BaseController
         $this->service = new MarkerService($this->db);
     }
 
-    public function index()
-    {
-        // Dropdown data
-        $orders = $this->db->query("SELECT po.po_id as order_id, po.po_number as order_number, s.style_code, s.style_name FROM production_orders po LEFT JOIN styles s ON po.style_id = s.style_id WHERE po.status IN ('approved', 'planned', 'in_production') ORDER BY po.po_number")->fetchAll();
-        $styles = $this->db->query("SELECT s.style_id, s.style_code, s.style_name FROM styles s WHERE status != 'cancelled' ORDER BY s.style_code")->fetchAll();
-        
-        $data = [
-            'markers' => $this->service->listMarkers(),
-            'stats' => $this->service->getStats(),
-            'orders' => $orders,
-            'styles' => $styles
-        ];
-
-        $this->view('cutting/markers/index', $data);
-    }
-
     public function store()
     {
         $this->verifyCsrf();

@@ -3,35 +3,11 @@
 {% block title %}Production & RMG Stores{% endblock %}
 
 {% block styles %}
-<style>
-    .premium-glass-card {
-        background: rgba(255, 255, 255, 0.85);
-        backdrop-filter: blur(15px);
-        -webkit-backdrop-filter: blur(15px);
-        border: 1px solid rgba(255, 255, 255, 0.4);
-        box-shadow: 0 8px 32px rgba(31, 38, 135, 0.05);
-        border-radius: var(--border-radius);
-    }
-    [data-theme="dark"] .premium-glass-card {
-        background: rgba(30, 41, 59, 0.85);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    }
-    .nav-tabs .nav-link {
-        border: none;
-        color: #718096;
-        font-weight: 600;
-        padding: 12px 20px;
-    }
-    .nav-tabs .nav-link.active {
-        background: transparent;
-        color: var(--primary);
-        border-bottom: 3px solid var(--primary);
-    }
-</style>
+<link rel="stylesheet" href="{{ asset('css/shared/inventory.css') }}">
 {% endblock %}
 
 {% block content %}
+{% import _self as store %}
 <div class="container-fluid py-4">
     <!-- Header -->
     <div class="d-flex justify-content-between align-items-center mb-4">
@@ -86,36 +62,7 @@
             <div class="tab-content" id="productionStoreTabsContent">
                 <!-- Tab 1: Fabric Store -->
                 <div class="tab-pane fade show active" id="fabricContent" role="tabpanel">
-                    <div class="table-responsive">
-                        <table class="table align-middle">
-                            <thead>
-                                <tr>
-                                    <th>Item Code</th>
-                                    <th>Fabric Description</th>
-                                    <th>Category</th>
-                                    <th class="text-end">Current Balance</th>
-                                    <th>UOM</th>
-                                    <th>Lot / Shade Code</th>
-                                    <th>Status</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for fab in fabrics %}
-                                <tr>
-                                    <td class="font-weight-bold text-primary">{{ fab.item_code }}</td>
-                                    <td>{{ fab.item_name }}</td>
-                                    <td>{{ fab.category }}</td>
-                                    <td class="text-end font-weight-bold text-success">{{ fab.stock_qty|default(0)|number_format }}</td>
-                                    <td>{{ fab.unit_of_measure }}</td>
-                                    <td>
-                                        <span class="badge bg-secondary-light text-secondary font-weight-bold">LOT-{{ fab.item_id|default('91') }}-A</span>
-                                    </td>
-                                    <td><span class="badge bg-success rounded-pill">Active</span></td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
+                    {{ store.itemTable(fabrics, 'Fabric', 'No fabrics in the item master (category "Fabric").') }}
                 </div>
 
                 <!-- Tab 2: 4-Point QC Logs -->
@@ -137,7 +84,7 @@
                             <tbody>
                                 {% for ins in inspections %}
                                 <tr>
-                                    <td>{{ ins.date|default('2026-07-12') }}</td>
+                                    <td>{{ ins.date }}</td>
                                     <td class="font-weight-bold text-dark">{{ ins.roll_no }}</td>
                                     <td>{{ ins.item_name }}</td>
                                     <td class="text-end font-weight-bold">{{ ins.length }}</td>
@@ -154,6 +101,8 @@
                                         {% endif %}
                                     </td>
                                 </tr>
+                                {% else %}
+                                <tr><td colspan="8" class="text-center text-muted py-4">No roll inspections yet. Use Log Inspection to add one.</td></tr>
                                 {% endfor %}
                             </tbody>
                         </table>
@@ -162,148 +111,108 @@
 
                 <!-- Tab 3: Trims & Accessories -->
                 <div class="tab-pane fade" id="trimsContent" role="tabpanel">
-                    <div class="table-responsive">
-                        <table class="table align-middle">
-                            <thead>
-                                <tr>
-                                    <th>Item Code</th>
-                                    <th>Trims/Accessories Description</th>
-                                    <th>Category</th>
-                                    <th class="text-end">In Stock</th>
-                                    <th>UOM</th>
-                                    <th>Status</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for trim in trims %}
-                                <tr>
-                                    <td class="font-weight-bold text-primary">{{ trim.item_code }}</td>
-                                    <td>{{ trim.item_name }}</td>
-                                    <td>{{ trim.category }}</td>
-                                    <td class="text-end font-weight-bold text-success">{{ trim.stock_qty|default(0)|number_format }}</td>
-                                    <td>{{ trim.unit_of_measure }}</td>
-                                    <td><span class="badge bg-success rounded-pill">Active</span></td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
+                    {{ store.itemTable(trims, 'Trims / Accessories', 'No trims or accessories in the item master (category "Trims" or "Accessories").') }}
                 </div>
 
                 <!-- Tab 4: Chemical Store -->
                 <div class="tab-pane fade" id="chemicalsContent" role="tabpanel">
-                    <div class="table-responsive">
-                        <table class="table align-middle">
-                            <thead>
-                                <tr>
-                                    <th>Chemical Code</th>
-                                    <th>Chemical / Dye Name</th>
-                                    <th class="text-end">Balance In Stock</th>
-                                    <th>UOM</th>
-                                    <th>Status</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for chm in chemicals %}
-                                <tr>
-                                    <td class="font-weight-bold text-primary">{{ chm.item_code }}</td>
-                                    <td>{{ chm.item_name }}</td>
-                                    <td class="text-end font-weight-bold text-success">{{ chm.stock_qty|default(0)|number_format }}</td>
-                                    <td>{{ chm.unit_of_measure }}</td>
-                                    <td><span class="badge bg-success rounded-pill">Active</span></td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
+                    {{ store.itemTable(chemicals, 'Chemical / Dye', 'No chemicals in the item master (category "Chemical").') }}
                 </div>
 
                 <!-- Tab 5: Spare Parts -->
                 <div class="tab-pane fade" id="sparepartsContent" role="tabpanel">
-                    <div class="table-responsive">
-                        <table class="table align-middle">
-                            <thead>
-                                <tr>
-                                    <th>Parts Code</th>
-                                    <th>Machine Spare Part Name</th>
-                                    <th class="text-end">Balance In Stock</th>
-                                    <th>UOM</th>
-                                    <th>Status</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for part in spareParts %}
-                                <tr>
-                                    <td class="font-weight-bold text-primary">{{ part.item_code }}</td>
-                                    <td>{{ part.item_name }}</td>
-                                    <td class="text-end font-weight-bold text-success">{{ part.stock_qty|default(0)|number_format }}</td>
-                                    <td>{{ part.unit_of_measure }}</td>
-                                    <td><span class="badge bg-success rounded-pill">Active</span></td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
+                    {{ store.itemTable(spareParts, 'Machine Spare Part', 'No spare parts in the item master (category "Spare Parts").') }}
                 </div>
 
                 <!-- Tab 6: WIP & Leftovers -->
                 <div class="tab-pane fade" id="wipContent" role="tabpanel">
-                    <div class="row">
-                        <!-- WIP Stores Column -->
-                        <div class="col-lg-6 border-end pr-lg-4">
-                            <h5 class="font-weight-bold mb-3"><i class="fas fa-industry me-2 text-primary"></i>Active Manufacturing Store WIP</h5>
-                            <table class="table align-middle">
-                                <thead>
-                                    <tr>
-                                        <th>Production Stage</th>
-                                        <th>Style/Order No</th>
-                                        <th class="text-end">Input Qty</th>
-                                        <th class="text-end">WIP Qty</th>
-                                        <th>Status/Location</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for wip in wipLogs %}
-                                    <tr>
-                                        <td class="font-weight-bold">{{ wip.stage }}</td>
-                                        <td>{{ wip.style }}</td>
-                                        <td class="text-end">{{ wip.input_qty|number_format }}</td>
-                                        <td class="text-end text-warning font-weight-bold">{{ wip.wip_qty|number_format }}</td>
-                                        <td><span class="badge {% if wip.wip_qty == 0 %}bg-success{% else %}bg-warning{% endif %} rounded-pill">{{ wip.balance }}</span></td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
+                    <h5 class="font-weight-bold mb-1"><i class="fas fa-industry me-2 text-primary"></i>Work in Progress by Style</h5>
+                    <p class="text-muted small mb-3">From what cutting, sewing, washing and finishing have recorded. Waiting = cut but not yet input to sewing; on lines = input to sewing (incl. washing) but not yet received in finishing; in finishing = received but not yet packed.</p>
+                    <div class="table-responsive mb-4">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr class="text-muted">
+                                    <th>Style</th>
+                                    <th class="text-end">Ordered</th>
+                                    <th class="text-end">Cut</th>
+                                    <th class="text-end">Sewing Input</th>
+                                    <th class="text-end">Washed</th>
+                                    <th class="text-end">Finishing Recv.</th>
+                                    <th class="text-end">Packed</th>
+                                    <th class="text-end text-warning">Waiting at Cutting</th>
+                                    <th class="text-end text-warning">On Lines</th>
+                                    <th class="text-end text-warning">In Finishing</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for wip in wipLogs %}
+                                <tr>
+                                    <td><span class="fw-bold">{{ wip.style_code }}</span><div class="small text-muted">{{ wip.style_name }}{{ wip.buyer_name ? ' · ' ~ wip.buyer_name }}</div></td>
+                                    <td class="text-end">{{ wip.ordered|number_format }}</td>
+                                    <td class="text-end">{{ wip.cut|number_format }}</td>
+                                    <td class="text-end">{{ wip.sewing_input|number_format }}</td>
+                                    <td class="text-end">{{ wip.washed|number_format }}</td>
+                                    <td class="text-end">{{ wip.finishing_received|number_format }}</td>
+                                    <td class="text-end fw-bold text-success">{{ wip.packed|number_format }}</td>
+                                    <td class="text-end fw-bold">{{ wip.wip_cutting|number_format }}</td>
+                                    <td class="text-end fw-bold">{{ wip.wip_sewing|number_format }}</td>
+                                    <td class="text-end fw-bold">{{ wip.wip_finishing|number_format }}</td>
+                                </tr>
+                                {% else %}
+                                <tr><td colspan="10" class="text-center text-muted py-3">No production recorded yet.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
 
-                        <!-- Leftovers Fabric Column -->
-                        <div class="col-lg-6 ps-lg-4">
-                            <h5 class="font-weight-bold mb-3 text-success"><i class="fas fa-trash-restore-alt me-2"></i>Leftover & Scrap Fabric Register</h5>
-                            <table class="table align-middle">
-                                <thead>
-                                    <tr>
-                                        <th>Date</th>
-                                        <th>Style</th>
-                                        <th>Buyer</th>
-                                        <th>Fabric details</th>
-                                        <th class="text-end">Qty Leftover</th>
-                                        <th>Bin Location</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for left in leftovers %}
-                                    <tr>
-                                        <td>{{ left.date }}</td>
-                                        <td class="font-weight-bold">{{ left.style }}</td>
-                                        <td>{{ left.buyer }}</td>
-                                        <td>{{ left.fabric_type }}</td>
-                                        <td class="text-end font-weight-bold text-success">{{ left.qty_left }} {{ left.unit }}</td>
-                                        <td><span class="badge bg-secondary">{{ left.store_bin }}</span></td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h5 class="font-weight-bold mb-0 text-success"><i class="fas fa-trash-restore-alt me-2"></i>Leftover & Scrap Fabric Register</h5>
+                        <button class="btn btn-sm btn-outline-success rounded-pill" data-bs-toggle="modal" data-bs-target="#leftoverModal"><i class="fas fa-plus me-1"></i>Record Leftover</button>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr class="text-muted">
+                                    <th>Date</th>
+                                    <th>Order / Style</th>
+                                    <th>Buyer</th>
+                                    <th>Fabric</th>
+                                    <th class="text-end">Quantity</th>
+                                    <th>Bin</th>
+                                    <th>Status</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for left in leftovers %}
+                                <tr>
+                                    <td>{{ left.record_date|date('d-M-Y') }}</td>
+                                    <td class="fw-bold">{{ left.po_number ?: '-' }}<div class="small text-muted">{{ left.style_code }}</div></td>
+                                    <td>{{ left.buyer_name ?: '-' }}</td>
+                                    <td>{{ left.fabric_description }} <span class="badge bg-light text-dark">{{ left.kind }}</span></td>
+                                    <td class="text-end fw-bold">{{ left.quantity|number_format(2) }} {{ left.unit }}</td>
+                                    <td>{{ left.store_bin ?: '-' }}</td>
+                                    <td>
+                                        {% set badge = {'in_store': 'bg-info text-dark', 'reused': 'bg-success', 'sold': 'bg-primary', 'disposed': 'bg-secondary'} %}
+                                        <span class="badge {{ badge[left.status] }}">{{ left.status|replace({'_': ' '})|capitalize }}</span>
+                                        {% if left.sale_amount %}<div class="small text-muted">{{ left.sale_amount|number_format(2) }} · {{ left.voucher_number }}</div>{% endif %}
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        {% if left.status == 'in_store' %}
+                                        <form action="{{ BASE_URL }}/inventory/production/leftover/{{ left.leftover_id }}" method="POST" class="d-inline-flex gap-1">
+                                            {{ csrf_field()|raw }}
+                                            <button type="submit" name="status" value="reused" class="btn btn-sm btn-outline-success" title="Reused in production">Reused</button>
+                                            <button type="submit" name="status" value="disposed" class="btn btn-sm btn-outline-secondary" data-confirm="Mark as disposed?">Disposed</button>
+                                        </form>
+                                        <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#leftoverSaleModal" data-action="{{ BASE_URL }}/inventory/production/leftover/{{ left.leftover_id }}">Sold</button>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% else %}
+                                <tr><td colspan="8" class="text-center text-muted py-3">No leftover fabric recorded.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
                     </div>
                 </div>
             </div>
@@ -360,4 +269,145 @@
     </div>
 </div>
 
+
+<!-- Modal: Record leftover fabric -->
+<div class="modal fade" id="leftoverModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form action="{{ BASE_URL }}/inventory/production/leftover" method="POST" class="modal-content">
+            {{ csrf_field()|raw }}
+            <div class="modal-header">
+                <h5 class="modal-title font-weight-bold">Record Leftover / Scrap Fabric</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-2">
+                    <div class="col-6 mb-3">
+                        <label class="form-label fw-bold">Date</label>
+                        <input type="date" class="form-control" name="record_date" value="{{ today }}" required>
+                    </div>
+                    <div class="col-6 mb-3">
+                        <label class="form-label fw-bold">Kind</label>
+                        <select class="form-select" name="kind"><option value="leftover">Leftover (reusable)</option><option value="scrap">Scrap</option></select>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Production Order</label>
+                    <select class="form-select" name="po_id">
+                        <option value="">-- None --</option>
+                        {% for po in productionOrders %}
+                        <option value="{{ po.po_id }}">{{ po.po_number }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Style (if no order)</label>
+                    <select class="form-select" name="style_id">
+                        <option value="">-- None --</option>
+                        {% for s in styles %}
+                        <option value="{{ s.style_id }}">{{ s.style_code }} {{ s.style_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Fabric Item</label>
+                    <select class="form-select" name="item_id">
+                        <option value="">-- Not in the item master --</option>
+                        {% for item in itemsDropdown %}
+                        <option value="{{ item.item_id }}">{{ item.item_code }} - {{ item.item_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Description <span class="text-muted fw-normal">(if no item chosen)</span></label>
+                    <input type="text" class="form-control" name="fabric_description" maxlength="150" placeholder="e.g. Denim 12oz, indigo">
+                </div>
+                <div class="row g-2">
+                    <div class="col-4 mb-3"><label class="form-label fw-bold">Quantity</label><input type="number" step="0.01" min="0.01" class="form-control" name="quantity" required></div>
+                    <div class="col-4 mb-3"><label class="form-label fw-bold">Unit</label><input type="text" class="form-control" name="unit" value="Yds" maxlength="20"></div>
+                    <div class="col-4 mb-3"><label class="form-label fw-bold">Bin</label><input type="text" class="form-control" name="store_bin" maxlength="50"></div>
+                </div>
+                <div class="mb-3"><label class="form-label fw-bold">Remarks</label><input type="text" class="form-control" name="remarks" maxlength="255"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary rounded-pill" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-success rounded-pill px-4">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Sell leftover fabric -->
+<div class="modal fade" id="leftoverSaleModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form method="POST" id="leftoverSaleForm" class="modal-content">
+            {{ csrf_field()|raw }}
+            <input type="hidden" name="status" value="sold">
+            <div class="modal-header">
+                <h5 class="modal-title font-weight-bold">Sell Leftover / Scrap</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted">A sale amount is posted as a Receipt voucher to scrap sales income (4300).</p>
+                <div class="mb-3"><label class="form-label fw-bold">Sale Amount</label><input type="number" step="0.01" min="0" class="form-control" name="sale_amount" required></div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Received Into</label>
+                    <select class="form-select" name="account_id">
+                        {% for acc in cashBankAccounts %}
+                        <option value="{{ acc.account_id }}">{{ acc.account_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary rounded-pill" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary rounded-pill px-4">Record Sale</button>
+            </div>
+        </form>
+    </div>
+</div>
 {% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('js/pages/inventory/production_store.js') }}"></script>
+<script src="{{ asset('js/shared/confirm-submit.js') }}"></script>
+<script src="{{ asset('js/shared/tab-from-hash.js') }}"></script>
+{% endblock %}
+
+{% macro itemTable(items, label, emptyText) %}
+<div class="table-responsive">
+    <table class="table align-middle">
+        <thead>
+            <tr>
+                <th>Item Code</th>
+                <th>{{ label }}</th>
+                <th>Category</th>
+                <th class="text-end">In Stock (all stores)</th>
+                <th>UOM</th>
+                <th class="text-end">Reorder Level</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for it in items %}
+            {% set low = it.min_stock_level > 0 and it.stock_qty <= it.min_stock_level %}
+            <tr>
+                <td class="font-weight-bold text-primary">{{ it.item_code }}</td>
+                <td>{{ it.item_name }}</td>
+                <td>{{ it.category }}</td>
+                <td class="text-end font-weight-bold {{ it.stock_qty <= 0 ? 'text-danger' : (low ? 'text-warning' : 'text-success') }}">{{ it.stock_qty|number_format(2) }}</td>
+                <td>{{ it.unit_of_measure }}</td>
+                <td class="text-end">{{ it.min_stock_level > 0 ? it.min_stock_level|number_format(2) : '-' }}</td>
+                <td>
+                    {% if it.status != 'active' %}<span class="badge bg-secondary rounded-pill">Inactive</span>
+                    {% elseif it.stock_qty <= 0 %}<span class="badge bg-danger rounded-pill">Out of stock</span>
+                    {% elseif low %}<span class="badge bg-warning text-dark rounded-pill">Reorder</span>
+                    {% else %}<span class="badge bg-success rounded-pill">In stock</span>{% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="text-center text-muted py-4">{{ emptyText }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endmacro %}

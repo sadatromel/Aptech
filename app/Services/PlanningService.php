@@ -59,10 +59,13 @@ class PlanningService
     public function createPlan(array $data): int
     {
         $planData = [
-            'plan_number' => $this->generatePlanNumber(),
-            'style_id' => $data['style_id'],
-            'line_id' => $data['line_id'],
+            'plan_number' => !empty($data['plan_code']) ? $data['plan_code'] : $this->generatePlanNumber(),
+            'style_id' => (int) $data['style_id'],
+            'line_id' => (int) $data['line_id'],
+            'po_id' => !empty($data['order_id']) ? (int) $data['order_id'] : null,
             'planned_date' => $data['planned_date'],
+            'start_date' => $data['start_date'] ?? $data['planned_date'],
+            'end_date' => !empty($data['end_date']) ? $data['end_date'] : null,
             'quantity' => $data['quantity'],
             'completed_quantity' => 0,
             'status' => 'planned',
@@ -71,7 +74,7 @@ class PlanningService
             'created_at' => date('Y-m-d H:i:s')
         ];
 
-        return $this->db->insert('production_plans', $planData)->rowCount();
+        return $this->db->insert('production_plans', $planData);  // the new plan's id
     }
 
     public function updatePlan(int $planId, array $data): bool
@@ -161,6 +164,7 @@ class PlanningService
 
         $lines = $this->db->select('production_lines', [
             'line_id' => 'production_line_id',
+            'line_name' => 'line_name',
             'name' => 'line_name',
             'daily_capacity' => 'capacity_per_day'
         ], [
@@ -168,9 +172,19 @@ class PlanningService
             'ORDER' => ['line_name' => 'ASC']
         ]);
 
+        // Production orders a plan can be linked to (optional on the create form)
+        $orders = $this->db->select('production_orders', [
+            'id' => 'po_id',
+            'order_number' => 'order_number'
+        ], [
+            'status[!]' => 'cancelled',
+            'ORDER' => ['po_id' => 'DESC']
+        ]);
+
         return [
             'styles' => $styles,
-            'lines' => $lines
+            'lines' => $lines,
+            'orders' => $orders
         ];
     }
 

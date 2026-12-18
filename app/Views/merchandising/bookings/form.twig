@@ -1,0 +1,235 @@
+{% extends 'layouts/app.twig' %}
+{% import 'merchandising/bookings/_macros.twig' as m %}
+
+{% set editing = booking is not null %}
+{% block title %}{{ editing ? 'Edit ' ~ booking.booking_no : 'New ' ~ types[type] ~ ' Booking' }}{% endblock %}
+
+{% macro itemSelect(items, name, selected) %}
+    <select name="{{ name }}" class="form-select form-select-sm" title="Inventory item: receipts of this line go into its stock">
+        <option value="">Not stocked</option>
+        {% for i in items %}<option value="{{ i.item_id }}" {{ selected == i.item_id ? 'selected' }}>{{ i.item_code }} - {{ i.item_name }}</option>{% endfor %}
+    </select>
+{% endmacro %}
+
+{% block content %}
+{% import _self as f %}
+<div class="container-fluid px-4">
+    <div class="d-flex justify-content-between flex-wrap align-items-center mt-4 mb-4">
+        <div>
+            <h1 class="h3 mb-2">{{ editing ? 'Edit booking ' ~ booking.booking_no : 'New ' ~ types[type]|lower ~ ' booking' }}</h1>
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/merchandising">Merchandising</a></li>
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/merchandising/bookings">Fabric & Trims Booking</a></li>
+                <li class="breadcrumb-item active">{{ editing ? booking.booking_no : 'New' }}</li>
+            </ol>
+        </div>
+    </div>
+
+    {% if not editing %}
+    {# Step 1: what is being booked; changing any of these reloads the proposal #}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <form method="GET" class="row g-3 align-items-end" id="pickForm">
+                <div class="col-md-3">
+                    <label class="form-label">Booking type</label>
+                    <select name="type" class="form-select" onchange="this.form.submit()">
+                        {% for k, label in types %}<option value="{{ k }}" {{ type == k ? 'selected' }}>{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label">Production order</label>
+                    <select name="po_id" class="form-select" onchange="this.form.submit()" required>
+                        <option value="">Choose the order</option>
+                        {% for o in orders %}
+                        <option value="{{ o.po_id }}" {{ order and order.po_id == o.po_id ? 'selected' }}>{{ o.po_number }} · {{ o.style_code ?: 'no style' }} · {{ o.buyer_name ?: 'no buyer' }} · {{ o.order_qty|number_format }} pcs</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Supplier</label>
+                    <select name="vendor_id" class="form-select" onchange="this.form.submit()">
+                        <option value="">Choose the supplier</option>
+                        {% for v in vendors %}<option value="{{ v.vendor_id }}" {{ vendor_id == v.vendor_id ? 'selected' }}>{{ v.vendor_name }}{{ v.vendor_type ? ' (' ~ v.vendor_type ~ ')' }}</option>{% endfor %}
+                    </select>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if order %}
+    <form action="{{ BASE_URL }}/merchandising/bookings{{ editing ? '/' ~ booking.booking_id }}" method="POST" id="bookingForm"
+          data-json-form data-id-key="booking_id" data-redirect="{{ BASE_URL }}/merchandising/bookings/{id}">
+        {{ csrf_field() | raw }}
+        <input type="hidden" name="booking_type" value="{{ type }}">
+        <input type="hidden" name="po_id" value="{{ order.po_id }}">
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <div class="text-muted small">Order</div>
+                        <div class="fw-bold">{{ order.po_number }} · {{ order.order_qty|number_format }} pcs</div>
+                        <div class="small text-muted">{{ order.style_code }} {{ order.style_name }}{{ order.buyer_name ? ' · ' ~ order.buyer_name }}{{ order.ex_factory_date ? ' · ex-factory ' ~ order.ex_factory_date|date('d-M-Y') }}</div>
+                        <div class="small mt-1">
+                            {% if costing %}<i class="fas fa-calculator text-success me-1"></i>Lines proposed from bulk costing #{{ costing.costing_id }} ({{ costing.status }})
+                            {% else %}<i class="fas fa-info-circle text-warning me-1"></i>No bulk costing names this order: lines come from the style's BOM, or add them yourself{% endif %}
+                        </div>
+                    </div>
+                    {% if editing %}
+                    <div class="col-md-2">
+                        <label class="form-label small">Supplier</label>
+                        <select name="vendor_id" class="form-select form-select-sm" required>
+                            {% for v in vendors %}<option value="{{ v.vendor_id }}" {{ vendor_id == v.vendor_id ? 'selected' }}>{{ v.vendor_name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    {% else %}
+                    <input type="hidden" name="vendor_id" value="{{ vendor_id ?: '' }}">
+                    {% endif %}
+                    <div class="col-md-2">
+                        <label class="form-label small">Booking date</label>
+                        <input type="date" name="booking_date" class="form-control form-control-sm" value="{{ editing ? booking.booking_date : today }}" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small">Delivery by</label>
+                        <input type="date" name="delivery_date" class="form-control form-control-sm" value="{{ editing ? booking.delivery_date }}">
+                    </div>
+                    <div class="col-md-{{ editing ? 2 : 4 }}">
+                        <label class="form-label small">Currency</label>
+                        <input type="text" name="currency" class="form-control form-control-sm" value="{{ currency }}" maxlength="10">
+                    </div>
+                </div>
+                {% if not editing and not vendor_id %}
+                <div class="alert alert-warning small mt-3 mb-0"><i class="fas fa-truck me-1"></i>Choose the supplier above. Lines the costing names for that supplier are ticked for you.</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h6 class="mb-0">Lines <small class="text-muted">required = garments × consumption × (1 + wastage %)</small></h6>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="addLine"><i class="fas fa-plus me-1"></i>Add a line</button>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0" id="linesTable">
+                    <thead class="table-light small text-muted">
+                        <tr>
+                            <th class="ps-3" style="width:30px"></th>
+                            <th style="min-width:220px">Item</th>
+                            <th style="width:90px">Colour</th>
+                            <th style="width:90px">Garments</th>
+                            <th style="width:90px">Cons./pc</th>
+                            <th style="width:75px">Wastage %</th>
+                            <th class="text-end" style="width:90px">Required</th>
+                            <th style="width:100px">Book qty</th>
+                            <th style="width:70px">UOM</th>
+                            <th style="width:90px">Unit price</th>
+                            <th class="text-end" style="width:100px">Amount</th>
+                            <th style="min-width:150px">Inventory item</th>
+                            <th style="width:30px"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for l in lines %}
+                        {% set n = loop.index0 %}
+                        <tr class="line {{ l.selected ? '' : 'table-secondary text-muted' }}">
+                            <td class="ps-3">
+                                <input type="hidden" name="lines[{{ n }}][selected]" value="0">
+                                <input type="checkbox" class="form-check-input pick" name="lines[{{ n }}][selected]" value="1" {{ l.selected ? 'checked' }}>
+                                <input type="hidden" name="lines[{{ n }}][source]" value="{{ l.source }}">
+                                <input type="hidden" name="lines[{{ n }}][source_id]" value="{{ l.source_id }}">
+                            </td>
+                            <td>
+                                {% if l.source == 'manual' %}
+                                <input type="text" name="lines[{{ n }}][description]" class="form-control form-control-sm" value="{{ l.description }}" maxlength="255">
+                                <input type="text" name="lines[{{ n }}][item_ref]" class="form-control form-control-sm mt-1" value="{{ l.item_ref }}" placeholder="Ref / article" maxlength="100">
+                                {% else %}
+                                <input type="hidden" name="lines[{{ n }}][description]" value="{{ l.description }}">
+                                <input type="hidden" name="lines[{{ n }}][item_ref]" value="{{ l.item_ref }}">
+                                <div class="small fw-bold">{{ l.description }}</div>
+                                <div class="small text-muted">
+                                    {{ l.item_ref }}{{ l.item_ref and l.supplier ? ' · ' }}{{ l.supplier }}
+                                    {% if l.balance_qty is not null and l.booked_qty > 0 %}· needs {{ m.qty(l.required_qty) }}, {{ m.qty(l.booked_qty) }} booked already{% endif %}
+                                </div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if l.source == 'manual' %}<input type="text" name="lines[{{ n }}][color]" class="form-control form-control-sm" value="{{ l.color }}" maxlength="50">
+                                {% else %}<input type="hidden" name="lines[{{ n }}][color]" value="{{ l.color }}"><span class="small">{{ l.color ?: 'All' }}</span>{% endif %}
+                            </td>
+                            <td><input type="number" step="any" min="0" name="lines[{{ n }}][gmts_qty]" class="form-control form-control-sm calc gmts" value="{{ l.gmts_for_line }}"></td>
+                            <td><input type="number" step="any" min="0" name="lines[{{ n }}][consumption]" class="form-control form-control-sm calc cons" value="{{ l.consumption + 0 }}"></td>
+                            <td><input type="number" step="any" min="0" max="100" name="lines[{{ n }}][wastage_pct]" class="form-control form-control-sm calc wastage" value="{{ (l.wastage_pct ?? 0) + 0 }}"></td>
+                            <td class="text-end small required">-</td>
+                            <td><input type="number" step="any" min="0" name="lines[{{ n }}][booked_qty]" class="form-control form-control-sm calc booked" value="{{ l.book_qty + 0 }}" {{ editing ? 'data-touched="1"' }}></td>
+                            <td><input type="text" name="lines[{{ n }}][uom]" class="form-control form-control-sm" value="{{ l.uom }}" maxlength="20"></td>
+                            <td><input type="number" step="any" min="0" name="lines[{{ n }}][unit_price]" class="form-control form-control-sm calc price" value="{{ l.unit_price + 0 }}"></td>
+                            <td class="text-end small amount">-</td>
+                            <td>{{ f.itemSelect(items, 'lines[' ~ n ~ '][item_id]', l.item_id ?? null) }}</td>
+                            <td>{% if l.source == 'manual' %}<button type="button" class="btn btn-link text-danger p-0 remove" title="Remove"><i class="fas fa-times"></i></button>{% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr class="fw-bold">
+                            <td colspan="10" class="text-end">Total</td>
+                            <td class="text-end" id="grandTotal">0.00</td>
+                            <td colspan="2"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+            {% if lines is empty %}
+            <div class="card-body text-muted small border-top" id="noLines">
+                {% if editing %}No lines.{% else %}Nothing left to book: every {{ types[type]|lower }} line of this order's {{ costing ? 'costing' : 'BOM' }} is booked already, or there is none. Add lines yourself if more is needed.{% endif %}
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <label class="form-label small">Remarks for the supplier</label>
+                <textarea name="remarks" class="form-control" rows="2">{{ editing ? booking.remarks }}</textarea>
+            </div>
+        </div>
+
+        <div class="d-flex gap-2 mb-5">
+            <button type="submit" class="btn btn-primary px-4" {{ not editing and not vendor_id ? 'disabled' }}>{{ editing ? 'Save changes' : 'Save draft booking' }}</button>
+            <a href="{{ BASE_URL }}/merchandising/bookings{{ editing ? '/' ~ booking.booking_id }}" class="btn btn-light">Cancel</a>
+        </div>
+    </form>
+
+    <template id="lineTemplate">
+        <tr class="line">
+            <td class="ps-3">
+                <input type="hidden" name="lines[__N__][selected]" value="0">
+                <input type="checkbox" class="form-check-input pick" name="lines[__N__][selected]" value="1" checked>
+                <input type="hidden" name="lines[__N__][source]" value="manual">
+            </td>
+            <td>
+                <input type="text" name="lines[__N__][description]" class="form-control form-control-sm" placeholder="What is booked" maxlength="255">
+                <input type="text" name="lines[__N__][item_ref]" class="form-control form-control-sm mt-1" placeholder="Ref / article" maxlength="100">
+            </td>
+            <td><input type="text" name="lines[__N__][color]" class="form-control form-control-sm" maxlength="50"></td>
+            <td><input type="number" step="any" min="0" name="lines[__N__][gmts_qty]" class="form-control form-control-sm calc gmts" value="{{ order.order_qty }}"></td>
+            <td><input type="number" step="any" min="0" name="lines[__N__][consumption]" class="form-control form-control-sm calc cons"></td>
+            <td><input type="number" step="any" min="0" max="100" name="lines[__N__][wastage_pct]" class="form-control form-control-sm calc wastage" value="0"></td>
+            <td class="text-end small required">-</td>
+            <td><input type="number" step="any" min="0" name="lines[__N__][booked_qty]" class="form-control form-control-sm calc booked"></td>
+            <td><input type="text" name="lines[__N__][uom]" class="form-control form-control-sm" maxlength="20"></td>
+            <td><input type="number" step="any" min="0" name="lines[__N__][unit_price]" class="form-control form-control-sm calc price" value="0"></td>
+            <td class="text-end small amount">-</td>
+            <td>{{ f.itemSelect(items, 'lines[__N__][item_id]', null) }}</td>
+            <td><button type="button" class="btn btn-link text-danger p-0 remove" title="Remove"><i class="fas fa-times"></i></button></td>
+        </tr>
+    </template>
+    {% elseif not editing %}
+    <div class="text-center text-muted py-5"><i class="fas fa-hand-point-up fa-2x mb-3 d-block"></i>Choose the production order to see what it still needs.</div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('js/shared/json-form.js') }}"></script>
+<script src="{{ asset('js/pages/merchandising/bookings/form.js') }}"></script>
+{% endblock %}

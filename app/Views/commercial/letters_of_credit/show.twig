@@ -1,0 +1,324 @@
+{% extends "layouts/app.twig" %}
+{% import 'commercial/letters_of_credit/_macros.twig' as m %}
+
+{% block title %}L/C {{ lc.lc_number }}{% endblock %}
+
+{% block content %}
+{% set live = lc.status in ['active', 'amendment', 'fully_negotiated'] %}
+{% set drawable = lc.status in ['active', 'amendment'] %}
+{% set expired = live and lc.expiry_date and lc.expiry_date < today %}
+<div class="container-fluid px-4 py-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom">
+        <div>
+            <h1 class="h3 fw-bold mb-1">{{ lc.lc_number }} {{ m.type(lc.lc_type) }} {{ m.status(lc.status) }}</h1>
+            <ol class="breadcrumb mb-0 small">
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/commercial/letters-of-credit">Letters of Credit</a></li>
+                {% if lc.is_btb and lc.master %}<li class="breadcrumb-item"><a href="{{ BASE_URL }}/commercial/letters-of-credit/{{ lc.master.lc_id }}">{{ lc.master.lc_number }}</a></li>{% endif %}
+                <li class="breadcrumb-item active">{{ lc.lc_number }}</li>
+            </ol>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% if not lc.is_btb and live and can.create %}
+            <a href="{{ BASE_URL }}/commercial/letters-of-credit/btb/create?master_id={{ lc.lc_id }}" class="btn btn-primary btn-sm"><i class="fas fa-link me-1"></i>Open back-to-back L/C</a>
+            {% endif %}
+            {% if lc.is_btb and drawable and can.edit and lc.undrawn > 0 %}
+            <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#billModal"><i class="fas fa-file-invoice me-1"></i>Record bill</button>
+            {% endif %}
+            {% if live and can.edit %}
+            <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#amendModal"><i class="fas fa-pen me-1"></i>Amend</button>
+            <button class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#cancelModal"><i class="fas fa-ban me-1"></i>Cancel</button>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if lc.status == 'cancelled' %}
+    <div class="alert alert-danger small"><i class="fas fa-ban me-1"></i>Cancelled {{ lc.cancelled_at ? lc.cancelled_at|date('d-M-Y') }}: {{ lc.cancel_reason }}</div>
+    {% elseif expired %}
+    <div class="alert alert-warning small"><i class="fas fa-exclamation-triangle me-1"></i>The expiry date {{ lc.expiry_date|date('d-M-Y') }} has passed. Amend it if the bank extended it.</div>
+    {% endif %}
+
+    <div class="row g-3 mb-4">
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body small">
+                {% if lc.is_btb %}
+                    <div class="text-muted">Supplier (beneficiary)</div>
+                    <div class="fw-bold fs-6">{{ lc.vendor_name }}</div>
+                    <div class="text-muted mt-2">Against export L/C</div>
+                    <div class="fw-bold">{% if lc.master %}<a href="{{ BASE_URL }}/commercial/letters-of-credit/{{ lc.master.lc_id }}" class="text-decoration-none">{{ lc.master.lc_number }}</a> · {{ lc.buyer_name }}{% else %}-{% endif %}</div>
+                    {% if lc.pi_number %}<div class="mt-2"><span class="text-muted">Proforma invoice:</span> {{ lc.pi_number }}</div>{% endif %}
+                {% else %}
+                    <div class="text-muted">Buyer</div>
+                    <div class="fw-bold fs-6">{{ lc.buyer_name ?: '-' }}</div>
+                    <div class="mt-2"><span class="text-muted">Type:</span> {{ types[lc.lc_type] ?? lc.lc_type }}</div>
+                {% endif %}
+                <div class="mt-2"><span class="text-muted">{{ lc.is_btb ? 'Opening bank (ours)' : 'Issuing bank' }}:</span> {{ lc.opening_bank ?: '-' }}</div>
+                <div><span class="text-muted">{{ lc.is_btb ? "Supplier's bank" : 'Advising / lien bank' }}:</span> {{ lc.advising_bank ?: '-' }}</div>
+            </div></div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body small">
+                <div class="d-flex justify-content-between"><span class="text-muted">Amount</span><span class="fw-bold fs-6">{{ lc.currency }} {{ lc.lc_amount|number_format(2) }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Issued</span><span>{{ lc.issue_date ? lc.issue_date|date('d-M-Y') : '-' }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Last shipment</span><span>{{ lc.shipment_date ? lc.shipment_date|date('d-M-Y') : '-' }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Expiry</span><span class="{{ expired ? 'text-danger fw-bold' }}">{{ lc.expiry_date ? lc.expiry_date|date('d-M-Y') : '-' }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Payment</span><span>{{ terms[lc.payment_terms] ?? '-' }}{{ lc.tenure_days ? ', ' ~ lc.tenure_days ~ ' days' }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Recorded by</span><span>{{ lc.created_by_name ?: '-' }}</span></div>
+            </div></div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body small">
+                {% if lc.is_btb %}
+                    <div class="d-flex justify-content-between"><span class="text-muted">Drawn (bills)</span><span class="fw-bold">{{ lc.drawn|number_format(2) }}</span></div>
+                    {{ m.bar(lc.drawn, lc.lc_amount) }}
+                    <div class="d-flex justify-content-between mt-2"><span class="text-muted">Undrawn</span><span>{{ lc.undrawn|number_format(2) }}</span></div>
+                    <div class="d-flex justify-content-between"><span class="text-muted">Accepted</span><span>{{ lc.utilized_amount|number_format(2) }}</span></div>
+                    <div class="d-flex justify-content-between"><span class="text-muted">Paid</span><span class="text-success">{{ lc.paid|number_format(2) }}</span></div>
+                {% else %}
+                    <div class="d-flex justify-content-between"><span class="text-muted">Back-to-back entitlement ({{ (lc.btb_limit_pct ?? 0) + 0 }}%)</span><span class="fw-bold">{{ lc.btb_limit|number_format(2) }}</span></div>
+                    <div class="d-flex justify-content-between"><span class="text-muted">Opened against it</span><span>{{ lc.btb_opened|number_format(2) }}</span></div>
+                    {{ m.bar(lc.btb_opened, lc.btb_limit) }}
+                    <div class="d-flex justify-content-between mt-2"><span class="text-muted">Headroom</span><span class="fw-bold {{ lc.btb_headroom < 0 ? 'text-danger' : 'text-success' }}">{{ lc.btb_headroom|number_format(2) }}</span></div>
+                {% endif %}
+                {% if lc.notes %}<div class="mt-2 text-muted">{{ lc.notes }}</div>{% endif %}
+            </div></div>
+        </div>
+    </div>
+
+    {% if lc.is_btb %}
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-header bg-white"><h6 class="mb-0">Supplier bills</h6></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light small text-muted">
+                    <tr><th class="ps-3">Bill</th><th>Documents</th><th class="text-end">Amount</th><th>Accepted</th><th>Matures</th><th>Booked to</th><th class="text-end">Paid</th><th>State</th><th class="pe-3"></th></tr>
+                </thead>
+                <tbody>
+                {% for b in lc.bills %}
+                    <tr>
+                        <td class="ps-3 fw-bold">{{ b.bill_no }}{% if b.remarks %}<div class="small text-muted fw-normal">{{ b.remarks }}</div>{% endif %}</td>
+                        <td>{{ b.docs_received_date|date('d-M-Y') }}</td>
+                        <td class="text-end">{{ b.bill_amount|number_format(2) }}{% if b.status == 'accepted' and b.rate != 1 %}<div class="small text-muted">{{ base }} {{ b.base_amount|number_format(2) }} at {{ b.rate + 0 }}</div>{% endif %}</td>
+                        <td>{{ b.acceptance_date ? b.acceptance_date|date('d-M-Y') : '-' }}</td>
+                        <td class="{{ b.state == 'accepted' and b.maturity_date < today ? 'text-danger fw-bold' }}">{{ b.maturity_date ? b.maturity_date|date('d-M-Y') : '-' }}</td>
+                        <td class="small">{{ b.account_code ? b.account_code ~ ' ' ~ b.account_name : '-' }}</td>
+                        <td class="text-end">{{ b.paid_amount|number_format(2) }}{% if b.fx_difference != 0 %}<div class="small {{ b.fx_difference > 0 ? 'text-danger' : 'text-success' }}">exchange {{ b.fx_difference > 0 ? 'loss' : 'gain' }} {{ base }} {{ b.fx_difference|abs|number_format(2) }}</div>{% endif %}</td>
+                        <td>{{ m.bill(b.state) }}{% if b.refuse_reason %}<div class="small text-muted">{{ b.refuse_reason }}</div>{% endif %}</td>
+                        <td class="pe-3 text-end text-nowrap">
+                            {% if can.edit and b.state == 'received' %}
+                            <button class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#accept{{ b.bill_id }}">Accept</button>
+                            <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#refuse{{ b.bill_id }}">Refuse</button>
+                            {% elseif can.edit and b.state == 'accepted' %}
+                            <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#pay{{ b.bill_id }}">Pay</button>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="9" class="text-center text-muted small py-4">No bills yet. Record the supplier's bill when its shipping documents arrive.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-header bg-white"><h6 class="mb-0">Bookings it pays for</h6></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light small text-muted"><tr><th class="ps-3">Booking</th><th>Type</th><th>Order / Style</th><th class="text-end">Value</th><th>Status</th></tr></thead>
+                <tbody>
+                {% for b in lc.bookings %}
+                    <tr>
+                        <td class="ps-3"><a href="{{ BASE_URL }}/merchandising/bookings/{{ b.booking_id }}" class="text-decoration-none fw-bold">{{ b.booking_no }}</a></td>
+                        <td>{{ b.booking_type == 'fabric' ? 'Fabric' : 'Trims' }}</td>
+                        <td>{{ b.po_number }} · {{ b.style_code }}</td>
+                        <td class="text-end">{{ b.currency }} {{ b.total_amount|number_format(2) }}</td>
+                        <td class="small">{{ b.status|replace({'_': ' '})|capitalize }}</td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="5" class="text-center text-muted small py-3">No bookings linked.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% else %}
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <h6 class="mb-0">Export bills drawn on it <small class="text-muted">({{ lc.currency }} {{ lc.utilized_amount|number_format(2) }} of {{ lc.lc_amount|number_format(2) }})</small></h6>
+            {% if live and lc.utilized_amount < lc.lc_amount %}<a href="{{ BASE_URL }}/commercial/export-bills/create?lc_id={{ lc.lc_id }}" class="btn btn-sm btn-outline-primary">Submit export bill</a>{% endif %}
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead class="table-light small text-muted"><tr><th class="ps-3">Bill</th><th>Invoices</th><th>Submitted</th><th>Matures</th><th class="text-end">Amount</th><th class="text-end">Outstanding</th><th class="pe-3">Status</th></tr></thead>
+                <tbody>
+                {% for e in lc.export_bills %}
+                    <tr>
+                        <td class="ps-3"><a href="{{ BASE_URL }}/commercial/export-bills/{{ e.bill_id }}" class="fw-bold text-decoration-none">{{ e.bill_no }}</a></td>
+                        <td class="small">{{ e.invoices }}</td>
+                        <td>{{ e.submission_date|date('d-M-Y') }}</td>
+                        <td>{{ e.maturity_date ? e.maturity_date|date('d-M-Y') : '-' }}</td>
+                        <td class="text-end">{{ e.bill_amount|number_format(2) }}</td>
+                        <td class="text-end">{{ e.state in ['submitted', 'accepted', 'partially_realized'] ? e.outstanding|number_format(2) : '-' }}</td>
+                        <td class="pe-3 small">{{ e.state|replace({'_': ' '})|capitalize }}</td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="7" class="text-center text-muted small py-3">No export bills yet.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-header bg-white"><h6 class="mb-0">Back-to-back L/Cs against it</h6></div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead class="table-light small text-muted"><tr><th class="ps-3">L/C</th><th>Supplier</th><th>Issued</th><th>Expiry</th><th>Payment</th><th class="text-end">Amount</th><th class="text-end">Drawn</th><th class="pe-3">Status</th></tr></thead>
+                <tbody>
+                {% for b in lc.btbs %}
+                    <tr>
+                        <td class="ps-3"><a href="{{ BASE_URL }}/commercial/letters-of-credit/{{ b.lc_id }}" class="fw-bold text-decoration-none">{{ b.lc_number }}</a></td>
+                        <td>{{ b.vendor_name }}</td>
+                        <td>{{ b.issue_date ? b.issue_date|date('d-M-Y') : '-' }}</td>
+                        <td>{{ b.expiry_date ? b.expiry_date|date('d-M-Y') : '-' }}</td>
+                        <td class="small">{{ terms[b.payment_terms] ?? '-' }}{{ b.tenure_days ? ' ' ~ b.tenure_days ~ 'd' }}</td>
+                        <td class="text-end">{{ b.currency }} {{ b.lc_amount|number_format(2) }}</td>
+                        <td class="text-end">{{ b.drawn|number_format(2) }}</td>
+                        <td class="pe-3">{{ m.status(b.status) }}</td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="8" class="text-center text-muted small py-3">None opened yet.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="card border-0 shadow-sm rounded-4 mb-5">
+        <div class="card-header bg-white"><h6 class="mb-0">Amendments</h6></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light small text-muted"><tr><th class="ps-3">#</th><th>Date</th><th>Amount</th><th>Expiry</th><th>Last shipment</th><th>Reason</th><th>By</th></tr></thead>
+                <tbody>
+                {% for a in lc.amendments %}
+                    <tr class="small">
+                        <td class="ps-3">{{ a.amendment_no }}</td>
+                        <td>{{ a.amendment_date|date('d-M-Y') }}</td>
+                        <td>{% if a.old_amount != a.new_amount %}{{ a.old_amount|number_format(2) }} → <strong>{{ a.new_amount|number_format(2) }}</strong>{% else %}-{% endif %}</td>
+                        <td>{% if a.old_expiry_date != a.new_expiry_date %}{{ a.old_expiry_date ? a.old_expiry_date|date('d-M-Y') : '-' }} → <strong>{{ a.new_expiry_date|date('d-M-Y') }}</strong>{% else %}-{% endif %}</td>
+                        <td>{% if a.old_shipment_date != a.new_shipment_date %}{{ a.old_shipment_date ? a.old_shipment_date|date('d-M-Y') : '-' }} → <strong>{{ a.new_shipment_date ? a.new_shipment_date|date('d-M-Y') : '-' }}</strong>{% else %}-{% endif %}</td>
+                        <td>{{ a.reason }}</td>
+                        <td>{{ a.by_name }}</td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="7" class="text-center text-muted small py-3">No amendments.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{# ---------- Modals ---------- #}
+{% if live and can.edit %}
+<div class="modal fade" id="amendModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ BASE_URL }}/commercial/letters-of-credit/{{ lc.lc_id }}/amend" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Amend {{ lc.lc_number }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="small text-muted">Fill in only what the amendment changes.</p>
+                <div class="row g-2">
+                    <div class="col-6"><label class="form-label small">Amendment date</label><input type="date" name="amendment_date" class="form-control form-control-sm" value="{{ today }}" required></div>
+                    <div class="col-6"><label class="form-label small">New amount ({{ lc.currency }})</label><input type="number" step="0.01" min="0.01" name="new_amount" class="form-control form-control-sm" placeholder="{{ lc.lc_amount|number_format(2, '.', '') }}"></div>
+                    <div class="col-6"><label class="form-label small">New expiry</label><input type="date" name="new_expiry_date" class="form-control form-control-sm"></div>
+                    <div class="col-6"><label class="form-label small">New last shipment</label><input type="date" name="new_shipment_date" class="form-control form-control-sm"></div>
+                    <div class="col-12"><label class="form-label small">Reason</label><input type="text" name="reason" class="form-control form-control-sm" maxlength="255" required></div>
+                </div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-primary">Record amendment</button></div>
+        </form>
+    </div>
+</div>
+<div class="modal fade" id="cancelModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ BASE_URL }}/commercial/letters-of-credit/{{ lc.lc_id }}/cancel" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Cancel {{ lc.lc_number }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="small text-muted">{{ lc.is_btb ? 'Only an L/C with no bills drawn can be cancelled; its bookings are free for another L/C.' : 'Only an export L/C with no live back-to-back L/C can be cancelled.' }}</p>
+                <label class="form-label small">Reason</label>
+                <input type="text" name="cancel_reason" class="form-control" maxlength="255" required>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Keep it</button><button class="btn btn-danger">Cancel L/C</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if lc.is_btb and can.edit %}
+    {% if drawable and lc.undrawn > 0 %}
+    <div class="modal fade" id="billModal" tabindex="-1">
+        <div class="modal-dialog">
+            <form method="POST" action="{{ BASE_URL }}/commercial/letters-of-credit/{{ lc.lc_id }}/bills" class="modal-content">
+                {{ csrf_field() | raw }}
+                <div class="modal-header"><h5 class="modal-title">Record a bill on {{ lc.lc_number }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body">
+                    <div class="row g-2">
+                        <div class="col-6"><label class="form-label small">Bill / invoice no.</label><input type="text" name="bill_no" class="form-control form-control-sm" maxlength="50" required></div>
+                        <div class="col-6"><label class="form-label small">Amount ({{ lc.currency }}, up to {{ lc.undrawn|number_format(2) }})</label><input type="number" step="0.01" min="0.01" max="{{ lc.undrawn|number_format(2, '.', '') }}" name="bill_amount" class="form-control form-control-sm" required></div>
+                        <div class="col-6"><label class="form-label small">Documents received</label><input type="date" name="docs_received_date" class="form-control form-control-sm" value="{{ today }}" min="{{ lc.issue_date }}" required></div>
+                        <div class="col-6"><label class="form-label small">Remarks</label><input type="text" name="remarks" class="form-control form-control-sm" maxlength="255"></div>
+                    </div>
+                    <p class="small text-muted mt-2 mb-0">Nothing is posted until the bill is accepted.</p>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-primary">Record bill</button></div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+    {% for b in lc.bills %}
+        {% if b.state == 'received' %}
+        <div class="modal fade" id="accept{{ b.bill_id }}" tabindex="-1">
+            <div class="modal-dialog">
+                <form method="POST" action="{{ BASE_URL }}/commercial/letters-of-credit/bills/{{ b.bill_id }}/accept" class="modal-content">
+                    {{ csrf_field() | raw }}
+                    <div class="modal-header"><h5 class="modal-title">Accept bill {{ b.bill_no }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                    <div class="modal-body">
+                        <div class="row g-2">
+                            <div class="col-6"><label class="form-label small">Accepted on</label><input type="date" name="acceptance_date" class="form-control form-control-sm" value="{{ today }}" min="{{ b.docs_received_date }}" required></div>
+                            <div class="col-6"><label class="form-label small">Matures on</label><input type="date" name="maturity_date" class="form-control form-control-sm">
+                                <div class="form-text">Blank: acceptance + {{ lc.tenure_days }} days{{ lc.payment_terms == 'sight' ? ' (at sight)' }}.</div></div>
+                            {% if lc.currency != base %}
+                            <div class="col-12"><label class="form-label small">Rate: 1 {{ lc.currency }} = ? {{ base }}</label><input type="number" step="0.000001" min="0.000001" name="rate" class="form-control form-control-sm" value="{{ table_rate }}" required>
+                                <div class="form-text">The payable is posted in {{ base }} at this rate.</div></div>
+                            {% endif %}
+                            <div class="col-12"><label class="form-label small">Book the goods to</label>
+                                <select name="debit_account_id" class="form-select form-select-sm" required>
+                                    {% for a in debit_accounts %}<option value="{{ a.account_id }}" {{ a.account_id == default_debit ? 'selected' }}>{{ a.account_code }} {{ a.account_name }}</option>{% endfor %}
+                                </select>
+                            </div>
+                        </div>
+                        <p class="small text-muted mt-2 mb-0">Posts {{ lc.currency }} {{ b.bill_amount|number_format(2) }}{{ lc.currency != base ? ' converted to ' ~ base }}: debit the account above, credit 2010 back-to-back L/C payables, owed to {{ lc.vendor_name }}.</p>
+                    </div>
+                    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-success">Accept</button></div>
+                </form>
+            </div>
+        </div>
+        <div class="modal fade" id="refuse{{ b.bill_id }}" tabindex="-1">
+            <div class="modal-dialog">
+                <form method="POST" action="{{ BASE_URL }}/commercial/letters-of-credit/bills/{{ b.bill_id }}/refuse" class="modal-content">
+                    {{ csrf_field() | raw }}
+                    <div class="modal-header"><h5 class="modal-title">Refuse bill {{ b.bill_no }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                    <div class="modal-body"><label class="form-label small">Discrepancy</label><input type="text" name="refuse_reason" class="form-control" maxlength="255" required></div>
+                    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-danger">Refuse documents</button></div>
+                </form>
+            </div>
+        </div>
+        {% elseif b.state == 'accepted' %}
+        {% include 'commercial/letters_of_credit/_pay_modal.twig' with {b: b, currency: lc.currency, base: base, rate: table_rate, back: ''} %}
+        {% endif %}
+    {% endfor %}
+{% endif %}
+{% endblock %}

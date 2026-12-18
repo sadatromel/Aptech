@@ -80,12 +80,12 @@ class UserController extends BaseController
         }
 
         if (!empty($errors)) {
-            $this->json(['errors' => $errors], 422);
+            $this->json(['success' => false, 'message' => implode('. ', $errors) . '.', 'errors' => $errors], 422);
             return;
         }
 
         try {
-            $userId = $this->userService->createUser($data, (int) $this->auth->user()['id']);
+            $userId = $this->userService->createUser($data, (int) ($this->auth->user()['user_id'] ?? 0));
             $this->json(['success' => true, 'user_id' => $userId, 'message' => 'User created successfully.']);
         } catch (\Throwable $e) {
             $this->json(['success' => false, 'message' => 'Failed to create user: ' . $e->getMessage()], 500);
@@ -112,27 +112,16 @@ class UserController extends BaseController
         $this->json(['data' => $user]);
     }
 
+    /**
+     * Users are edited in the modal on the users list (show() + update() over AJAX),
+     * so a direct visit to the edit URL goes back to that list.
+     */
     public function edit(int $id): void
     {
         $this->requireAuth();
         $this->requireRole('admin');
 
-        $user = $this->userService->getUser($id);
-        if (!$user) {
-            $this->redirect('/admin/users');
-            return;
-        }
-
-        $isSuperOrSystemAdmin = $this->auth->isSuperAdminOrSystemAdmin();
-        if (!$isSuperOrSystemAdmin && $this->auth->isPrivilegedRole($user['role_id'] ?? $user['role_name'] ?? '')) {
-            $this->redirect('/admin/users');
-            return;
-        }
-
-        $this->view('admin/users/edit', [
-            'user' => $user,
-            'roles' => $this->userService->getRoles($isSuperOrSystemAdmin),
-        ]);
+        $this->redirect('/admin/users');
     }
 
     public function update(int $id): void
@@ -168,11 +157,18 @@ class UserController extends BaseController
         }
 
         if (!empty($errors)) {
-            $this->json(['errors' => $errors], 422);
+            $this->json(['success' => false, 'message' => implode('. ', $errors) . '.', 'errors' => $errors], 422);
             return;
         }
 
-        if ($this->userService->updateUser($id, $data, (int) $this->auth->user()['id'])) {
+        try {
+            $updated = $this->userService->updateUser($id, $data, (int) ($this->auth->user()['user_id'] ?? 0));
+        } catch (\Throwable $e) {
+            // e.g. the email belongs to another user
+            $this->json(['success' => false, 'message' => $e->getMessage() . '.'], 422);
+            return;
+        }
+        if ($updated) {
             $this->json(['success' => true, 'message' => 'User updated successfully.']);
             return;
         }
@@ -216,16 +212,17 @@ class UserController extends BaseController
     {
         $this->requireAuth();
         $this->requireRole('admin');
+        $this->verifyCsrf();
 
         $user = $this->userService->getUser($id);
         if (!$user) {
-            $this->json(['errors' => ['User not found.']], 404);
+            $this->json(['success' => false, 'message' => 'User not found.', 'errors' => ['User not found.']], 404);
             return;
         }
 
         $isSuperOrSystemAdmin = $this->auth->isSuperAdminOrSystemAdmin();
         if (!$isSuperOrSystemAdmin && $this->auth->isPrivilegedRole($user['role_id'] ?? $user['role_name'] ?? '')) {
-            $this->json(['errors' => ['Access denied.']], 403);
+            $this->json(['success' => false, 'message' => 'Access denied.', 'errors' => ['Access denied.']], 403);
             return;
         }
 
@@ -238,7 +235,7 @@ class UserController extends BaseController
         if ($data['password'] !== ($data['confirm_password'] ?? '')) $errors[] = 'Passwords do not match';
 
         if (!empty($errors)) {
-            $this->json(['errors' => $errors], 422);
+            $this->json(['success' => false, 'message' => implode('. ', $errors) . '.', 'errors' => $errors], 422);
             return;
         }
 
@@ -254,6 +251,7 @@ class UserController extends BaseController
     {
         $this->requireAuth();
         $this->requireRole('admin');
+        $this->verifyCsrf();
 
         // Prevent self-deactivation
         if ($id == $this->auth->user()['user_id']) {

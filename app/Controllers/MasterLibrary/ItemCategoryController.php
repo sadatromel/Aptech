@@ -20,6 +20,7 @@ class ItemCategoryController extends BaseController
 
     public function index(): void
     {
+        $this->requirePermission('view_item_categories');
         $this->view('master_library/item_category/index', [
             'categories' => $this->categoryModel->all()
         ]);
@@ -27,6 +28,7 @@ class ItemCategoryController extends BaseController
 
     public function create(): void
     {
+        $this->requirePermission('create_item_categories');
         $this->view('master_library/item_category/create', [
            'categories' => $this->categoryModel->all()
         ]);
@@ -34,6 +36,7 @@ class ItemCategoryController extends BaseController
 
     public function store(): void
     {
+        $this->requirePermission('create_item_categories');
         $this->verifyCsrf();
         $data = $this->request->all();
         $this->categoryModel->create($data);
@@ -42,6 +45,7 @@ class ItemCategoryController extends BaseController
 
     public function edit(int $id): void
     {
+        $this->requirePermission('edit_item_categories');
         $category = $this->categoryModel->find($id);
         $this->view('master_library/item_category/edit', [
             'category' => $category,
@@ -51,6 +55,7 @@ class ItemCategoryController extends BaseController
 
     public function update(int $id): void
     {
+        $this->requirePermission('edit_item_categories');
         $this->verifyCsrf();
         $data = $this->request->all();
         $this->categoryModel->update($id, $data);
@@ -59,7 +64,13 @@ class ItemCategoryController extends BaseController
 
     public function destroy(int $id): void
     {
+        $this->requirePermission('delete_item_categories');
         $this->verifyCsrf();
+        // Items name their category (items.category holds the name)
+        $category = $this->categoryModel->find($id);
+        if ($this->refuseDeleteInUse(['items' => ['items', 'category']], $category['category_name'] ?? null, 'master_library/item_categories')) {
+            return;
+        }
         $this->categoryModel->delete($id);
         $this->redirect('master_library/item_categories');
     }

@@ -1,0 +1,324 @@
+{% extends 'layouts/app.twig' %}
+{% import 'merchandising/bookings/_macros.twig' as m %}
+
+{% block title %}Booking {{ booking.booking_no }}{% endblock %}
+
+{% block content %}
+{% set b = booking %}
+{% set open = b.status in ['confirmed', 'partially_received'] %}
+{% set due_lines = b.lines|filter(l => l.booked_qty - l.received_qty > 0.0005) %}
+<div class="container-fluid px-4">
+    <div class="d-flex justify-content-between flex-wrap align-items-center mt-4 mb-4">
+        <div>
+            <h1 class="h3 mb-2">{{ b.booking_no }} {{ m.type(b.booking_type) }} {{ m.status(b.status) }}</h1>
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/merchandising">Merchandising</a></li>
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/merchandising/bookings">Fabric & Trims Booking</a></li>
+                <li class="breadcrumb-item active">{{ b.booking_no }}</li>
+            </ol>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-3 mt-md-0">
+            <a href="{{ BASE_URL }}/merchandising/bookings/{{ b.booking_id }}/print" target="_blank" class="btn btn-outline-secondary"><i class="fas fa-print me-1"></i>Booking sheet</a>
+            {% if b.status == 'draft' and can.edit %}
+            <a href="{{ BASE_URL }}/merchandising/bookings/{{ b.booking_id }}/edit" class="btn btn-outline-primary"><i class="fas fa-edit me-1"></i>Edit</a>
+            {% endif %}
+            {% if b.status == 'draft' and can.approve %}
+            <form method="POST" action="{{ BASE_URL }}/merchandising/bookings/{{ b.booking_id }}/confirm" data-confirm="Confirm {{ b.booking_no }} to {{ b.vendor_name }}? It can no longer be edited.">
+                {{ csrf_field() | raw }}
+                <button class="btn btn-success"><i class="fas fa-check me-1"></i>Confirm to supplier</button>
+            </form>
+            {% endif %}
+            {% if open and can.create and due_lines is not empty %}
+            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#receiveModal"><i class="fas fa-truck-loading me-1"></i>Receive goods</button>
+            {% endif %}
+            {% if unbilled is not empty and not btb_lc and can.create %}
+            <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#billModal"><i class="fas fa-file-invoice-dollar me-1"></i>Record supplier bill</button>
+            {% endif %}
+            {% if b.status in ['draft', 'confirmed'] and b.receipts is empty and can.edit %}
+            <button class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelModal"><i class="fas fa-ban me-1"></i>Cancel booking</button>
+            {% endif %}
+            {% if b.status == 'draft' and can.delete %}
+            <form method="POST" action="{{ BASE_URL }}/merchandising/bookings/{{ b.booking_id }}/delete" data-confirm="Delete draft {{ b.booking_no }}?">
+                {{ csrf_field() | raw }}
+                <button class="btn btn-outline-danger"><i class="fas fa-trash me-1"></i>Delete</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if b.status == 'cancelled' %}
+    <div class="alert alert-danger"><i class="fas fa-ban me-1"></i>Cancelled {{ b.cancelled_at|date('d-M-Y H:i') }}: {{ b.cancel_reason }}</div>
+    {% elseif b.status == 'draft' %}
+    <div class="alert alert-secondary small"><i class="fas fa-info-circle me-1"></i>A draft is not yet placed with the supplier. Confirming it counts it on the order's T&amp;A and allows goods to be received.</div>
+    {% endif %}
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Order</div>
+                <div class="fw-bold"><a href="{{ BASE_URL }}/merchandising/bookings/order/{{ b.po_id }}" class="text-decoration-none">{{ b.po_number }}</a> · {{ b.order_qty|number_format }} pcs</div>
+                <div class="small">{{ b.style_code }} {{ b.style_name }}</div>
+                <div class="small text-muted">{{ b.buyer_name }}{{ b.ex_factory_date ? ' · ex-factory ' ~ b.ex_factory_date|date('d-M-Y') }}</div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Supplier</div>
+                <div class="fw-bold">{{ b.vendor_name }}</div>
+                <div class="small text-muted">{{ b.vendor_contact }}{{ b.vendor_phone ? ' · ' ~ b.vendor_phone }}</div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body small">
+                <div class="d-flex justify-content-between"><span class="text-muted">Booked</span><span>{{ b.booking_date|date('d-M-Y') }} by {{ b.created_by_name ?: '-' }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Delivery by</span>
+                    <span class="{{ open and b.delivery_date and b.delivery_date < today ? 'text-danger fw-bold' }}">{{ b.delivery_date ? b.delivery_date|date('d-M-Y') : '-' }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Confirmed</span><span>{{ b.confirmed_at ? b.confirmed_at|date('d-M-Y') ~ ' by ' ~ (b.confirmed_by_name ?: '-') : '-' }}</span></div>
+                {% if btb_lc %}<div class="d-flex justify-content-between"><span class="text-muted">Back-to-back L/C</span><span><a href="{{ BASE_URL }}/commercial/letters-of-credit/{{ btb_lc.lc_id }}" class="text-decoration-none">{{ btb_lc.lc_number }}</a></span></div>{% endif %}
+                <div class="d-flex justify-content-between fw-bold mt-1"><span>Value</span><span>{{ b.currency }} {{ b.total_amount|number_format(2) }}</span></div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white"><h6 class="mb-0">Lines</h6></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light small text-muted">
+                    <tr>
+                        <th class="ps-3">#</th><th>Item</th><th>Colour</th>
+                        <th class="text-end">Garments</th><th class="text-end">Cons./pc</th><th class="text-end">Wastage</th>
+                        <th class="text-end">Required</th><th class="text-end">Booked</th><th class="text-end">Received</th><th class="text-end">Due</th>
+                        <th>UOM</th><th class="text-end">Price</th><th class="text-end pe-3">Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for l in b.lines %}
+                    {% set due = l.booked_qty - l.received_qty %}
+                    <tr>
+                        <td class="ps-3">{{ l.line_no }}</td>
+                        <td>
+                            <div class="fw-bold small">{{ l.description }}</div>
+                            <div class="small text-muted">{{ l.item_ref }}{% if l.item_id %}{{ l.item_ref ? ' · ' }}<i class="fas fa-boxes me-1"></i>{{ l.item_code }}{% endif %}{% if l.source == 'manual' %}{{ l.item_ref or l.item_id ? ' · ' }}added by hand{% endif %}</div>
+                        </td>
+                        <td class="small">{{ l.color ?: 'All' }}</td>
+                        <td class="text-end">{{ m.qty(l.gmts_qty) }}</td>
+                        <td class="text-end">{{ l.consumption + 0 }}</td>
+                        <td class="text-end">{{ l.wastage_pct + 0 }}%</td>
+                        <td class="text-end">{{ m.qty(l.required_qty) }}</td>
+                        <td class="text-end fw-bold">{{ m.qty(l.booked_qty) }}</td>
+                        <td class="text-end {{ l.received_qty > 0 ? 'text-success' }}">{{ m.qty(l.received_qty) }}</td>
+                        <td class="text-end {{ due > 0.0005 and b.status != 'cancelled' ? 'text-danger' }}">{{ m.qty(due > 0 ? due : 0) }}</td>
+                        <td>{{ l.uom }}</td>
+                        <td class="text-end">{{ l.unit_price + 0 }}</td>
+                        <td class="text-end pe-3">{{ l.amount|number_format(2) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot><tr class="fw-bold"><td colspan="12" class="text-end">Total {{ b.currency }}</td><td class="text-end pe-3">{{ b.total_amount|number_format(2) }}</td></tr></tfoot>
+            </table>
+        </div>
+        {% if b.remarks %}<div class="card-body border-top small"><span class="text-muted">Remarks:</span> {{ b.remarks|nl2br }}</div>{% endif %}
+    </div>
+
+    <div class="card border-0 shadow-sm mb-5">
+        <div class="card-header bg-white"><h6 class="mb-0">Goods received</h6></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light small text-muted">
+                    <tr><th class="ps-3">Date</th><th>Challan</th><th>Item</th><th class="text-end">Quantity</th><th class="text-end">Value</th><th>Into stock</th><th>Billed</th><th>Received by</th><th>Remarks</th></tr>
+                </thead>
+                <tbody>
+                    {% for r in b.receipts %}
+                    <tr>
+                        <td class="ps-3">{{ r.receipt_date|date('d-M-Y') }}</td>
+                        <td>{{ r.challan_no ?: '-' }}</td>
+                        <td class="small">{{ r.description }}{{ r.color ? ' · ' ~ r.color }}</td>
+                        <td class="text-end">{{ m.qty(r.quantity) }} {{ r.uom }}</td>
+                        <td class="text-end">{{ (r.quantity * r.unit_price)|number_format(2) }}</td>
+                        <td class="small">{{ r.stock_moved ? r.warehouse_name : (r.warehouse_name ? 'No (line has no inventory item)' : 'No') }}</td>
+                        <td class="small">{{ r.bill_no ?: (btb_lc ? 'Via ' ~ btb_lc.lc_number : '-') }}</td>
+                        <td class="small">{{ r.received_by_name }}</td>
+                        <td class="small">{{ r.remarks }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="9" class="text-center text-muted py-4">Nothing received yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% if bills is not empty %}
+<div class="container-fluid px-4">
+    <div class="card border-0 shadow-sm mb-5">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <h6 class="mb-0">Supplier bills</h6>
+            <a href="{{ BASE_URL }}/finance/subledgers#payable-pane" class="small text-decoration-none">Pay in Finance › Subledgers</a>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light small text-muted"><tr><th class="ps-3">Invoice</th><th>Date</th><th>Due</th><th class="text-end">Receipts</th><th class="text-end">Amount</th><th>Booked to</th><th class="text-end">Paid ({{ base }})</th><th>Status</th><th class="pe-3"></th></tr></thead>
+                <tbody>
+                {% for x in bills %}
+                    <tr class="{{ x.state == 'cancelled' ? 'text-muted' }}">
+                        <td class="ps-3 fw-bold">{{ x.bill_no }}{% if x.remarks %}<div class="small text-muted fw-normal">{{ x.remarks }}</div>{% endif %}</td>
+                        <td>{{ x.bill_date|date('d-M-Y') }}</td>
+                        <td class="{{ x.state in ['unpaid', 'part paid'] and x.due_date < today ? 'text-danger fw-bold' }}">{{ x.due_date|date('d-M-Y') }}</td>
+                        <td class="text-end">{{ x.receipts }}</td>
+                        <td class="text-end">{{ b.currency }} {{ x.amount|number_format(2) }}{% if x.rate != 1 %}<div class="small text-muted">{{ base }} {{ x.base_amount|number_format(2) }} at {{ x.rate + 0 }}</div>{% endif %}</td>
+                        <td class="small">{{ x.account_code ? x.account_code ~ ' ' ~ x.account_name : '-' }}</td>
+                        <td class="text-end">{{ x.paid_amount|number_format(2) }}</td>
+                        <td><span class="badge bg-{{ {paid: 'success', 'part paid': 'warning text-dark', unpaid: 'secondary', cancelled: 'danger'}[x.state] }}">{{ x.state|capitalize }}</span>{% if x.cancel_reason %}<div class="small">{{ x.cancel_reason }}</div>{% endif %}</td>
+                        <td class="pe-3 text-end">{% if x.state == 'unpaid' and can.edit %}<button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelBill{{ x.bill_id }}">Cancel</button>{% endif %}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% for x in bills|filter(x => x.state == 'unpaid') %}
+{% if can.edit %}
+<div class="modal fade" id="cancelBill{{ x.bill_id }}" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ BASE_URL }}/merchandising/bookings/bills/{{ x.bill_id }}/cancel" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Cancel bill {{ x.bill_no }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="small text-muted">A debit note reverses the payable, and its receipts can be billed again.</p>
+                <label class="form-label small">Reason</label>
+                <input type="text" name="cancel_reason" class="form-control" maxlength="255" required>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Keep it</button><button class="btn btn-danger">Cancel bill</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endfor %}
+{% endif %}
+
+{% if unbilled is not empty and not btb_lc and can.create %}
+<div class="modal fade" id="billModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <form method="POST" action="{{ BASE_URL }}/merchandising/bookings/{{ b.booking_id }}/bills" class="modal-content" id="billForm">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Supplier bill from {{ b.vendor_name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4"><label class="form-label small">Supplier's invoice no.</label><input type="text" name="bill_no" class="form-control form-control-sm" maxlength="50" required></div>
+                    <div class="col-md-3"><label class="form-label small">Invoice date</label><input type="date" name="bill_date" class="form-control form-control-sm" value="{{ today }}" required></div>
+                    <div class="col-md-3"><label class="form-label small">Due</label><input type="date" name="due_date" class="form-control form-control-sm"><div class="form-text">Blank: 30 days.</div></div>
+                    {% if b.currency != base %}
+                    <div class="col-md-2"><label class="form-label small">1 {{ b.currency }} = ? {{ base }}</label><input type="number" step="0.000001" min="0.000001" name="rate" class="form-control form-control-sm" value="{{ bill_rate }}" required></div>
+                    {% endif %}
+                </div>
+                <table class="table table-sm align-middle">
+                    <thead class="small text-muted"><tr><th style="width:30px"></th><th>Received</th><th>Challan</th><th>Item</th><th class="text-end">Quantity</th><th class="text-end">Price</th><th class="text-end">Value</th></tr></thead>
+                    <tbody>
+                    {% for r in unbilled %}
+                        <tr>
+                            <td><input type="checkbox" class="form-check-input pick-receipt" name="receipt_ids[]" value="{{ r.receipt_id }}" data-value="{{ r.value }}" checked></td>
+                            <td>{{ r.receipt_date|date('d-M-Y') }}</td>
+                            <td>{{ r.challan_no ?: '-' }}</td>
+                            <td class="small">{{ r.description }}{{ r.color ? ' · ' ~ r.color }}</td>
+                            <td class="text-end">{{ m.qty(r.quantity) }} {{ r.uom }}</td>
+                            <td class="text-end">{{ r.unit_price + 0 }}</td>
+                            <td class="text-end">{{ r.value|number_format(2) }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                    <tfoot><tr class="fw-bold"><td colspan="6" class="text-end">Bill amount</td><td class="text-end">{{ b.currency }} <span id="billAmount">0.00</span></td></tr></tfoot>
+                </table>
+                <label class="form-label small">Remarks</label>
+                <input type="text" name="remarks" class="form-control form-control-sm" maxlength="255">
+                <p class="small text-muted mt-2 mb-0">The amount is the ticked quantities at the booked prices. Posts a payable to {{ b.vendor_name }}: debit {{ b.booking_type == 'fabric' ? '1200 fabric' : '1210 trims' }} inventory, credit 2000 supplier payables.</p>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-primary">Record bill</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if open and can.create and due_lines is not empty %}
+<div class="modal fade" id="receiveModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <form method="POST" action="{{ BASE_URL }}/merchandising/bookings/{{ b.booking_id }}/receive" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Receive goods against {{ b.booking_no }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-3">
+                        <label class="form-label small">Received on</label>
+                        <input type="date" name="receipt_date" class="form-control form-control-sm" value="{{ today }}" min="{{ b.booking_date }}" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small">Challan no.</label>
+                        <input type="text" name="challan_no" class="form-control form-control-sm" maxlength="60">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small">Into the stock of</label>
+                        <select name="warehouse_id" class="form-select form-select-sm">
+                            <option value="">Do not put into stock</option>
+                            {% for w in warehouses %}<option value="{{ w.warehouse_id }}">{{ w.warehouse_name }}</option>{% endfor %}
+                        </select>
+                        <div class="form-text">Only lines linked to an inventory item go into stock.</div>
+                    </div>
+                </div>
+                <table class="table table-sm align-middle">
+                    <thead class="small text-muted"><tr><th>Item</th><th class="text-end">Due</th><th style="width:140px">Received now</th></tr></thead>
+                    <tbody>
+                    {% for l in due_lines %}
+                        {% set due = l.booked_qty - l.received_qty %}
+                        <tr>
+                            <td class="small">{{ l.description }}{{ l.color ? ' · ' ~ l.color }}{% if l.item_id %} <i class="fas fa-boxes text-muted" title="Goes into stock as {{ l.item_code }}"></i>{% endif %}</td>
+                            <td class="text-end small">{{ m.qty(due) }} {{ l.uom }}</td>
+                            <td><input type="number" step="any" min="0" max="{{ due|round(3) }}" name="qty[{{ l.line_id }}]" class="form-control form-control-sm"></td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                <label class="form-label small">Remarks</label>
+                <input type="text" name="remarks" class="form-control form-control-sm" maxlength="255">
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-primary">Record receipt</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if b.status in ['draft', 'confirmed'] and b.receipts is empty and can.edit %}
+<div class="modal fade" id="cancelModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ BASE_URL }}/merchandising/bookings/{{ b.booking_id }}/cancel" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Cancel {{ b.booking_no }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="small text-muted">The order's need is offered again for booking.{{ b.status == 'confirmed' ? ' Tell the supplier too.' }}</p>
+                <label class="form-label small">Reason</label>
+                <input type="text" name="cancel_reason" class="form-control" maxlength="255" required>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Keep it</button><button class="btn btn-danger">Cancel booking</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('js/shared/confirm-submit.js') }}"></script>
+<script>
+(function () {
+    const out = document.getElementById('billAmount');
+    if (!out) return;
+    const sum = () => {
+        let t = 0;
+        document.querySelectorAll('.pick-receipt:checked').forEach(c => t += parseFloat(c.dataset.value) || 0);
+        out.textContent = t.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    };
+    document.querySelectorAll('.pick-receipt').forEach(c => c.addEventListener('change', sum));
+    sum();
+})();
+</script>
+{% endblock %}

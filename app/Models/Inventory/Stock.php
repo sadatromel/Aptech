@@ -15,7 +15,6 @@ class Stock extends Model
         'item_id',
         'quantity_on_hand',
         'quantity_reserved',
-        'quantity_available',
         'reorder_level',
         'max_level',
         'last_stock_date',

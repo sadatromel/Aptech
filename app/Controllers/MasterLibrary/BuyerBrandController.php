@@ -23,6 +23,7 @@ class BuyerBrandController extends BaseController
 
     public function index(): void
     {
+        $this->requirePermission('view_buyer_brands');
         $this->view('master_library/buyer_brand/index', [
             'brands' => $this->brandModel->getWithBuyer()
         ]);
@@ -30,6 +31,7 @@ class BuyerBrandController extends BaseController
 
     public function create(): void
     {
+        $this->requirePermission('create_buyer_brands');
         $this->view('master_library/buyer_brand/create', [
             'buyers' => $this->buyerModel->all()
         ]);
@@ -37,6 +39,7 @@ class BuyerBrandController extends BaseController
 
     public function store(): void
     {
+        $this->requirePermission('create_buyer_brands');
         $this->verifyCsrf();
         $data = $this->request->all();
         $this->brandModel->create($data);
@@ -45,6 +48,7 @@ class BuyerBrandController extends BaseController
 
     public function edit(int $id): void
     {
+        $this->requirePermission('edit_buyer_brands');
         $brand = $this->brandModel->find($id);
         $this->view('master_library/buyer_brand/edit', [
             'brand' => $brand,
@@ -54,6 +58,7 @@ class BuyerBrandController extends BaseController
 
     public function update(int $id): void
     {
+        $this->requirePermission('edit_buyer_brands');
         $this->verifyCsrf();
         $data = $this->request->all();
         $this->brandModel->update($id, $data);
@@ -62,6 +67,7 @@ class BuyerBrandController extends BaseController
 
     public function destroy(int $id): void
     {
+        $this->requirePermission('delete_buyer_brands');
         $this->verifyCsrf();
         $this->brandModel->delete($id);
         $this->redirect('master_library/buyer_brands');

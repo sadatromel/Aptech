@@ -1,0 +1,152 @@
+{% extends "layouts/app.twig" %}
+
+{% block title %}{{ title }} | HR Payroll{% endblock %}
+
+{% set about = {
+    bonus: ['Festival or performance bonus for every active employee with at least ' ~ rules.get('festival_bonus_min_service_months') ~ ' months of service: basic × the multiplier chosen. Paid on its own bonus sheet.', ['festival_bonus_multiplier', 'festival_bonus_min_service_months']],
+    cost_center_salary: ['Posts the month\'s generated payroll (earnings + overtime) to the general ledger, one Journal voucher per cost center: Dr ' ~ rules.get('salary_expense_account') ~ ', Cr ' ~ rules.get('salary_payable_account') ~ '. Re-processing posts reversals first.', ['salary_expense_account', 'salary_payable_account']],
+    earn_leave_monthly: ['Pays the earned leave earned in the month: one day for every ' ~ rules.get('earn_leave_days_per_leave') ~ ' days worked (half days kept), at a day\'s ' ~ rules.get('earn_leave_rate_base') ~ '. Recorded in the earned leave payouts.', ['earn_leave_days_per_leave', 'earn_leave_rate_base', 'wage_days_per_month']],
+    earn_leave_yearly: ['Encashes the year\'s unused earned leave: days earned (1 per ' ~ rules.get('earn_leave_days_per_leave') ~ ' worked) less earned/annual leave taken and less days already paid monthly.', ['earn_leave_days_per_leave', 'earn_leave_rate_base', 'wage_days_per_month']],
+    fraction_salary: ['Pro-rates the salary of employees who joined during the month: gross ÷ days in the month × days employed. A pending payroll for the month is corrected to it (and restored if the run is reversed).', []],
+    holiday_allowance: ['For each factory holiday in the month an employee worked: a day\'s basic × ' ~ rules.get('holiday_allowance_multiplier') ~ '. Paid with the month\'s salary.', ['holiday_allowance_multiplier', 'wage_days_per_month']],
+    monthly_bill: ['A fixed monthly bill of ৳ ' ~ rules.get('monthly_bill_amount') ~ ' for employment types ' ~ rules.get('monthly_bill_types') ~ ' present at least ' ~ rules.get('monthly_bill_min_present_days') ~ ' days. Paid with the month\'s salary.', ['monthly_bill_amount', 'monthly_bill_types', 'monthly_bill_min_present_days']],
+    night_allowance: ['৳ ' ~ rules.get('night_allowance_amount') ~ ' for each day checked out at or after ' ~ rules.get('night_shift_start') ~ ' (or past midnight). Paid with the month\'s salary.', ['night_shift_start', 'night_allowance_amount']],
+    tiffin_bill: ['৳ ' ~ rules.get('tiffin_allowance_amount') ~ ' for each day with at least ' ~ rules.get('tiffin_min_ot_hours') ~ ' hours of overtime. Paid with the month\'s salary.', ['tiffin_min_ot_hours', 'tiffin_allowance_amount']]
+} %}
+
+{% block content %}
+<div class="container-fluid px-4 py-4">
+    <div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-2">
+        <div>
+            <nav aria-label="breadcrumb"><ol class="breadcrumb mb-1 bg-transparent px-0">
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/hr/payroll">Payroll</a></li>
+                <li class="breadcrumb-item active">{{ title }}</li>
+            </ol></nav>
+            <h3 class="fw-bold mb-1">{{ title }}</h3>
+            <p class="text-muted mb-0" style="max-width: 60rem">{{ about[process][0] }}</p>
+        </div>
+        <a href="{{ BASE_URL }}/hr/payroll/rules" class="btn btn-outline-secondary btn-sm"><i class="fas fa-sliders-h me-1"></i>Payroll Rules</a>
+    </div>
+
+    {% if session.success_message %}<div class="alert alert-success alert-dismissible fade show">{{ session.success_message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>{% endif %}
+    {% if session.error_message %}<div class="alert alert-danger alert-dismissible fade show">{{ session.error_message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>{% endif %}
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4"><div class="card border-0 shadow-sm p-3"><div class="small text-muted text-uppercase fw-semibold">Paid out in {{ history.year }}</div><div class="h4 fw-bold my-1">৳ {{ history.stats.total|number_format(2) }}</div><div class="small text-muted">processed runs only</div></div></div>
+        <div class="col-md-4"><div class="card border-0 shadow-sm p-3"><div class="small text-muted text-uppercase fw-semibold">Runs in {{ history.year }}</div><div class="h4 fw-bold my-1">{{ history.stats.runs }}</div><div class="small text-muted">{{ history.stats.employees }} employee lines</div></div></div>
+        <div class="col-md-4"><div class="card border-0 shadow-sm p-3"><div class="small text-muted text-uppercase fw-semibold">Paid</div><div class="h6 fw-bold my-1">{{ paysWithSalary ? 'With the monthly salary' : 'Separately' }}</div><div class="small text-muted">{{ paysWithSalary ? 'payroll generated after the run includes it' : 'on its own sheet or posting' }}</div></div></div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm p-4 mb-4">
+                <h6 class="fw-bold mb-3">Run the Process</h6>
+                <form action="{{ BASE_URL }}/hr/payroll/{{ slug }}" method="POST" data-confirm="Run {{ title }}? Running it again for the same month and department reverses and replaces the earlier run.">
+                    {{ csrf_field() | raw }}
+                    {% if process == 'earn_leave_yearly' %}
+                    <div class="mb-3"><label class="form-label fw-semibold">Year</label><input type="number" class="form-control" name="year" min="2000" max="{{ 'now'|date('Y') }}" value="{{ 'now'|date('Y') }}" required></div>
+                    {% else %}
+                    <div class="mb-3"><label class="form-label fw-semibold">Month</label><input type="month" class="form-control" name="year_month" max="{{ 'now'|date('Y-m') }}" value="{{ 'now'|date('Y-m') }}" required></div>
+                    {% endif %}
+                    {% if process == 'bonus' %}
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Bonus</label>
+                        <select class="form-select" name="bonus_type">
+                            <option>Eid-ul-Fitr Bonus</option><option>Eid-ul-Adha Bonus</option><option>Puja / Festival Bonus</option><option>Performance Bonus</option>
+                        </select>
+                    </div>
+                    <div class="mb-3"><label class="form-label fw-semibold">Multiplier (× basic)</label><input type="number" step="0.05" min="0" max="5" class="form-control" name="multiplier" value="{{ rules.get('festival_bonus_multiplier') }}"></div>
+                    {% endif %}
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Department</label>
+                        <select class="form-select" name="department_id">
+                            <option value="">All departments</option>
+                            {% for d in departments %}<option value="{{ d.department_id }}">{{ d.department_name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3"><label class="form-label fw-semibold">Remarks</label><input type="text" class="form-control" name="remarks" maxlength="255"></div>
+                    <button type="submit" class="btn btn-primary w-100 rounded-pill"><i class="fas fa-play me-1"></i>Process</button>
+                </form>
+            </div>
+            {% if about[process][1] is not empty %}
+            <div class="card border-0 shadow-sm p-4">
+                <h6 class="fw-bold mb-2">Rules Used</h6>
+                <ul class="list-unstyled small mb-0">
+                    {% for key in about[process][1] %}
+                    <li class="d-flex justify-content-between border-bottom py-1"><span>{{ constant('App\\Services\\HR\\HrRules::DEFAULTS')[key][1] }}</span><strong>{{ rules.get(key) }}</strong></li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold">Runs</h6></div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light"><tr><th>#</th><th>Period</th><th>Department</th><th class="text-end">Lines</th><th class="text-end">Total</th><th>Status</th><th>By</th><th></th></tr></thead>
+                        <tbody>
+                            {% for r in history.runs %}
+                            <tr class="{{ r.run_id == selectedRun ? 'table-active' }}">
+                                <td>{{ r.run_id }}</td>
+                                <td>{{ process == 'earn_leave_yearly' ? r.period|slice(0, 4) : r.period }}</td>
+                                <td>{{ r.department_name ?: 'All' }}</td>
+                                <td class="text-end">{{ r.employee_count }}</td>
+                                <td class="text-end fw-bold">৳ {{ r.total_amount|number_format(2) }}</td>
+                                <td><span class="badge {{ r.status == 'processed' ? 'bg-success' : 'bg-secondary' }}">{{ r.status|capitalize }}</span></td>
+                                <td class="small">{{ r.username ?: '-' }}<div class="text-muted">{{ r.created_at|date('d-M H:i') }}</div></td>
+                                <td class="text-end text-nowrap">
+                                    <a href="{{ BASE_URL }}/hr/payroll/{{ slug }}?run={{ r.run_id }}" class="btn btn-sm btn-outline-primary">Lines</a>
+                                    {% if r.status == 'processed' %}
+                                    <form action="{{ BASE_URL }}/hr/payroll/process-runs/{{ r.run_id }}/reverse" method="POST" class="d-inline" data-confirm="Reverse run #{{ r.run_id }}?">
+                                        {{ csrf_field() | raw }}
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Reverse</button>
+                                    </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="8" class="text-center text-muted py-4">Not run yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {% if selectedRun %}
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3 d-flex justify-content-between"><h6 class="mb-0 fw-bold">Run #{{ selectedRun }} Lines</h6><button type="button" class="btn btn-sm btn-outline-secondary print-hide" onclick="window.print()"><i class="fas fa-print"></i></button></div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light"><tr><th>{{ process == 'cost_center_salary' ? 'Cost Center' : 'Employee' }}</th><th>Department</th><th class="text-end">Basis</th><th class="text-end">Rate</th><th class="text-end">Amount</th><th>Note</th></tr></thead>
+                        <tbody>
+                            {% for l in lines %}
+                            <tr>
+                                <td>{% if process == 'cost_center_salary' %}{{ l.cost_center_name ?: 'No cost center' }}{% else %}<strong>{{ l.employee_code }}</strong> {{ l.employee_name }}{% endif %}</td>
+                                <td>{{ l.department_name ?: '-' }}</td>
+                                <td class="text-end">{{ l.basis + 0 }}</td>
+                                <td class="text-end">{{ l.rate > 0 ? l.rate|number_format(2) : '-' }}</td>
+                                <td class="text-end fw-bold">৳ {{ l.amount|number_format(2) }}</td>
+                                <td class="small text-muted">{{ l.note }}</td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="6" class="text-center text-muted py-3">No one qualified in this run.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                        {% if lines is not empty %}
+                        <tfoot><tr class="fw-bold"><td colspan="4">Total</td><td class="text-end">৳ {{ lines|reduce((s, l) => s + l.amount, 0)|number_format(2) }}</td><td></td></tr></tfoot>
+                        {% endif %}
+                    </table>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<link rel="stylesheet" href="{{ asset('css/shared/finance-reports.css') }}">
+<script src="{{ asset('js/shared/confirm-submit.js') }}"></script>
+{% endblock %}

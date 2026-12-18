@@ -72,7 +72,7 @@ class SettingsController extends BaseController
                         
                         if(move_uploaded_file($fileTmpPath, $dest_path)) {
                             // Save relative path to DB
-                             $settings[$settingKey] = '/Aptech/assets/uploads/settings/' . $newFileName;
+                             $settings[$settingKey] = (defined('BASE_URL') ? BASE_URL : '/Aptech') . '/assets/uploads/settings/' . $newFileName;
                         }
                     }
                 }

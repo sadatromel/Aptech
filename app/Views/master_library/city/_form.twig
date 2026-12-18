@@ -1,0 +1,16 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set city = city|default({}) %}
+{% set entity = 'City' %}
+{% set list_page = {label: 'Cities', url: BASE_URL ~ '/master_library/cities'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ city.city_id : list_page.url ~ '/create' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('city_name', 'City Name', city.city_name, {required: true}) }}
+    {{ form.input('state_province', 'State/Province', city.state_province) }}
+    {{ form.select('country_id', 'Country', countries|map(c => {value: c.country_id, label: c.country_name}), city.country_id, {required: true, placeholder: 'Select Country'}) }}
+    {{ form.status(city.status) }}
+</div>
+{% endblock %}

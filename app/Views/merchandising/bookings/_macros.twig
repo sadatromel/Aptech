@@ -1,0 +1,32 @@
+{% macro status(s) %}
+    {% set map = {
+        draft: ['secondary', 'Draft'],
+        confirmed: ['primary', 'Confirmed'],
+        partially_received: ['warning text-dark', 'Partially received'],
+        received: ['success', 'Received'],
+        cancelled: ['danger', 'Cancelled']
+    } %}
+    {% set m = map[s] ?? ['light text-dark', s] %}
+    <span class="badge bg-{{ m[0] }}">{{ m[1] }}</span>
+{% endmacro %}
+
+{% macro type(t) %}
+    {% if t == 'fabric' %}<span class="badge bg-info text-dark"><i class="fas fa-scroll me-1"></i>Fabric</span>
+    {% else %}<span class="badge bg-light text-dark border"><i class="fas fa-tags me-1"></i>Trims</span>{% endif %}
+{% endmacro %}
+
+{% macro qty(n) %}{{ n is null ? '-' : n|number_format(n == n|round ? 0 : 2) }}{% endmacro %}
+
+{% macro progress(done, total) %}
+    {% if total == 0 %}
+        <span class="text-muted small">No requirement</span>
+    {% else %}
+        {% set pct = (done / total * 100)|round %}
+        <div class="d-flex align-items-center gap-2">
+            <div class="progress flex-grow-1" style="height:6px; min-width:60px">
+                <div class="progress-bar {{ pct >= 100 ? 'bg-success' : (pct > 0 ? 'bg-warning' : '') }}" style="width: {{ pct }}%"></div>
+            </div>
+            <span class="small text-nowrap">{{ done }}/{{ total }}</span>
+        </div>
+    {% endif %}
+{% endmacro %}

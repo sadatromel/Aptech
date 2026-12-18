@@ -13,6 +13,7 @@ class SalesContractController extends BaseController
 {
     public function index(): void
     {
+        $this->requirePermission('view_sales_contracts');
         $this->requireAuth();
         
         $contracts = $this->db->query("
@@ -28,6 +29,7 @@ class SalesContractController extends BaseController
 
     public function create(): void
     {
+        $this->requirePermission('create_sales_contracts');
         $this->requireAuth();
         
         $customers = (new Customer())->all();
@@ -41,6 +43,7 @@ class SalesContractController extends BaseController
 
     public function getOrdersByAllocation(string $number): void
     {
+        $this->requirePermission('create_sales_contracts');
         $this->requireAuth();
         
         $orders = $this->db->select('production_orders po', [
@@ -64,6 +67,7 @@ class SalesContractController extends BaseController
 
     public function store(): void
     {
+        $this->requirePermission('create_sales_contracts');
         $this->verifyCsrf();
         $this->requireAuth();
         
@@ -109,16 +113,17 @@ class SalesContractController extends BaseController
                 throw $e;
             }
 
-            $_SESSION['flash_success'] = "Sales Contract created successfully.";
+            $_SESSION['success_message'] = "Sales Contract created successfully.";
             header('Location: ' . BASE_URL . '/commercial/sales-contracts');
         } catch (Exception $e) {
-            $_SESSION['flash_error'] = $e->getMessage();
+            $_SESSION['error_message'] = $e->getMessage();
             header('Location: ' . BASE_URL . '/commercial/sales-contracts/create');
         }
     }
 
     public function show(int $id): void
     {
+        $this->requirePermission('view_sales_contracts');
         $this->requireAuth();
 
         $contract = $this->db->query("

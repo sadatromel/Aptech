@@ -314,10 +314,12 @@ The application features a modern responsive UI built with **Bootstrap 5**, enha
    ```
 
 3. **Run Setup & Database Migration**:
-   Access `http://localhost/Aptech/setup/register.php` in your browser or execute:
+   Run the migration scripts from the command line (the `database/`, `setup/`,
+   `scratch/` and `tests/` folders are not served over HTTP), for example:
    ```bash
    php database/migrate_hr_extended.php
    ```
+   Then sign in and add users under **Admin > Users**.
 
 4. **Serve Application**:
    - Web Server: Configure Apache/Nginx vhost pointing to `public/`.

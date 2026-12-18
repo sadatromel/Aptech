@@ -58,6 +58,8 @@ class AuthController extends Controller
         $user = $this->authService->login($email, $password);
 
         if ($user) {
+            // A new session ID at login: an ID known before login is useless after it
+            session_regenerate_id(true);
             $_SESSION['user_id'] = $user['user_id'];
             $_SESSION['user_email'] = $user['email'];
             $_SESSION['user_name'] = $user['name'];
@@ -146,7 +148,12 @@ class AuthController extends Controller
                 mkdir($uploadDir, 0777, true);
             }
             
-            $fileExtension = pathinfo($_FILES['profile_photo']['name'], PATHINFO_EXTENSION);
+            // This page needs no sign-in: only real images are kept
+            $fileExtension = \App\Http\UploadCheck::extension($_FILES['profile_photo'], \App\Http\UploadCheck::IMAGES);
+            if ($fileExtension === null) {
+                $this->view('auth/register', array_merge($data, ['error' => 'The profile photo must be a JPG, PNG, GIF or WebP image.']));
+                return;
+            }
             $fileName = uniqid() . '.' . $fileExtension;
             $uploadFile = $uploadDir . $fileName;
             

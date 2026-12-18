@@ -40,7 +40,8 @@ class MarkerService
     public function createMarker(array $data): int
     {
         $payload = [
-            'marker_number' => $data['marker_number'],
+            // The number entered, else the next of the day (MK-<date>-NNN)
+            'marker_number' => trim((string) ($data['marker_number'] ?? '')) ?: \Core\Container::get(\App\Services\DocumentNumber::class)->next('markers', 'marker_number', 'MK-' . date('Ymd') . '-'),
             'plan_id' => (int)$data['plan_id'],
             'style_id' => (int)$data['style_id'],
             'marker_type' => $data['marker_type'],

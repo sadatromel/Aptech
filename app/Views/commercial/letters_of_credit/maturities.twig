@@ -1,0 +1,63 @@
+{% extends "layouts/app.twig" %}
+
+{% block title %}Back-to-Back L/C Maturities{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-3">
+    <div class="mb-4 pb-2 border-bottom">
+        <h1 class="h3 fw-bold mb-1"><i class="fas fa-calendar-check text-primary me-2"></i>Maturity schedule</h1>
+        <ol class="breadcrumb mb-0 small">
+            <li class="breadcrumb-item"><a href="{{ BASE_URL }}/commercial/letters-of-credit">Letters of Credit</a></li>
+            <li class="breadcrumb-item active">Maturities</li>
+        </ol>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4">
+        <div class="card-body small text-muted border-bottom">Accepted back-to-back bills not yet fully paid, by maturity date. Payments made from Finance › Subledgers count here too.</div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light small text-muted">
+                    <tr><th class="ps-3">Matures</th><th>Bill</th><th>L/C</th><th>Supplier</th><th>Accepted</th><th class="text-end">Bill</th><th class="text-end">Still due</th><th class="pe-3"></th></tr>
+                </thead>
+                <tbody>
+                {% set month = null %}
+                {% set sums = {} %}
+                {% for b in bills %}
+                    {% if b.maturity_date|date('Y-m') != month %}
+                        {% set month = b.maturity_date|date('Y-m') %}
+                        <tr class="table-light"><td colspan="8" class="ps-3 fw-bold small">{{ b.maturity_date|date('F Y') }}</td></tr>
+                    {% endif %}
+                    <tr>
+                        <td class="ps-3 {{ b.days_left < 0 ? 'text-danger fw-bold' : (b.days_left <= 7 ? 'text-warning fw-bold' : '') }}">
+                            {{ b.maturity_date|date('d-M-Y') }}
+                            <div class="small fw-normal">{{ b.days_left < 0 ? (-b.days_left) ~ ' days overdue' : (b.days_left == 0 ? 'today' : 'in ' ~ b.days_left ~ ' days') }}</div>
+                        </td>
+                        <td class="fw-bold">{{ b.bill_no }}</td>
+                        <td><a href="{{ BASE_URL }}/commercial/letters-of-credit/{{ b.lc_id }}" class="text-decoration-none">{{ b.lc_number }}</a><div class="small text-muted">against {{ b.master_lc_number ?: '-' }}</div></td>
+                        <td>{{ b.vendor_name }}</td>
+                        <td>{{ b.acceptance_date|date('d-M-Y') }}</td>
+                        <td class="text-end">{{ b.currency }} {{ b.bill_amount|number_format(2) }}</td>
+                        <td class="text-end fw-bold">{{ b.currency }} {{ b.outstanding|number_format(2) }}</td>
+                        <td class="pe-3 text-end">{% if can.edit %}<button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#pay{{ b.bill_id }}">Pay</button>{% endif %}</td>
+                    </tr>
+                    {% set sums = sums|merge({(b.currency): (sums[b.currency] ?? 0) + b.outstanding}) %}
+                {% else %}
+                    <tr><td colspan="8" class="text-center text-muted py-5">Nothing to pay: no accepted bill is outstanding.</td></tr>
+                {% endfor %}
+                </tbody>
+                {% if sums is not empty %}
+                <tfoot>
+                    {% for cur, s in sums %}<tr class="fw-bold"><td colspan="6" class="text-end">Total due</td><td class="text-end">{{ cur }} {{ s|number_format(2) }}</td><td></td></tr>{% endfor %}
+                </tfoot>
+                {% endif %}
+            </table>
+        </div>
+    </div>
+</div>
+
+{% if can.edit %}
+    {% for b in bills %}
+        {% include 'commercial/letters_of_credit/_pay_modal.twig' with {b: b, currency: b.currency, base: base, rate: table_rates[b.currency] ?? null, back: 'maturities'} %}
+    {% endfor %}
+{% endif %}
+{% endblock %}

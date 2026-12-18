@@ -1,0 +1,17 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set country = country|default({}) %}
+{% set entity = 'Country' %}
+{% set list_page = {label: 'Countries', url: BASE_URL ~ '/master_library/countries'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ country.country_id : list_page.url ~ '/create' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('country_code', 'Country Code (ISO-3)', country.country_code, {required: true, maxlength: 3}) }}
+    {{ form.input('country_name', 'Country Name', country.country_name, {required: true}) }}
+    {{ form.input('region', 'Region', country.region) }}
+    {{ form.select('currency_code', 'Currency Code', currencies|map(c => {value: c.currency_code, label: c.currency_code ~ ' - ' ~ c.currency_name}), country.currency_code, {placeholder: 'Select Currency'}) }}
+    {{ form.status(country.status) }}
+</div>
+{% endblock %}

@@ -1,0 +1,7 @@
+/* Styles for app/Views/commercial/export/show.twig, app/Views/commercial/sales_contracts/show.twig */
+
+@media print {
+    .d-print-none { display: none !important; }
+    body { background-color: #fff !important; }
+    .print-container { box-shadow: none !important; border: none !important; }
+}

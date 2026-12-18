@@ -55,6 +55,7 @@ class EmployeeDesignationController extends BaseController
         $name = trim($data['position_name'] ?? '');
 
         if (empty($name)) {
+            $_SESSION['error_message'] = 'Designation name is required. Nothing was saved.';
             $this->redirect('master_library/employee_designations/create');
             return;
         }
@@ -62,6 +63,7 @@ class EmployeeDesignationController extends BaseController
         // Check duplicate designation name
         $existing = $this->positionModel->findByName($name);
         if ($existing) {
+            $_SESSION['error_message'] = 'A designation with this name already exists. Nothing was saved.';
             $this->redirect('master_library/employee_designations/create');
             return;
         }
@@ -72,6 +74,7 @@ class EmployeeDesignationController extends BaseController
         ];
 
         $this->positionModel->create($params);
+        $_SESSION['success_message'] = 'Designation added.';
         $this->redirect('master_library/employee_designations');
     }
 
@@ -84,6 +87,7 @@ class EmployeeDesignationController extends BaseController
 
         $designation = $this->positionModel->find($id);
         if (!$designation) {
+            $_SESSION['error_message'] = 'That designation no longer exists.';
             $this->redirect('master_library/employee_designations');
             return;
         }
@@ -103,6 +107,7 @@ class EmployeeDesignationController extends BaseController
 
         $designation = $this->positionModel->find($id);
         if (!$designation) {
+            $_SESSION['error_message'] = 'That designation no longer exists.';
             $this->redirect('master_library/employee_designations');
             return;
         }
@@ -111,6 +116,7 @@ class EmployeeDesignationController extends BaseController
         $name = trim($data['position_name'] ?? '');
 
         if (empty($name)) {
+            $_SESSION['error_message'] = 'Designation name is required. Nothing was saved.';
             $this->redirect("master_library/employee_designations/{$id}/edit");
             return;
         }
@@ -118,6 +124,7 @@ class EmployeeDesignationController extends BaseController
         // Check duplicate name excluding current record
         $existing = $this->positionModel->findByName($name);
         if ($existing && (int)$existing['position_id'] !== $id) {
+            $_SESSION['error_message'] = 'Another designation already has this name. Nothing was saved.';
             $this->redirect("master_library/employee_designations/{$id}/edit");
             return;
         }
@@ -128,6 +135,7 @@ class EmployeeDesignationController extends BaseController
         ];
 
         $this->positionModel->update($id, $params);
+        $_SESSION['success_message'] = 'Designation updated.';
         $this->redirect('master_library/employee_designations');
     }
 
@@ -141,6 +149,7 @@ class EmployeeDesignationController extends BaseController
 
         $designation = $this->positionModel->find($id);
         if (!$designation) {
+            $_SESSION['error_message'] = 'That designation no longer exists.';
             $this->redirect('master_library/employee_designations');
             return;
         }
@@ -148,11 +157,13 @@ class EmployeeDesignationController extends BaseController
         // Check if employees are assigned
         $employeeCount = $this->positionModel->getEmployeeCount($id);
         if ($employeeCount > 0) {
+            $_SESSION['error_message'] = 'This designation is still given to employees. Change theirs first.';
             $this->redirect('master_library/employee_designations');
             return;
         }
 
         $this->positionModel->delete($id);
+        $_SESSION['success_message'] = 'Designation deleted.';
         $this->redirect('master_library/employee_designations');
     }
 }

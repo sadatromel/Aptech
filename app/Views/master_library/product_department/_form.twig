@@ -1,0 +1,16 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set department = department|default({}) %}
+{% set entity = 'Product Department' %}
+{% set list_page = {label: 'Product Departments', url: BASE_URL ~ '/master_library/product_departments'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/update/' ~ department.department_id : list_page.url ~ '/store' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('department_code', 'Department Code', department.department_code, {required: true}) }}
+    {{ form.input('department_name', 'Department Name', department.department_name, {required: true}) }}
+    {{ form.textarea('description', 'Description', department.description) }}
+    {{ form.status(department.status) }}
+</div>
+{% endblock %}

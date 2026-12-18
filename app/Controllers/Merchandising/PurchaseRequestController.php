@@ -40,7 +40,7 @@ class PurchaseRequestController extends BaseController
             'style_id' => $this->request->get('style_id', ''),
         ];
 
-        $this->view('merchandising/purchase-requests/index', [
+        $this->view('merchandising/purchase_requests/index', [
             'purchase_requests' => $this->service->listPurchaseRequests($filters),
             'stats' => $this->service->getStats(),
             'filters' => $filters,
@@ -78,7 +78,7 @@ class PurchaseRequestController extends BaseController
         }
 
         try {
-            $prId = $this->service->createPurchaseRequest($data, (int) $this->auth->user()['id']);
+            $prId = $this->service->createPurchaseRequest($data, (int) ($this->auth->user()['user_id'] ?? $_SESSION['user_id'] ?? 0));
             $this->json(['success' => true, 'pr_id' => $prId, 'message' => 'Purchase request created successfully.']);
         } catch (\Throwable $e) {
             $this->json(['success' => false, 'message' => 'Failed to create purchase request.'], 500);
@@ -155,9 +155,13 @@ class PurchaseRequestController extends BaseController
         $errors = $this->validate([
             'status' => 'required',
         ], $data);
+        if (empty($errors) && !isset(PurchaseRequestService::STATUSES[$data['status']])) {
+            $errors['status'] = ['Status must be one of: ' . implode(', ', array_keys(PurchaseRequestService::STATUSES)) . '.'];
+        }
 
         if (!empty($errors)) {
-            $this->json(['errors' => $errors], 422);
+            $first = reset($errors);
+            $this->json(['success' => false, 'message' => is_array($first) ? reset($first) : $first, 'errors' => $errors], 422);
             return;
         }
 

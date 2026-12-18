@@ -1,0 +1,69 @@
+{% extends 'layouts/app.twig' %}
+{% import 'merchandising/bookings/_macros.twig' as m %}
+
+{% block title %}Order Booking Status{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4">
+    <div class="d-flex justify-content-between flex-wrap align-items-center mt-4 mb-4">
+        <div>
+            <h1 class="h3 mb-2">Order booking status</h1>
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/merchandising">Merchandising</a></li>
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/merchandising/bookings">Fabric & Trims Booking</a></li>
+                <li class="breadcrumb-item active">Order status</li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body small text-muted border-bottom">
+            Each order's fabric and trims lines (from its bulk costing, else its style's BOM; fabric per colour):
+            how many are fully booked with a supplier (confirmed bookings) and fully received.
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light small text-muted">
+                    <tr>
+                        <th class="ps-3">Order</th>
+                        <th>Ex-factory</th>
+                        <th style="width:15%">Fabric booked</th>
+                        <th style="width:15%">Fabric in-house</th>
+                        <th style="width:15%">Trims booked</th>
+                        <th style="width:15%">Trims in-house</th>
+                        <th class="text-end">Placed value</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for o in orders %}
+                    <tr>
+                        <td class="ps-3">
+                            <a href="{{ BASE_URL }}/merchandising/bookings/order/{{ o.po_id }}" class="fw-bold text-decoration-none">{{ o.po_number }}</a>
+                            <div class="small text-muted">{{ o.style_code ?: 'no style' }} · {{ o.buyer_name ?: 'no buyer' }} · {{ o.order_qty|number_format }} pcs</div>
+                        </td>
+                        <td class="small">{{ o.ex_factory_date ? o.ex_factory_date|date('d-M-Y') : '-' }}</td>
+                        <td>{{ m.progress(o.types.fabric.booked, o.types.fabric.items) }}</td>
+                        <td>{{ m.progress(o.types.fabric.received, o.types.fabric.items) }}</td>
+                        <td>{{ m.progress(o.types.trims.booked, o.types.trims.items) }}</td>
+                        <td>{{ m.progress(o.types.trims.received, o.types.trims.items) }}</td>
+                        <td class="text-end small">
+                            {{ o.value ? o.currency ~ ' ' ~ o.value|number_format(2) : '-' }}
+                            {% if o.drafts %}<div class="text-muted">{{ o.drafts }} draft(s)</div>{% endif %}
+                        </td>
+                        <td class="text-end pe-3 text-nowrap">
+                            {% if can.create %}
+                            <a href="{{ BASE_URL }}/merchandising/bookings/create?type=fabric&po_id={{ o.po_id }}" class="btn btn-sm btn-outline-primary">Book fabric</a>
+                            <a href="{{ BASE_URL }}/merchandising/bookings/create?type=trims&po_id={{ o.po_id }}" class="btn btn-sm btn-outline-primary">Book trims</a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" class="text-center text-muted py-5">No production orders.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

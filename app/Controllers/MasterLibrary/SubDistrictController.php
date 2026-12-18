@@ -23,6 +23,7 @@ class SubDistrictController extends BaseController
 
     public function index(): void
     {
+        $this->requirePermission('view_sub_districts');
         $subDistricts = $this->subDistrictModel->getAllWithDistrictAndCountry(); 
 
         $flash_success = null;
@@ -40,6 +41,7 @@ class SubDistrictController extends BaseController
 
     public function create(): void
     {
+        $this->requirePermission('create_sub_districts');
         $this->view('master_library/sub_district/create', [
             'districts' => $this->districtModel->getAllWithCountry(),
             'BASE_URL' => defined('BASE_URL') ? BASE_URL : ''
@@ -48,6 +50,7 @@ class SubDistrictController extends BaseController
 
     public function store(): void
     {
+        $this->requirePermission('create_sub_districts');
         $this->verifyCsrf();
         $data = $this->request->all();
         $this->subDistrictModel->create($data);
@@ -57,6 +60,7 @@ class SubDistrictController extends BaseController
 
     public function edit(int $id): void
     {
+        $this->requirePermission('edit_sub_districts');
         $subDistrict = $this->subDistrictModel->find($id);
         $this->view('master_library/sub_district/edit', [
             'sub_district' => $subDistrict,
@@ -67,6 +71,7 @@ class SubDistrictController extends BaseController
 
     public function update(int $id): void
     {
+        $this->requirePermission('edit_sub_districts');
         $this->verifyCsrf();
         $data = $this->request->all();
         $this->subDistrictModel->update($id, $data);
@@ -76,6 +81,7 @@ class SubDistrictController extends BaseController
 
     public function destroy(int $id): void
     {
+        $this->requirePermission('delete_sub_districts');
         $this->verifyCsrf();
         $this->subDistrictModel->delete($id);
         $_SESSION['flash_success'] = 'Sub-District deleted successfully.';

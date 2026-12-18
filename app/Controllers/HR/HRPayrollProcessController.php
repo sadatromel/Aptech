@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Controllers\HR;
 
 use App\Controllers\BaseController;
+use App\Services\HR\HrRules;
+use App\Services\HR\PayrollProcessService;
 use App\Models\Employee;
 use App\Models\MasterLibrary\Section;
 use Core\Container;
@@ -45,89 +47,25 @@ class HRPayrollProcessController extends BaseController
     // 1. Bonus Re-process
     public function bonusReprocess(): void
     {
-        $flash = $_SESSION['flash_success'] ?? null;
-        unset($_SESSION['flash_success']);
-
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $this->verifyCsrf();
-            $_SESSION['flash_success'] = 'Bonus re-process initiated and recalculated successfully.';
-            $this->redirect(defined('BASE_URL') ? BASE_URL . '/hr/payroll/bonus-reprocess' : '/hr/payroll/bonus-reprocess');
-            return;
-        }
-
-        $this->view('hr/payroll_processes/bonus_reprocess', [
-            'departments' => $this->getDepartments(),
-            'flash_success' => $flash,
-            'BASE_URL' => defined('BASE_URL') ? BASE_URL : ''
-        ]);
+        $this->process('bonus', 'bonus-reprocess');
     }
 
     // 2. Cost Center Wise Salary Process
     public function costCenterSalary(): void
     {
-        $flash = $_SESSION['flash_success'] ?? null;
-        unset($_SESSION['flash_success']);
-
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $this->verifyCsrf();
-            $_SESSION['flash_success'] = 'Cost center wise salary process executed successfully.';
-            $this->redirect(defined('BASE_URL') ? BASE_URL . '/hr/payroll/cost-center-salary' : '/hr/payroll/cost-center-salary');
-            return;
-        }
-
-        $this->view('hr/payroll_processes/cost_center_salary', [
-            'departments' => $this->getDepartments(),
-            'flash_success' => $flash,
-            'BASE_URL' => defined('BASE_URL') ? BASE_URL : ''
-        ]);
+        $this->process('cost_center_salary', 'cost-center-salary');
     }
 
     // 3. Earn Leave Payment Process Monthly
     public function earnLeaveMonthly(): void
     {
-        $flash = $_SESSION['flash_success'] ?? null;
-        unset($_SESSION['flash_success']);
-
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $this->verifyCsrf();
-            $_SESSION['flash_success'] = 'Monthly Earn Leave payout processed successfully.';
-            $this->redirect(defined('BASE_URL') ? BASE_URL . '/hr/payroll/earn-leave-monthly' : '/hr/payroll/earn-leave-monthly');
-            return;
-        }
-
-        $stmt = $this->pdo->query("SELECT elp.*, CONCAT(e.first_name, ' ', e.last_name) as employee_name, e.employee_code FROM earn_leave_payouts elp JOIN employees e ON elp.employee_id = e.employee_id WHERE elp.payout_type = 'monthly' ORDER BY elp.created_at DESC");
-        $records = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-
-        $this->view('hr/payroll_processes/earn_leave_monthly', [
-            'records' => $records,
-            'departments' => $this->getDepartments(),
-            'flash_success' => $flash,
-            'BASE_URL' => defined('BASE_URL') ? BASE_URL : ''
-        ]);
+        $this->process('earn_leave_monthly', 'earn-leave-monthly');
     }
 
     // 4. Earn Leave Payment Process Yearly
     public function earnLeaveYearly(): void
     {
-        $flash = $_SESSION['flash_success'] ?? null;
-        unset($_SESSION['flash_success']);
-
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $this->verifyCsrf();
-            $_SESSION['flash_success'] = 'Yearly Earn Leave payout encashment processed successfully.';
-            $this->redirect(defined('BASE_URL') ? BASE_URL . '/hr/payroll/earn-leave-yearly' : '/hr/payroll/earn-leave-yearly');
-            return;
-        }
-
-        $stmt = $this->pdo->query("SELECT elp.*, CONCAT(e.first_name, ' ', e.last_name) as employee_name, e.employee_code FROM earn_leave_payouts elp JOIN employees e ON elp.employee_id = e.employee_id WHERE elp.payout_type = 'yearly' ORDER BY elp.created_at DESC");
-        $records = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-
-        $this->view('hr/payroll_processes/earn_leave_yearly', [
-            'records' => $records,
-            'departments' => $this->getDepartments(),
-            'flash_success' => $flash,
-            'BASE_URL' => defined('BASE_URL') ? BASE_URL : ''
-        ]);
+        $this->process('earn_leave_yearly', 'earn-leave-yearly');
     }
 
     // 5. Final Settlement Process
@@ -138,7 +76,7 @@ class HRPayrollProcessController extends BaseController
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
-            $data = $this->request->all();
+            $data = $this->formData();
             $net = (float)($data['encashment_amount'] ?? 0) + (float)($data['gratuity_amount'] ?? 0) + (float)($data['notice_pay'] ?? 0) - (float)($data['deductions'] ?? 0);
             
             $stmt = $this->pdo->prepare("INSERT INTO final_settlements (employee_id, resignation_date, release_date, service_length_years, encashment_amount, gratuity_amount, notice_pay, deductions, net_settlement, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved')");
@@ -168,81 +106,25 @@ class HRPayrollProcessController extends BaseController
     // 6. Fraction Month Salary Re-process
     public function fractionSalaryReprocess(): void
     {
-        $flash = $_SESSION['flash_success'] ?? null;
-        unset($_SESSION['flash_success']);
-
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $this->verifyCsrf();
-            $_SESSION['flash_success'] = 'Fraction month salary re-processing completed successfully.';
-            $this->redirect(defined('BASE_URL') ? BASE_URL . '/hr/payroll/fraction-salary-reprocess' : '/hr/payroll/fraction-salary-reprocess');
-            return;
-        }
-
-        $this->view('hr/payroll_processes/fraction_salary_reprocess', [
-            'departments' => $this->getDepartments(),
-            'flash_success' => $flash,
-            'BASE_URL' => defined('BASE_URL') ? BASE_URL : ''
-        ]);
+        $this->process('fraction_salary', 'fraction-salary-reprocess');
     }
 
     // 7. Holiday Allowance Process
     public function holidayAllowance(): void
     {
-        $flash = $_SESSION['flash_success'] ?? null;
-        unset($_SESSION['flash_success']);
-
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $this->verifyCsrf();
-            $_SESSION['flash_success'] = 'Holiday allowance process executed for selected period.';
-            $this->redirect(defined('BASE_URL') ? BASE_URL . '/hr/payroll/holiday-allowance' : '/hr/payroll/holiday-allowance');
-            return;
-        }
-
-        $this->view('hr/payroll_processes/holiday_allowance', [
-            'departments' => $this->getDepartments(),
-            'flash_success' => $flash,
-            'BASE_URL' => defined('BASE_URL') ? BASE_URL : ''
-        ]);
+        $this->process('holiday_allowance', 'holiday-allowance');
     }
 
     // 8. Monthly Bill Process
     public function monthlyBillProcess(): void
     {
-        $flash = $_SESSION['flash_success'] ?? null;
-        unset($_SESSION['flash_success']);
-
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $this->verifyCsrf();
-            $_SESSION['flash_success'] = 'Monthly bills (conveyance, mobile, internet) processed successfully.';
-            $this->redirect(defined('BASE_URL') ? BASE_URL . '/hr/payroll/monthly-bill-process' : '/hr/payroll/monthly-bill-process');
-            return;
-        }
-
-        $this->view('hr/payroll_processes/monthly_bill_process', [
-            'departments' => $this->getDepartments(),
-            'flash_success' => $flash,
-            'BASE_URL' => defined('BASE_URL') ? BASE_URL : ''
-        ]);
+        $this->process('monthly_bill', 'monthly-bill-process');
     }
 
     // 9. Night Allowance Process
     public function nightAllowance(): void
     {
-        $flash = $_SESSION['flash_success'] ?? null;
-        unset($_SESSION['flash_success']);
-
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $this->verifyCsrf();
-            $_SESSION['flash_success'] = 'Night shift allowance processed successfully.';
-            $this->redirect(defined('BASE_URL') ? BASE_URL . '/hr/payroll/night-allowance' : '/hr/payroll/night-allowance');
-            return;
-        }
-
-        $this->view('hr/payroll_processes/night_allowance', [
-            'departments' => $this->getDepartments(),
-            'flash_success' => $flash,
-            'BASE_URL' => defined('BASE_URL') ? BASE_URL : ''
-        ]);
+        $this->process('night_allowance', 'night-allowance');
     }
 
     // 10. Salary Adjustment Entry
@@ -253,7 +135,7 @@ class HRPayrollProcessController extends BaseController
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
-            $data = $this->request->all();
+            $data = $this->formData();
             $adjType = strtolower($data['adjustment_type'] ?? 'addition');
             $stmt = $this->pdo->prepare("INSERT INTO salary_adjustments (employee_id, `year_month`, adjustment_type, amount, reason, status) VALUES (?, ?, ?, ?, ?, 'applied')");
             $stmt->execute([$data['employee_id'], $data['year_month'], $adjType, $data['amount'], $data['reason']]);
@@ -282,7 +164,7 @@ class HRPayrollProcessController extends BaseController
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
-            $data = $this->request->all();
+            $data = $this->formData();
             $stmt = $this->pdo->prepare("INSERT INTO payroll_period_locks (`year_month`, department_id, lock_status, remarks) VALUES (?, ?, ?, ?)");
             $stmt->execute([$data['year_month'], !empty($data['department_id']) ? $data['department_id'] : null, $data['lock_status'], $data['remarks'] ?? '']);
 
@@ -305,20 +187,94 @@ class HRPayrollProcessController extends BaseController
     // 12. Tiffin Bill Process
     public function tiffinBill(): void
     {
-        $flash = $_SESSION['flash_success'] ?? null;
-        unset($_SESSION['flash_success']);
+        $this->process('tiffin_bill', 'tiffin-bill');
+    }
+
+    /**
+     * A payroll process page: shows the process's rules, runs it for a month
+     * (and department) on POST, and lists its recent runs.
+     */
+    private function process(string $process, string $slug): void
+    {
+        $service = Container::get(PayrollProcessService::class);
+        $back = 'hr/payroll/' . $slug;
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
-            $_SESSION['flash_success'] = 'Tiffin bill allowance processed successfully.';
-            $this->redirect(defined('BASE_URL') ? BASE_URL . '/hr/payroll/tiffin-bill' : '/hr/payroll/tiffin-bill');
+            $period = $process === 'earn_leave_yearly'
+                ? ((int) ($_POST['year'] ?? 0) > 0 ? sprintf('%04d-12', (int) $_POST['year']) : '')
+                : (string) ($_POST['year_month'] ?? '');
+            if ($process === 'earn_leave_yearly' && $period > date('Y-m')) {
+                $period = date('Y-m'); // the year so far
+            }
+            $params = array_filter([
+                'bonus_type' => $_POST['bonus_type'] ?? null,
+                'multiplier' => $_POST['multiplier'] ?? null,
+            ], fn ($v) => $v !== null && $v !== '');
+            try {
+                $r = $service->run($process, $period, (int) ($_POST['department_id'] ?? 0) ?: null, $params,
+                    (string) ($_POST['remarks'] ?? ''), (int) ($_SESSION['user_id'] ?? 0));
+                $_SESSION['success_message'] = PayrollProcessService::PROCESSES[$process][0] . " for {$period}: {$r['employees']} line(s), ৳ "
+                    . number_format($r['total'], 2) . ($r['reversed'] ? " (run #{$r['reversed']} reversed and replaced)" : '') . '.';
+                $this->redirect($back . '?run=' . $r['run_id']);
+                return;
+            } catch (\DomainException $e) {
+                $_SESSION['error_message'] = $e->getMessage() . ' Nothing was saved.';
+            }
+            $this->redirect($back);
             return;
         }
 
-        $this->view('hr/payroll_processes/tiffin_bill', [
+        $runId = (int) ($_GET['run'] ?? 0);
+        $history = $service->history($process);
+        $this->view('hr/payroll_processes/process', [
+            'process' => $process,
+            'slug' => $slug,
+            'title' => PayrollProcessService::PROCESSES[$process][0],
+            'paysWithSalary' => PayrollProcessService::PROCESSES[$process][1],
+            'rules' => Container::get(HrRules::class),
+            'history' => $history,
+            'selectedRun' => $runId > 0 ? $runId : ($history['runs'][0]['run_id'] ?? null),
+            'lines' => $runId > 0 ? $service->lines($runId) : (isset($history['runs'][0]) ? $service->lines((int) $history['runs'][0]['run_id']) : []),
             'departments' => $this->getDepartments(),
-            'flash_success' => $flash,
-            'BASE_URL' => defined('BASE_URL') ? BASE_URL : ''
+            'activeModule' => 'hr',
         ]);
+    }
+
+    /** HR › Payroll Rules: the money rules the processes and payroll use. */
+    public function rules(): void
+    {
+        $rules = Container::get(HrRules::class);
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $this->verifyCsrf();
+            try {
+                $changed = $rules->save((array) ($_POST['rules'] ?? []), (int) ($_SESSION['user_id'] ?? 0));
+                $_SESSION['success_message'] = $changed ? count($changed) . ' rule(s) saved. They apply to the next process run and payroll generation.' : 'No rule was changed.';
+            } catch (\DomainException $e) {
+                $_SESSION['error_message'] = $e->getMessage() . ' Nothing was saved.';
+            }
+            $this->redirect('hr/payroll/rules');
+            return;
+        }
+        $this->view('hr/payroll_processes/rules', ['groups' => $rules->grouped(), 'activeModule' => 'hr']);
+    }
+
+    /** Reverses a process run (its posting and payroll changes too). */
+    public function reverseRun(int $id): void
+    {
+        $this->verifyCsrf();
+        $run = $this->pdo->prepare('SELECT process_type FROM hr_process_runs WHERE run_id = ?');
+        $run->execute([$id]);
+        $type = $run->fetchColumn();
+        try {
+            Container::get(PayrollProcessService::class)->reverse($id, (int) ($_SESSION['user_id'] ?? 0));
+            $_SESSION['success_message'] = "Run #{$id} reversed.";
+        } catch (\DomainException $e) {
+            $_SESSION['error_message'] = $e->getMessage();
+        }
+        $slugs = ['bonus' => 'bonus-reprocess', 'cost_center_salary' => 'cost-center-salary', 'earn_leave_monthly' => 'earn-leave-monthly',
+            'earn_leave_yearly' => 'earn-leave-yearly', 'fraction_salary' => 'fraction-salary-reprocess', 'holiday_allowance' => 'holiday-allowance',
+            'monthly_bill' => 'monthly-bill-process', 'night_allowance' => 'night-allowance', 'tiffin_bill' => 'tiffin-bill'];
+        $this->redirect('hr/payroll/' . ($slugs[$type] ?? 'rules'));
     }
 }

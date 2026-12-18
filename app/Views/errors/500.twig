@@ -1,0 +1,37 @@
+{% extends 'layouts/base.twig' %}
+{% set libs = ['bootstrap', 'fontawesome'] %}
+{% set html_attrs = 'data-theme="dark"' %}
+
+{% block title %}500 — Something Went Wrong | RMG PRO ERP{% endblock %}
+
+{% block head %}
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ asset('css/pages/errors/404.css') }}">
+{% endblock %}
+
+{% block body %}
+    <div class="error-card">
+        <div class="error-icon">
+            <i class="fas fa-triangle-exclamation"></i>
+        </div>
+
+        <div class="error-code">500</div>
+        <div class="error-title">Something Went Wrong</div>
+
+        <div class="divider"></div>
+
+        <p class="error-description">
+            The page could not be completed because of an error on the server.
+            It has been logged. Please try again, or go back and check what was saved.
+        </p>
+
+        <div class="btn-group-error">
+            <a href="{{ BASE_URL }}/dashboard" class="btn-primary-error">
+                <i class="fas fa-home"></i> Dashboard
+            </a>
+            <a href="javascript:history.back()" class="btn-secondary-error">
+                <i class="fas fa-arrow-left"></i> Go Back
+            </a>
+        </div>
+    </div>
+{% endblock %}

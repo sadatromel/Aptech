@@ -87,12 +87,12 @@ class Style extends Model
     {
         return [
             'buyers' => $this->db->select('buyers', '*', ['status' => 'active', 'ORDER' => 'buyer_name']),
+            // The values styles.status accepts (enum draft/active/cancelled);
+            // the others offered before ("In Design", the default, among them)
+            // made saving a style fail.
             'statuses' => [
-                ['value' => 'draft', 'label' => 'Draft'],
-                ['value' => 'design', 'label' => 'In Design'],
+                ['value' => 'draft', 'label' => 'Draft / In Design'],
                 ['value' => 'active', 'label' => 'Active'],
-                ['value' => 'approved_for_production', 'label' => 'Approved Production'],
-                ['value' => 'completed', 'label' => 'Completed'],
                 ['value' => 'cancelled', 'label' => 'Cancelled']
             ]
         ];

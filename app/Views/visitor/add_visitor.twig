@@ -5,12 +5,12 @@
 {% block content %}
 <div class="container-fluid py-4">
     <div class="d-flex align-items-center mb-4">
-        <a href="{{ BASE_URL }}/visitors" class="text-decoration-none text-muted me-2">Visitor Log</a>
+        <a href="{{ BASE_URL }}/visitor_log" class="text-decoration-none text-muted me-2">Visitor Log</a>
         <span class="text-muted me-2">/</span>
         <h1 class="h3 mb-0 text-gray-800">Check In Visitor</h1>
     </div>
 
-    <form action="{{ BASE_URL }}/visitors" method="POST" enctype="multipart/form-data">
+    <form action="{{ BASE_URL }}/add_visitor" method="POST" enctype="multipart/form-data">
     {{ csrf_field() | raw }}
         <div class="row">
             <!-- Form Section -->
@@ -121,7 +121,7 @@
                             <button type="submit" class="btn btn-dark">
                                 <i class="fas fa-sign-in-alt me-1"></i> Check In Visitor
                             </button>
-                            <a href="{{ BASE_URL }}/visitors" class="btn btn-secondary">Cancel</a>
+                            <a href="{{ BASE_URL }}/visitor_log" class="btn btn-secondary">Cancel</a>
                         </div>
                     </div>
                 </div>
@@ -193,33 +193,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
-    $(document).ready(function() {
-        // Live Preview Logic
-        function updatePreview(input, target, defaultText = '--') {
-            $(input).on('input change', function() {
-                $(target).text($(this).val() || defaultText);
-            });
-        }
-
-        updatePreview('#inputName', '#previewName', 'Visitor Name');
-        updatePreview('#inputCompany', '#previewCompany', 'Company Name');
-        updatePreview('#inputMeetPerson', '#previewMeet');
-        updatePreview('#inputDepartment', '#previewDept');
-        updatePreview('#inputPurpose', '#previewPurpose');
-        updatePreview('#inputPhone', '#previewPhone');
-
-        // Photo Preview
-        $('#inputPhoto').change(function() {
-            if (this.files && this.files[0]) {
-                var reader = new FileReader();
-                reader.onload = function(e) {
-                    $('#previewImage').attr('src', e.target.result).removeClass('d-none');
-                    $('#previewIcon').addClass('d-none');
-                }
-                reader.readAsDataURL(this.files[0]);
-            }
-        });
-    });
-</script>
+<script src="{{ asset('js/pages/visitor/add_visitor.js') }}"></script>
 {% endblock %}

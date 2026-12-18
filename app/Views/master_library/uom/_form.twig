@@ -1,0 +1,16 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set uom = uom|default({}) %}
+{% set entity = 'UOM' %}
+{% set list_page = {label: 'UOM', url: BASE_URL ~ '/master_library/uoms'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ uom.uom_id : list_page.url ~ '/create' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('uom_code', 'UOM Code', uom.uom_code, {required: true, maxlength: 50}) }}
+    {{ form.input('uom_name', 'UOM Name', uom.uom_name, {required: true, maxlength: 100}) }}
+    {{ form.textarea('description', 'Description', uom.description, {col: 'col-md-12'}) }}
+    {{ form.status(uom.status) }}
+</div>
+{% endblock %}

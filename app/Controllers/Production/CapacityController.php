@@ -33,38 +33,4 @@ class CapacityController extends BaseController
             'view' => $view
         ]);
     }
-
-    public function lineDetail(int $lineId): void
-    {
-        $this->requireAuth();
-
-        $date = $this->request->get('date', date('Y-m-d'));
-        $view = $this->request->get('view', 'daily');
-
-        $capacityDetail = $this->service->getLineDetail($lineId, $date, $view);
-        if (!$capacityDetail) {
-            $this->redirect('/production/capacity');
-            return;
-        }
-
-        $this->view('production/capacity/line-detail', [
-            'capacityDetail' => $capacityDetail,
-            'date' => $date,
-            'view' => $view
-        ]);
-    }
-
-    public function forecast(): void
-    {
-        $this->requireAuth();
-
-        $months = $this->request->get('months', 3); // Next 3 months by default
-
-        $forecastData = $this->service->getForecastData($months);
-
-        $this->view('production/capacity/forecast', [
-            'forecastData' => $forecastData,
-            'months' => $months
-        ]);
-    }
 }

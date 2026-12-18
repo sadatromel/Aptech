@@ -24,6 +24,13 @@ class GenericReportController extends BaseController
             return;
         }
 
+        // Commercial checks its own permission here; index.php checks the other
+        // modules' (config/page_permissions.php, GenericReportController::<module>)
+        $permissions = ['commercial' => 'view_commercial_reports'];
+        if (isset($permissions[$module])) {
+            $this->requirePermission($permissions[$module]);
+        }
+
         $this->view("{$module}/reports", [
             'activeModule' => $module,
             'activeSubModule' => 'reports'

@@ -1,0 +1,124 @@
+{% extends 'layouts/app.twig' %}
+
+{% macro money(v) %}{{ v < 0 ? '-' }}{{ (v < 0 ? -v : v)|number_format(2) }}{% endmacro %}
+{% macro margin(p) %}{% if p is null %}<span class="text-muted">-</span>{% else %}<span class="fw-bold {{ p < 0 ? 'text-danger' : (p < 5 ? 'text-warning' : 'text-success') }}">{{ p }}%</span>{% endif %}{% endmacro %}
+
+{% block title %}{{ o.po_number }} - Profitability{% endblock %}
+
+{% block content %}
+{% import _self as f %}
+<div class="container-fluid px-4">
+    <div class="d-flex justify-content-between flex-wrap align-items-center mt-4 mb-4">
+        <div>
+            <h1 class="h3 mb-2">{{ o.po_number }} profitability</h1>
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/merchandising">Merchandising</a></li>
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/merchandising/profitability">Order Profitability</a></li>
+                <li class="breadcrumb-item active">{{ o.po_number }}</li>
+            </ol>
+        </div>
+        <div class="d-flex gap-2 mt-3 mt-md-0">
+            <a href="{{ BASE_URL }}/merchandising/bookings/order/{{ o.po_id }}" class="btn btn-outline-secondary btn-sm">Bookings</a>
+            <a href="{{ BASE_URL }}/packing/ex-factory/order/{{ o.po_id }}" class="btn btn-outline-secondary btn-sm">Shipments</a>
+        </div>
+    </div>
+
+    {% if not o.costing %}
+    <div class="alert alert-warning small"><i class="fas fa-exclamation-triangle me-1"></i>No bulk costing names this order, so there is no budget to compare against. Create one in Merchandising › Bulk Costing.</div>
+    {% elseif o.costing.status != 'approved' %}
+    <div class="alert alert-secondary small"><i class="fas fa-info-circle me-1"></i>Budget from costing {{ o.costing.costing_number ?: '#' ~ o.costing.costing_id }}, still {{ o.costing.status }}.</div>
+    {% endif %}
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Order</div>
+                <div class="fw-bold">{{ o.style_code }} {{ o.style_name }}</div>
+                <div class="small text-muted">{{ o.buyer_name }} · {{ o.order_qty|number_format }} pcs at {{ o.currency }} {{ o.unit_price + 0 }}{{ o.status|lower == 'closed' ? ' · closed' }}</div>
+                {% if o.costing %}<div class="small mt-2">Costing {{ o.costing.costing_number ?: '#' ~ o.costing.costing_id }}: {{ o.costing.quantity|number_format }} pcs at {{ o.costing.currency }} {{ o.costing.unit_price + 0 }}{% if o.costing.share < 1 %} ({{ (o.costing.share * 100)|round(1) }}% of the costing){% endif %}{% if o.deduct_pct > 0 %}, {{ o.deduct_pct + 0 }}% commissions{% endif %}</div>{% endif %}
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Budget ({{ base }})</div>
+                <div class="d-flex justify-content-between"><span>Revenue</span><span>{{ f.money(o.budget_revenue) }}</span></div>
+                <div class="d-flex justify-content-between"><span>Cost</span><span>{{ f.money(o.budget_cost) }}</span></div>
+                <div class="d-flex justify-content-between fw-bold border-top mt-1 pt-1"><span>Profit</span><span>{{ f.money(o.budget_profit) }} · {{ f.margin(o.budget_margin) }}</span></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">As now known ({{ base }})</div>
+                <div class="d-flex justify-content-between"><span>Revenue <span class="small text-muted">({{ o.revenue_basis == 'shipped' ? 'shipped' : 'budget, still shipping' }})</span></span><span>{{ f.money(o.current_revenue) }}</span></div>
+                <div class="d-flex justify-content-between"><span>Forecast cost</span><span>{{ f.money(o.expected_cost) }}</span></div>
+                <div class="d-flex justify-content-between fw-bold border-top mt-1 pt-1"><span>Profit</span><span>{{ f.money(o.current_profit) }} · {{ f.margin(o.current_margin) }}</span></div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white"><h6 class="mb-0">Cost against budget ({{ base }})</h6></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light small text-muted"><tr><th class="ps-3">Cost group</th><th class="text-end">Budget</th><th class="text-end">Committed</th><th class="text-end">Received / done</th><th class="text-end">Forecast</th><th class="text-end">Variance</th><th class="pe-3" style="min-width:160px">Received of budget</th></tr></thead>
+                <tbody>
+                {% for g, label in groups %}
+                    {% set var = o.expected[g] - o.budget[g] %}
+                    {% set pct = o.budget[g] > 0 ? (o.actual[g] / o.budget[g] * 100)|round : null %}
+                    <tr>
+                        <td class="ps-3">{{ label }}{% if g == 'other' %}<div class="small text-muted">At budget: not tracked per order</div>{% endif %}</td>
+                        <td class="text-end">{{ f.money(o.budget[g]) }}</td>
+                        <td class="text-end">{{ f.money(o.committed[g]) }}</td>
+                        <td class="text-end">{{ f.money(o.actual[g]) }}</td>
+                        <td class="text-end fw-bold">{{ f.money(o.expected[g]) }}</td>
+                        <td class="text-end {{ var > 0.005 ? 'text-danger fw-bold' : (var < -0.005 ? 'text-success' : '') }}">{{ var > 0.005 ? '+' }}{{ f.money(var) }}</td>
+                        <td class="pe-3">{% if pct is not null %}
+                            <div class="d-flex align-items-center gap-2"><div class="progress flex-grow-1" style="height:6px"><div class="progress-bar {{ pct > 100 ? 'bg-danger' : 'bg-success' }}" style="width: {{ min(pct, 100) }}%"></div></div><span class="small">{{ pct }}%</span></div>
+                        {% else %}<span class="small text-muted">{{ o.actual[g] > 0 ? 'No budget' : '-' }}</span>{% endif %}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+                <tfoot class="fw-bold"><tr><td class="ps-3">Total</td><td class="text-end">{{ f.money(o.budget_cost) }}</td><td class="text-end">{{ f.money(o.committed|reduce((c, v) => c + v, 0)) }}</td><td class="text-end">{{ f.money(o.actual_cost) }}</td><td class="text-end">{{ f.money(o.expected_cost) }}</td>
+                    <td class="text-end {{ o.cost_variance > 0.005 ? 'text-danger' : '' }}">{{ o.cost_variance > 0.005 ? '+' }}{{ f.money(o.cost_variance) }}</td><td></td></tr></tfoot>
+            </table>
+        </div>
+        <div class="card-footer bg-white small text-muted">Forecast: the larger of committed and received; while the order is open, never less than the budget. Variance = forecast - budget. Amounts in other currencies are converted at the currency table's rates.</div>
+    </div>
+
+    <div class="row g-3 mb-5">
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white"><h6 class="mb-0">Bookings</h6></div>
+                <ul class="list-group list-group-flush small">
+                {% for b in o.bookings %}
+                    <li class="list-group-item d-flex justify-content-between"><span><a href="{{ BASE_URL }}/merchandising/bookings/{{ b.booking_id }}" class="text-decoration-none">{{ b.booking_no }}</a> · {{ b.vendor_name }} <span class="text-muted">({{ b.status|replace({'_': ' '}) }})</span></span>
+                        <span class="text-end">{{ b.currency }} {{ b.total_amount|number_format(2) }}<br><span class="text-muted">received {{ b.received_value|number_format(2) }}</span></span></li>
+                {% else %}<li class="list-group-item text-muted">None.</li>{% endfor %}
+                </ul>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white"><h6 class="mb-0">Subcontract work orders</h6></div>
+                <ul class="list-group list-group-flush small">
+                {% for w in o.work_orders %}
+                    <li class="list-group-item d-flex justify-content-between"><span><a href="{{ BASE_URL }}/production/subcontract/{{ w.wo_id }}" class="text-decoration-none">{{ w.wo_no }}</a> · {{ processes[w.process] ?? w.process }} · {{ w.vendor_name }} <span class="text-muted">({{ w.status|replace({'_': ' '}) }})</span></span>
+                        <span class="text-end">{{ w.currency }} {{ w.amount|number_format(2) }}<br><span class="text-muted">{{ w.good_qty|number_format }} good × {{ w.rate + 0 }}</span></span></li>
+                {% else %}<li class="list-group-item text-muted">None.</li>{% endfor %}
+                </ul>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white"><h6 class="mb-0">Shipments</h6></div>
+                <ul class="list-group list-group-flush small">
+                {% for s in o.shipments %}
+                    <li class="list-group-item d-flex justify-content-between"><span><a href="{{ BASE_URL }}/packing/ex-factory/{{ s.shipment_id }}" class="text-decoration-none">{{ s.shipment_no }}</a> · {{ s.ship_date|date('d-M-Y') }}</span>
+                        <span class="text-end">{{ s.total_qty|number_format }} pcs<br><span class="text-muted">{{ s.currency }} {{ s.value|number_format(2) }}</span></span></li>
+                {% else %}<li class="list-group-item text-muted">Nothing shipped yet.</li>{% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

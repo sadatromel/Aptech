@@ -134,9 +134,16 @@ class VisitorController extends BaseController
              if (!is_dir($uploadDir)) {
                  mkdir($uploadDir, 0777, true);
              }
-             $fileName = uniqid() . '_' . basename($_FILES['photo']['name']);
+             // Only real images, saved under a name of our own
+             $ext = \App\Http\UploadCheck::extension($_FILES['photo'], \App\Http\UploadCheck::IMAGES);
+             if ($ext === null) {
+                 $_SESSION['error_message'] = 'The visitor photo must be a JPG, PNG, GIF or WebP image. The visitor was not checked in.';
+                 $this->redirect('add_visitor');
+                 return;
+             }
+             $fileName = uniqid('visitor_', true) . '.' . $ext;
              $targetPath = $uploadDir . $fileName;
-             if (move_uploaded_file($_FILES['photo']['tmp_name'], $targetPath)) {
+             if ($ext !== null && move_uploaded_file($_FILES['photo']['tmp_name'], $targetPath)) {
                  $data['photo_path'] = $targetPath;
              }
         }
@@ -148,6 +155,7 @@ class VisitorController extends BaseController
     
     public function checkOut(): void
     {
+         $this->verifyCsrf();
          if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['id'])) {
              // Check Permissions
              if (!canEdit('Visitor', 'visitor_log')) { 

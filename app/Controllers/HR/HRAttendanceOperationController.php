@@ -14,13 +14,9 @@ class HRAttendanceOperationController extends BaseController
     public function __construct()
     {
         parent::__construct();
-        $config = require __DIR__ . '/../../../config/database.php';
-        $this->pdo = new PDO(
-            "mysql:host={$config['host']};dbname={$config['database']}",
-            $config['username'],
-            $config['password'],
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
-        );
+        // The application's shared connection: this used to open a second one
+        // per request, without the configured port or utf8mb4 charset.
+        $this->pdo = \Core\Container::get(PDO::class);
     }
 
     private function getDepartments(): array
@@ -194,7 +190,13 @@ class HRAttendanceOperationController extends BaseController
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
-            $_SESSION['flash_success'] = 'Duty roster and shift assignments re-processed successfully for the selected month.';
+            try {
+                $r = \Core\Container::get(\App\Services\HR\AttendanceReprocessService::class)->reprocess(
+                    (string) ($_POST['year_month'] ?? ''), (int) ($_POST['department_id'] ?? 0) ?: null, (int) ($_SESSION['user_id'] ?? 0));
+                $_SESSION['flash_success'] = "Duty roster re-processed: {$r['changed']} of {$r['rows']} attendance day(s) had their late minutes, status or overtime recalculated from the punches.";
+            } catch (\DomainException $e) {
+                $_SESSION['error_message'] = $e->getMessage() . ' Nothing was changed.';
+            }
             $this->redirect(defined('BASE_URL') ? BASE_URL . '/hr/attendance/roster-reprocess' : '/hr/attendance/roster-reprocess');
             return;
         }

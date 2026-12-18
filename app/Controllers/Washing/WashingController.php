@@ -71,7 +71,7 @@ class WashingController extends BaseController
         // ── Process POST submissions ───────────────────────────────────────
         if ($this->request->isPost()) {
             $this->verifyCsrf();
-            $action = $this->request->get('action', '');
+            $action = $this->request->input('action', ''); // the forms post it
             $data   = $this->request->all();
 
             if ($action === 'create_batch') {
@@ -124,7 +124,7 @@ class WashingController extends BaseController
         $passCount = count(array_filter($batches, fn($b) => $b['status'] === 'qc_passed'));
         $passPct = $totalBatches > 0 ? round(($passCount / $totalBatches) * 100) : 100;
 
-        $this->view('Washing/index', [
+        $this->view('washing/index', [
             'activeTab'    => $tab,
             'batches'      => $batches,
             'recipes'      => $recipes,
@@ -143,23 +143,29 @@ class WashingController extends BaseController
     private function handleCreateBatch(array $data): void
     {
         try {
-            // Get first production order to populate order_id and style_id if not selected
-            $orderId = isset($data['order_id']) && $data['order_id'] !== '' ? (int)$data['order_id'] : null;
-            $styleId = isset($data['style_id']) && $data['style_id'] !== '' ? (int)$data['style_id'] : null;
-
-            if (!$orderId || !$styleId) {
-                $order = $this->db->query("SELECT po_id, style_id FROM production_orders LIMIT 1")->fetch(\PDO::FETCH_ASSOC);
-                $orderId = $orderId ?: ($order ? (int)$order['po_id'] : 1);
-                $styleId = $styleId ?: ($order ? (int)$order['style_id'] : 1);
+            // A batch belongs to an order and a style (the table requires both). It used
+            // to fall back to the first production order in the database.
+            $orderId = (int) ($data['order_id'] ?? 0);
+            $styleId = (int) ($data['style_id'] ?? 0);
+            if ($orderId <= 0 || $styleId <= 0) {
+                $_SESSION['error_message'] = 'Choose the production order and style for the batch. Nothing was saved.';
+                $this->redirect('washing/plan');
+                return;
             }
 
-            $batchNo = 'WASH-' . date('Ymd') . '-' . rand(100, 999);
+            $quantity = (int)($data['quantity'] ?? 0);
+            if ($quantity <= 0) {
+                $_SESSION['error_message'] = 'Enter the batch quantity (above 0). Nothing was saved.';
+                $this->redirect('washing/plan');
+                return;
+            }
+            $batchNo = \Core\Container::get(\App\Services\DocumentNumber::class)->next('wash_batches', 'batch_number', 'WASH-' . date('Ymd') . '-');
 
             $this->db->insert('wash_batches', [
                 'batch_number'   => $batchNo,
                 'recipe_name'    => $data['recipe_name'] ?? 'Regular wash',
                 'wash_type'      => $data['wash_type'] ?? 'regular',
-                'total_quantity' => (int)($data['quantity'] ?? 100),
+                'total_quantity' => $quantity,
                 'machine_no'     => $data['machine_no'] ?? 'M-01',
                 'wash_date'      => $data['wash_date'] ?? date('Y-m-d'),
                 'start_time'     => $data['start_time'] ?? date('H:i:s'),
@@ -201,14 +207,22 @@ class WashingController extends BaseController
         try {
             $batchId = (int)($data['batch_id'] ?? 0);
             $newStatus = $data['status'] ?? 'pending';
+            if (!in_array($newStatus, ['pending', 'washing', 'extracting', 'drying', 'completed'], true)) {
+                throw new \InvalidArgumentException('unknown status ' . $newStatus);
+            }
 
-            $this->db->update('wash_batches', [
+            $updated = $this->db->update('wash_batches', [
                 'status' => $newStatus,
                 'updated_at' => date('Y-m-d H:i:s')
             ], [
                 'batch_id' => $batchId
             ]);
-            $_SESSION['success_message'] = "Batch status updated to " . strtoupper($newStatus);
+
+            if ($updated) {
+                $_SESSION['success_message'] = "Batch status updated to " . strtoupper($newStatus);
+            } else {
+                $_SESSION['error_message'] = 'That batch no longer exists.';
+            }
         } catch (\Exception $e) {
             $_SESSION['error_message'] = "Failed to update status: " . $e->getMessage();
         }
@@ -222,7 +236,12 @@ class WashingController extends BaseController
             
             // Get batch number
             $batch = $this->db->query("SELECT batch_number FROM wash_batches WHERE batch_id = ?", [$batchId])->fetch(\PDO::FETCH_ASSOC);
-            $batchNo = $batch ? $batch['batch_number'] : 'WASH-UNKNOWN';
+            if (!$batch) {
+                $_SESSION['error_message'] = 'Choose the wash batch this QC check is for. Nothing was saved.';
+                $this->redirect('washing/qc');
+                return;
+            }
+            $batchNo = $batch['batch_number'];
 
             $this->db->insert('wash_qc_logs', [
                 'batch_id'         => $batchId,

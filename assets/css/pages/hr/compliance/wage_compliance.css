@@ -1,0 +1,5 @@
+/* Styles for app/Views/hr/compliance/wage_compliance.twig */
+
+.table-danger-subtle {
+    background-color: rgba(231, 76, 60, 0.05) !important;
+}

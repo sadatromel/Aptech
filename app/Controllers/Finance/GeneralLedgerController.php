@@ -31,7 +31,7 @@ class GeneralLedgerController extends BaseController
             'search' => $this->request->get('search', ''),
         ];
 
-        $this->view('finance/general-ledger/index', [
+        $this->view('finance/general_ledger/index', [
             'entries' => $this->service->listEntries($filters),
             'stats' => $this->service->getStats(),
             'filters' => $filters,

@@ -39,7 +39,11 @@ class Database {
             $this->connection = new PDO($dsn, $username, $password);
             $this->connection->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
             $this->connection->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
-            
+            // NOW() / CURDATE() in the factory's timezone, the same as PHP's (config/timezone.php)
+            if (function_exists('app_db_time_zone')) {
+                $this->connection->exec("SET time_zone = '" . app_db_time_zone() . "'");
+            }
+
             // Only log if Logger is available
             if (class_exists('Logger')) {
                 Logger::info("Database connection established");

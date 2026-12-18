@@ -1,0 +1,17 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set department = department|default({}) %}
+{% set entity = 'Department' %}
+{% set list_page = {label: 'Employee Departments', url: BASE_URL ~ '/master_library/employee_departments'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ department.department_id : list_page.url ~ '/create' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('department_code', 'Department Code', department.department_code, {required: true, maxlength: 50, uppercase: true}) }}
+    {{ form.input('department_name', 'Department Name', department.department_name, {required: true, maxlength: 150}) }}
+    {{ form.textarea('description', 'Description', department.description, {col: 'col-md-12'}) }}
+    {{ form.status(department.status) }}
+</div>
+{{ form.checkboxes('factory_ids', 'Assigned Factories', factories|map(f => {value: f.factory_id, label: f.factory_name}), selectedFactoryIds|default([]), {id_prefix: 'factory', icon: 'industry', empty: 'No factories found in system.'}) }}
+{% endblock %}

@@ -63,14 +63,8 @@ class AuthService
 
         // Generate username from email (part before @)
         $username = explode('@', $data['email'])[0];
-        // Ensure username is unique (simple append if needed, or just hope specific email part is unique enough for now)
-        // ideally we should check uniqueness, but for this fix let's rely on email uniqueness or append random
-        // Checking if username exists
-        $checkUser = $this->db->query("SELECT COUNT(*) as count FROM users WHERE username = ?", [$username]);
-        $userRow = $checkUser->fetch(\PDO::FETCH_ASSOC);
-        if (($userRow['count'] ?? 0) > 0) {
-            $username .= rand(100, 999);
-        }
+        // A free username: the name itself, else name2, name3 ...
+        $username = (new DocumentNumber($this->db))->free('users', 'username', mb_substr($username, 0, 45));
 
         try {
             $passwordHash = password_hash($data['password'], PASSWORD_DEFAULT);

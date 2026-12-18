@@ -101,7 +101,7 @@ class QualityController extends BaseController
         // ── Process POST submissions ───────────────────────────────────────
         if ($this->request->isPost()) {
             $this->verifyCsrf();
-            $action = $this->request->get('action', '');
+            $action = $this->request->input('action', ''); // the forms post it
             $data   = $this->request->all();
 
             if ($action === 'log_inline_qc') {

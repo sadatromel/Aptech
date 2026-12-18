@@ -21,10 +21,11 @@ class ExportController extends BaseController
 
     public function index(): void
     {
+        $this->requirePermission('view_export_documents');
         $this->requireAuth();
         
         $search = $_GET['search'] ?? '';
-        $documents = $this->service->listDocuments('50', $search);
+        $documents = $this->service->listDocuments(50, $search);
 
         /** @var Database $db */
         $db = Container::get(Database::class);
@@ -48,6 +49,7 @@ class ExportController extends BaseController
 
     public function show(int $id): void
     {
+        $this->requirePermission('view_export_documents');
         $this->requireAuth();
         $document = $this->service->getDocument($id);
 
@@ -58,19 +60,22 @@ class ExportController extends BaseController
 
         $this->view('commercial/export/show', [
             'document' => $document,
+            'export_bill' => Container::get(\App\Services\Commercial\ExportBillService::class)->billForDocument($id),
         ]);
     }
 
     public function store(): void
     {
+        $this->requirePermission('create_export_documents');
         $this->requireAuth();
+        $this->verifyCsrf();
         
-        $docNumber = 'EXP-' . date('Ymd') . '-' . rand(100, 999);
+        $docNumber = \Core\Container::get(\App\Services\DocumentNumber::class)->next('export_documents', 'document_number', 'EXP-' . date('Ymd') . '-');
         $data = [
-            'document_number'   => $_POST['document_number'] ?? $docNumber,
+            'document_number'   => trim((string) ($_POST['document_number'] ?? '')) ?: $docNumber,
             'order_id'          => (int)($_POST['order_id'] ?? 0),
             'buyer_id'          => (int)($_POST['buyer_id'] ?? 0),
-            'document_type'     => $_POST['document_type'] ?? 'commercial_invoice',
+            'document_type'     => $_POST['document_type'] ?? 'invoice',
             'export_date'       => $_POST['export_date'] ?? date('Y-m-d'),
             'consignee_name'    => $_POST['consignee_name'] ?? '',
             'consignee_address' => $_POST['consignee_address'] ?? '',
@@ -89,10 +94,10 @@ class ExportController extends BaseController
         try {
             $userId = (int)($_SESSION['user_id'] ?? 1);
             $docId = $this->service->createDocument($data, [], $userId);
-            $_SESSION['flash_success'] = 'Export Shipping Dossier created successfully!';
+            $_SESSION['success_message'] = 'Export shipping document created.';
             $this->redirect("/commercial/export-documents/{$docId}");
         } catch (\Throwable $e) {
-            $_SESSION['flash_error'] = 'Failed to create export document: ' . $e->getMessage();
+            $_SESSION['error_message'] = 'Failed to create export document: ' . $e->getMessage();
             $this->redirect('/commercial/export-documents');
         }
     }

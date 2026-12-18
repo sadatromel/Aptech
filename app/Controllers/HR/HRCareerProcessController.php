@@ -44,7 +44,12 @@ class HRCareerProcessController extends BaseController
     private function getActiveEmployees(): array
     {
         try {
-            $stmt = $this->pdo->query("SELECT employee_id, employee_code, first_name, last_name, basic_salary FROM employees WHERE status = 'active' ORDER BY first_name ASC");
+            $stmt = $this->pdo->query("SELECT e.employee_id, e.employee_code, e.first_name, e.last_name, e.basic_salary, e.department_id, e.position_id,
+                       d.department_name, p.position_name
+                FROM employees e
+                LEFT JOIN departments d ON d.department_id = e.department_id
+                LEFT JOIN positions p ON p.position_id = e.position_id
+                WHERE e.status = 'active' ORDER BY e.first_name ASC");
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (\Exception $e) {
             return [];
@@ -59,7 +64,7 @@ class HRCareerProcessController extends BaseController
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
-            $data = $this->request->all();
+            $data = $this->formData();
             
             $empId = (int)$data['employee_id'];
             $incAmt = (float)$data['increment_amount'];
@@ -69,9 +74,10 @@ class HRCareerProcessController extends BaseController
             $stmt = $this->pdo->prepare("INSERT INTO employee_increments (employee_id, increment_type, effective_date, previous_gross, increment_amount, new_gross, status) VALUES (?, ?, ?, ?, ?, ?, 'approved')");
             $stmt->execute([$empId, $data['increment_type'] ?? 'annual', $data['effective_date'], $prevGross, $incAmt, $newGross]);
 
-            // Update employee basic salary if applicable
-            $updateEmp = $this->pdo->prepare("UPDATE employees SET basic_salary = ? WHERE employee_id = ?");
-            $updateEmp->execute([$newGross, $empId]);
+            // The increment is added to the basic (setting the basic to the
+            // new gross made the basic equal to the whole old gross)
+            $updateEmp = $this->pdo->prepare("UPDATE employees SET basic_salary = COALESCE(basic_salary, 0) + ? WHERE employee_id = ?");
+            $updateEmp->execute([$incAmt, $empId]);
 
             $_SESSION['flash_success'] = 'Employee increment record saved and salary updated.';
             $this->redirect(defined('BASE_URL') ? BASE_URL . '/hr/employees/increment-entry' : '/hr/employees/increment-entry');
@@ -97,7 +103,7 @@ class HRCareerProcessController extends BaseController
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
-            $data = $this->request->all();
+            $data = $this->formData();
             $percentage = (float)($data['increment_percentage'] ?? 0);
             $effectiveDate = $data['effective_date'] ?? date('Y-m-d');
             $deptId = $data['department_id'] ?? null;
@@ -143,7 +149,7 @@ class HRCareerProcessController extends BaseController
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
-            $data = $this->request->all();
+            $data = $this->formData();
 
             $empId = (int)($data['employee_id'] ?? 0);
             $effectiveDate = $data['effective_date'] ?? date('Y-m-d');
@@ -203,7 +209,45 @@ class HRCareerProcessController extends BaseController
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
-            $_SESSION['flash_success'] = 'Bulk promotions batch saved successfully.';
+            $ids = array_values(array_unique(array_map('intval', (array) ($_POST['employee_ids'] ?? []))));
+            $positionId = (int) ($_POST['new_position_id'] ?? 0);
+            $increment = round(max(0, (float) ($_POST['salary_increment'] ?? 0)), 2);
+            $date = (string) ($_POST['effective_date'] ?? '');
+            $pos = $this->pdo->prepare("SELECT position_name FROM positions WHERE position_id = ? AND status = 'active'");
+            $pos->execute([$positionId]);
+            $newDesig = $pos->fetchColumn();
+            $d = \DateTime::createFromFormat('Y-m-d', $date);
+            if (!$ids || $newDesig === false || !$d || $d->format('Y-m-d') !== $date) {
+                $_SESSION['error_message'] = 'Tick the employees, and choose the new designation and the effective date. Nothing was saved.';
+            } else {
+                $this->pdo->beginTransaction();
+                try {
+                    $emp = $this->pdo->prepare("SELECT e.employee_id, e.employee_code, p.position_name, d.department_name FROM employees e
+                        LEFT JOIN positions p ON p.position_id = e.position_id LEFT JOIN departments d ON d.department_id = e.department_id
+                        WHERE e.employee_id = ? AND e.status = 'active'");
+                    $ins = $this->pdo->prepare('INSERT INTO employee_promotions (employee_id, effective_date, previous_designation, new_designation, previous_department, new_department, salary_increment, remarks) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+                    $upd = $this->pdo->prepare('UPDATE employees SET position_id = ?, basic_salary = COALESCE(basic_salary, 0) + ? WHERE employee_id = ?');
+                    $done = 0;
+                    foreach ($ids as $id) {
+                        $emp->execute([$id]);
+                        $row = $emp->fetch(PDO::FETCH_ASSOC);
+                        if (!$row) {
+                            continue;
+                        }
+                        $ins->execute([$id, $date, $row['position_name'] ?? '', $newDesig, $row['department_name'] ?? '', $row['department_name'] ?? '', $increment, mb_substr(trim((string) ($_POST['remarks'] ?? '')), 0, 255)]);
+                        $upd->execute([$positionId, $increment, $id]);
+                        $done++;
+                    }
+                    $this->pdo->commit();
+                    \App\Services\AuditLog::record('bulk_promotion', 'employee', null, "{$done} employee(s) promoted to {$newDesig}" . ($increment > 0 ? ", basic +{$increment}" : '') . " from {$date}");
+                    $_SESSION['flash_success'] = "{$done} employee(s) promoted to {$newDesig}" . ($increment > 0 ? ' with ৳ ' . number_format($increment) . ' added to basic' : '') . '.';
+                } catch (\Throwable $e) {
+                    if ($this->pdo->inTransaction()) {
+                        $this->pdo->rollBack();
+                    }
+                    $_SESSION['error_message'] = 'Bulk promotion failed: ' . $e->getMessage() . ' Nothing was saved.';
+                }
+            }
             $this->redirect(defined('BASE_URL') ? BASE_URL . '/hr/employees/promotion-bulk' : '/hr/employees/promotion-bulk');
             return;
         }
@@ -225,7 +269,7 @@ class HRCareerProcessController extends BaseController
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
-            $data = $this->request->all();
+            $data = $this->formData();
 
             $empId = (int)($data['employee_id'] ?? 0);
             $startDate = $data['start_date'] ?? $data['layoff_start_date'] ?? date('Y-m-d');

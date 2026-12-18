@@ -50,7 +50,8 @@ class CuttingPlanService
         $this->db->beginTransaction();
         try {
             $planData = [
-                'plan_number' => $data['plan_number'],
+                // The number entered, else the next of the day (CP-<date>-NNN)
+                'plan_number' => trim((string) ($data['plan_number'] ?? '')) ?: \Core\Container::get(\App\Services\DocumentNumber::class)->next('cutting_plans', 'plan_number', 'CP-' . date('Ymd') . '-'),
                 'order_id' => $data['order_id'],
                 'style_id' => $data['style_id'],
                 'total_quantity' => $data['total_quantity'],

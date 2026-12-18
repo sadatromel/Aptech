@@ -48,9 +48,9 @@ class CommercialDashboardService
         $utilizedLcsSum = 0.0;
         $totalLcs = 0;
         try {
-            $activeLcsSum = (float) $this->pdo->query("SELECT COALESCE(SUM(lc_amount), 0) FROM letters_of_credit WHERE status IN ('active', 'amendment')")->fetchColumn();
-            $utilizedLcsSum = (float) $this->pdo->query("SELECT COALESCE(SUM(utilized_amount), 0) FROM letters_of_credit WHERE status IN ('active', 'amendment')")->fetchColumn();
-            $totalLcs = (int) $this->pdo->query("SELECT COUNT(*) FROM letters_of_credit")->fetchColumn();
+            $activeLcsSum = (float) $this->pdo->query("SELECT COALESCE(SUM(lc_amount), 0) FROM letters_of_credit WHERE lc_type != 'back_to_back_lc' AND status IN ('active', 'amendment', 'fully_negotiated')")->fetchColumn();
+            $utilizedLcsSum = (float) $this->pdo->query("SELECT COALESCE(SUM(utilized_amount), 0) FROM letters_of_credit WHERE lc_type != 'back_to_back_lc' AND status IN ('active', 'amendment', 'fully_negotiated')")->fetchColumn();
+            $totalLcs = (int) $this->pdo->query("SELECT COUNT(*) FROM letters_of_credit WHERE lc_type != 'back_to_back_lc'")->fetchColumn();
         } catch (\Throwable $e) {
             $activeLcsSum = 0.0;
             $utilizedLcsSum = 0.0;

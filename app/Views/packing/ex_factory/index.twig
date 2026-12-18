@@ -1,0 +1,140 @@
+{% extends 'layouts/app.twig' %}
+{% import 'packing/ex_factory/_macros.twig' as m %}
+
+{% block title %}Ex-Factory Shipments{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4">
+    <div class="d-flex justify-content-between flex-wrap align-items-center mt-4 mb-4">
+        <div>
+            <h1 class="h3 mb-2">Ex-Factory &amp; Order Closing</h1>
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/packing/dashboard">Packing &amp; Shipment</a></li>
+                <li class="breadcrumb-item active">Ex-Factory</li>
+            </ol>
+        </div>
+        <div class="d-flex gap-2 mt-3 mt-md-0">
+            <a href="{{ BASE_URL }}/packing/ex-factory/orders" class="btn btn-outline-primary rounded-pill"><i class="fas fa-clipboard-list me-1"></i> Order shipment status</a>
+            {% if can.create %}
+            <a href="{{ BASE_URL }}/packing/ex-factory/create" class="btn btn-primary rounded-pill"><i class="fas fa-truck-loading me-1"></i> New shipment</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Shipped this month</div>
+                {% for x in totals.month %}
+                    <div class="fw-bold">{{ x.qty|number_format }} pcs <span class="text-muted fw-normal">· {{ x.currency }} {{ x.value|number_format(2) }}</span></div>
+                {% else %}
+                    <div class="h3 mb-0">0</div>
+                {% endfor %}
+            </div></div>
+        </div>
+        <div class="col-6 col-lg">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Open orders past ex-factory date</div>
+                <div class="h3 mb-0 {{ totals.late_orders ? 'text-danger' }}"><a href="{{ BASE_URL }}/packing/ex-factory/orders" class="text-reset text-decoration-none">{{ totals.late_orders }}</a></div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">On-time delivery (orders closed, 12 months)</div>
+                <div class="h3 mb-0">{{ totals.otd_pct is null ? '-' : totals.otd_pct ~ '%' }}</div>
+                <div class="small text-muted">{{ totals.closed }} order{{ totals.closed == 1 ? '' : 's' }} closed</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Short shipped (12 months)</div>
+                <div class="h3 mb-0">{{ totals.short_orders }}</div>
+                {% for x in totals.short_value %}<div class="small text-danger">{{ x.currency }} {{ x.value|number_format(2) }} not shipped</div>{% endfor %}
+            </div></div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <form method="GET" class="row g-2 align-items-end">
+                <div class="col-md-2">
+                    <label class="form-label small">Order</label>
+                    <select name="po_id" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        {% for o in orders %}<option value="{{ o.po_id }}" {{ filters.po_id == o.po_id ~ '' ? 'selected' }}>{{ o.po_number }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Buyer</label>
+                    <select name="buyer_id" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        {% for b in buyers %}<option value="{{ b.buyer_id }}" {{ filters.buyer_id == b.buyer_id ~ '' ? 'selected' }}>{{ b.buyer_name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Mode / status</label>
+                    <div class="input-group input-group-sm">
+                        <select name="ship_mode" class="form-select">
+                            <option value="">Any mode</option>
+                            {% for k, label in modes %}<option value="{{ k }}" {{ filters.ship_mode == k ? 'selected' }}>{{ label }}</option>{% endfor %}
+                        </select>
+                        <select name="status" class="form-select">
+                            <option value="">Any</option>
+                            <option value="shipped" {{ filters.status == 'shipped' ? 'selected' }}>Shipped</option>
+                            <option value="cancelled" {{ filters.status == 'cancelled' ? 'selected' }}>Cancelled</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small">Shipped from / to</label>
+                    <div class="input-group input-group-sm">
+                        <input type="date" name="from" value="{{ filters.from }}" class="form-control">
+                        <input type="date" name="to" value="{{ filters.to }}" class="form-control">
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small">Search</label>
+                    <div class="input-group input-group-sm">
+                        <input type="text" name="q" value="{{ filters.q }}" class="form-control" placeholder="Shipment, order, style, invoice, container, truck">
+                        <button class="btn btn-primary"><i class="fas fa-search"></i></button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-5">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light small text-muted">
+                    <tr>
+                        <th class="ps-3">Shipment</th><th>Date</th><th>Order / Style</th><th>Buyer</th><th>Mode</th>
+                        <th>Truck / container</th><th>Invoice</th><th class="text-end">Cartons</th><th class="text-end">Pieces</th><th class="text-end">Value</th><th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in shipments %}
+                    <tr class="{{ s.status == 'cancelled' ? 'text-muted' }}">
+                        <td class="ps-3"><a href="{{ BASE_URL }}/packing/ex-factory/{{ s.shipment_id }}" class="fw-bold text-decoration-none">{{ s.shipment_no }}</a></td>
+                        <td>{{ s.ship_date|date('d-M-Y') }}</td>
+                        <td><a href="{{ BASE_URL }}/packing/ex-factory/order/{{ s.po_id }}" class="text-decoration-none">{{ s.po_number }}</a><br><small class="text-muted">{{ s.style_code }}</small></td>
+                        <td>{{ s.buyer_name }}</td>
+                        <td>{{ m.mode(s.ship_mode, modes) }}<div class="small text-muted">{{ s.destination }}</div></td>
+                        <td class="small">{{ s.vehicle_no }}{{ s.container_no ? (s.vehicle_no ? ' · ' : '') ~ s.container_no }}</td>
+                        <td class="small">{{ s.document_number ?: s.invoice_no ?: '-' }}</td>
+                        <td class="text-end">{{ s.cartons|number_format }}</td>
+                        <td class="text-end fw-bold">{{ s.total_qty|number_format }}</td>
+                        <td class="text-end">{{ s.currency }} {{ s.value|number_format(2) }}</td>
+                        <td>{{ m.status(s.status) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="11" class="text-center text-muted py-5">No shipments{{ filters|filter(v => v != '')|length ? ' match these filters' }}.
+                        {% if can.create %}Start from the <a href="{{ BASE_URL }}/packing/ex-factory/orders">order shipment status</a>.{% endif %}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="card-footer bg-white small text-muted">An order may ship up to {{ tolerance + 0 }}% over its quantity in total (setting <code>shipment_excess_tolerance_pct</code>).</div>
+    </div>
+</div>
+{% endblock %}

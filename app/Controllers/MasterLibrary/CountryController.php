@@ -24,6 +24,7 @@ class CountryController extends BaseController
 
     public function index(): void
     {
+        $this->requirePermission('view_countries');
         // $this->requireAuth();
         $this->view('master_library/country/index', [
             'countries' => $this->countryModel->all()
@@ -32,6 +33,7 @@ class CountryController extends BaseController
 
     public function create(): void
     {
+        $this->requirePermission('create_countries');
         // Pass currencies to view
         $this->view('master_library/country/create', [
             'currencies' => $this->currencyModel->all()
@@ -40,6 +42,7 @@ class CountryController extends BaseController
 
     public function store(): void
     {
+        $this->requirePermission('create_countries');
         $this->verifyCsrf();
         $data = $this->request->all();
         // Validation...
@@ -49,6 +52,7 @@ class CountryController extends BaseController
 
     public function edit(int $id): void
     {
+        $this->requirePermission('edit_countries');
         $country = $this->countryModel->find($id);
         // Pass currencies to view
         $this->view('master_library/country/edit', [
@@ -59,6 +63,7 @@ class CountryController extends BaseController
 
     public function update(int $id): void
     {
+        $this->requirePermission('edit_countries');
         $this->verifyCsrf();
         $data = $this->request->all();
         $this->countryModel->update($id, $data);
@@ -67,7 +72,16 @@ class CountryController extends BaseController
 
     public function destroy(int $id): void
     {
+        $this->requirePermission('delete_countries');
         $this->verifyCsrf();
+        if ($this->refuseDeleteInUse([
+            // cities would be deleted with the country (ON DELETE CASCADE)
+            'cities' => ['cities', 'country_id'],
+            'districts' => ['districts', 'country_id'],
+            'production orders' => ['production_orders', 'country_id'],
+        ], $id, 'master_library/countries')) {
+            return;
+        }
         $this->countryModel->delete($id);
         $this->redirect('master_library/countries');
     }

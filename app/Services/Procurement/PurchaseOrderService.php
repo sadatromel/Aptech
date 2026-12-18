@@ -8,6 +8,18 @@ use Core\Database;
 
 class PurchaseOrderService
 {
+    /**
+     * The values purchase_orders.status accepts (its enum), with their labels.
+     * "sent" is a PO submitted to the vendor.
+     */
+    public const STATUSES = [
+        'draft' => 'Draft',
+        'sent' => 'Sent to Vendor',
+        'confirmed' => 'Confirmed',
+        'received' => 'Received',
+        'cancelled' => 'Cancelled',
+    ];
+
     public function __construct(private Database $db)
     {
     }
@@ -16,13 +28,13 @@ class PurchaseOrderService
     {
         $total = (int) ($this->db->count('purchase_orders') ?? 0);
         $draft = (int) ($this->db->count('purchase_orders', ['status' => 'draft']) ?? 0);
-        $submitted = (int) ($this->db->count('purchase_orders', ['status' => 'submitted']) ?? 0);
+        $submitted = (int) ($this->db->count('purchase_orders', ['status' => 'sent']) ?? 0);
         $confirmed = (int) ($this->db->count('purchase_orders', ['status' => 'confirmed']) ?? 0);
 
         $totalValueSql = "SELECT SUM(po_l.line_total) as total 
                           FROM po_lines po_l 
                           LEFT JOIN purchase_orders po ON po_l.po_id = po.po_id 
-                          WHERE po.status IN ('confirmed', 'received', 'closed')";
+                          WHERE po.status IN ('confirmed', 'received')";
         $result = $this->db->query($totalValueSql);
         $totalValue = $result->fetch(\PDO::FETCH_ASSOC)['total'] ?? 0;
 
@@ -109,15 +121,11 @@ class PurchaseOrderService
             'ORDER' => ['category' => 'ASC', 'item_name' => 'ASC'],
         ]) ?? [];
 
-        $statuses = [
-            ['value' => 'draft', 'label' => 'Draft'],
-            ['value' => 'submitted', 'label' => 'Submitted'],
-            ['value' => 'confirmed', 'label' => 'Confirmed'],
-            ['value' => 'partial_received', 'label' => 'Partial Received'],
-            ['value' => 'received', 'label' => 'Received'],
-            ['value' => 'closed', 'label' => 'Closed'],
-            ['value' => 'cancelled', 'label' => 'Cancelled'],
-        ];
+        $statuses = array_map(
+            fn (string $value, string $label): array => ['value' => $value, 'label' => $label],
+            array_keys(self::STATUSES),
+            self::STATUSES
+        );
 
         return [
             'vendors' => $vendors,
@@ -288,6 +296,6 @@ class PurchaseOrderService
 
     private function generatePONumber(): string
     {
-        return 'PO-' . date('Y-m') . '-' . str_pad((string) mt_rand(1, 9999), 4, '0', STR_PAD_LEFT);
+        return (new \App\Services\DocumentNumber($this->db))->next('purchase_orders', 'po_number', 'PO-' . date('Y-m') . '-', 4);
     }
 }

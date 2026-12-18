@@ -24,7 +24,6 @@ class VendorController extends BaseController
     public function index(): void
     {
         $this->requireAuth();
-        $this->requireRole('procurement_manager');
 
         $filters = [
             'status' => $this->request->get('status', ''),
@@ -45,7 +44,6 @@ class VendorController extends BaseController
     public function create(): void
     {
         $this->requireAuth();
-        $this->requireRole('procurement_manager');
 
         $this->view('procurement/vendors/create', [
             'dropdowns' => $this->service->getDropdownData(),
@@ -59,7 +57,6 @@ class VendorController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('procurement_manager');
 
         $data = $this->request->all();
 
@@ -68,15 +65,20 @@ class VendorController extends BaseController
             'vendor_code' => 'required',
         ], $data);
 
-        if (!empty($errors)) {
+        $problem = $errors ? 'Vendor name and vendor code are required.' : $this->vendorProblem($data);
+        if ($problem !== null) {
+            $_SESSION['error_message'] = $problem;
             $this->redirect('procurement/vendors/create');
             return;
         }
 
         try {
             $this->service->createVendor($data);
+            $_SESSION['success_message'] = "Vendor {$data['vendor_name']} added.";
             $this->redirect('procurement/vendors');
         } catch (\Throwable $e) {
+            error_log('[vendors] create failed: ' . $e->getMessage());
+            $_SESSION['error_message'] = 'The vendor could not be saved.';
             $this->redirect('procurement/vendors/create');
         }
     }
@@ -87,7 +89,6 @@ class VendorController extends BaseController
     public function edit(int $vendorId): void
     {
         $this->requireAuth();
-        $this->requireRole('procurement_manager');
 
         $vendor = $this->service->getVendor($vendorId);
         if (!$vendor) {
@@ -108,7 +109,6 @@ class VendorController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('procurement_manager');
 
         $vendor = $this->service->getVendor($vendorId);
         if (!$vendor) {
@@ -123,15 +123,20 @@ class VendorController extends BaseController
             'vendor_code' => 'required',
         ], $data);
 
-        if (!empty($errors)) {
+        $problem = $errors ? 'Vendor name and vendor code are required.' : $this->vendorProblem($data, $vendorId);
+        if ($problem !== null) {
+            $_SESSION['error_message'] = $problem;
             $this->redirect("procurement/vendors/{$vendorId}/edit");
             return;
         }
 
         try {
             $this->service->updateVendor($vendorId, $data);
+            $_SESSION['success_message'] = "Vendor {$data['vendor_name']} updated.";
             $this->redirect('procurement/vendors');
         } catch (\Throwable $e) {
+            error_log('[vendors] update failed: ' . $e->getMessage());
+            $_SESSION['error_message'] = 'The vendor could not be saved.';
             $this->redirect("procurement/vendors/{$vendorId}/edit");
         }
     }
@@ -143,12 +148,19 @@ class VendorController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('procurement_manager');
 
         try {
-            $this->service->deleteVendor($vendorId);
+            if ($this->service->deleteVendor($vendorId)) {
+                $_SESSION['success_message'] = 'Vendor deleted.';
+            } else {
+                $_SESSION['error_message'] = 'That vendor no longer exists.';
+            }
+        } catch (\RuntimeException $e) {
+            // Has purchase orders
+            $_SESSION['error_message'] = $e->getMessage() . ' Set the vendor to Inactive instead.';
         } catch (\Throwable $e) {
-            // Vendor has POs — silently redirect back
+            error_log('[vendors] delete failed: ' . $e->getMessage());
+            $_SESSION['error_message'] = 'The vendor could not be deleted.';
         }
 
         $this->redirect('procurement/vendors');
@@ -159,35 +171,57 @@ class VendorController extends BaseController
      */
     public function import(): void
     {
+        $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('procurement_manager');
 
-        if (!isset($_FILES['excel_file'])) {
-            $this->json(['success' => false, 'message' => 'No file uploaded.'], 400);
+        $file = $_FILES['excel_file'] ?? null;
+        $extension = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
+        if (!$file || $file['error'] === UPLOAD_ERR_NO_FILE) {
+            $this->importResult(false, 'No file uploaded.', 400);
+        } elseif ($file['error'] !== UPLOAD_ERR_OK) {
+            $this->importResult(false, 'The file did not upload completely. Please try again.', 400);
+        } elseif (!in_array($extension, ['xlsx', 'xls'], true)) {
+            $this->importResult(false, 'Please upload a valid Excel file (.xlsx or .xls).', 400);
+        } else {
+            try {
+                $result = $this->service->importVendors($file['tmp_name']);
+                $this->importResult(true, "Import complete. Added: {$result['imported']}, updated: {$result['updated']}.");
+            } catch (\RuntimeException $e) {
+                // Problems with the file's rows; nothing was saved
+                $this->importResult(false, $e->getMessage() . ' Nothing was imported.', 422);
+            } catch (\Throwable $e) {
+                error_log('[vendors] import failed: ' . $e->getMessage());
+                $this->importResult(false, 'The import failed; nothing was imported.', 500);
+            }
+        }
+    }
+
+    /** The import dialog posts a plain form: report on the list page (JSON for scripts). */
+    private function importResult(bool $ok, string $message, int $status = 200): void
+    {
+        $accept = $_SERVER['HTTP_ACCEPT'] ?? '';
+        if (str_contains($accept, 'application/json') || strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'xmlhttprequest') {
+            $this->json(['success' => $ok, 'message' => $message], $status);
             return;
         }
+        $_SESSION[$ok ? 'success_message' : 'error_message'] = $message;
+        $this->redirect('procurement/vendors');
+    }
 
-        $file = $_FILES['excel_file'];
-        if ($file['error'] !== UPLOAD_ERR_OK) {
-            $this->json(['success' => false, 'message' => 'Upload error occurred.'], 400);
-            return;
+    /** Why $data cannot be saved (a status the table does not take, a code in use), or null */
+    private function vendorProblem(array $data, ?int $vendorId = null): ?string
+    {
+        if (!in_array($data['status'] ?? 'active', ['active', 'inactive', 'blacklisted'], true)) {
+            return 'Status must be Active, Inactive or Blacklisted.';
         }
-
-        $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        if (!in_array($extension, ['xlsx', 'xls'])) {
-            $this->json(['success' => false, 'message' => 'Please upload a valid Excel file (.xlsx or .xls).'], 400);
-            return;
+        $where = ['vendor_code' => trim((string) $data['vendor_code'])];
+        if ($vendorId !== null) {
+            $where['vendor_id[!]'] = $vendorId;
         }
-
-        try {
-            $result = $this->service->importVendors($file['tmp_name']);
-            $this->json([
-                'success' => true,
-                'message' => "Import completed successfully! Imported: {$result['imported']}, Updated: {$result['updated']}"
-            ]);
-        } catch (\Throwable $e) {
-            $this->json(['success' => false, 'message' => $e->getMessage()], 500);
+        if ($this->db->has('vendors', $where)) {
+            return "Vendor code {$where['vendor_code']} is already used by another vendor.";
         }
+        return null;
     }
 
     /**
@@ -217,7 +251,7 @@ class VendorController extends BaseController
             'Payment Terms',
             'Lead Time (Days)',
             'Tax ID',
-            'Status (active/inactive)'
+            'Status (active/inactive/blacklisted)'
         ];
 
         foreach ($headers as $colIndex => $header) {

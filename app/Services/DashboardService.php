@@ -134,7 +134,7 @@ class DashboardService
         // Merchandising Stats
         $stats['styles'] = $this->safeGetCount('styles', "status != 'cancelled'");
         $stats['buyers'] = $this->safeGetCount('buyers', "status = 'active'");
-        $stats['bom'] = $this->safeGetCount('bom', "status = 'approved'");
+        $stats['bom'] = $this->safeGetCount('boms', "status = 'approved'");
         
         // Production Stats
         $stats['production_orders'] = $this->safeGetCount('production_orders', "status IN ('planned', 'released', 'in_progress')");

@@ -1,0 +1,31 @@
+{% macro status(s) %}
+    {% set map = {
+        active: ['success', 'Active'],
+        amendment: ['warning text-dark', 'Amended'],
+        fully_negotiated: ['primary', 'Fully drawn'],
+        closed: ['dark', 'Closed'],
+        expired: ['secondary', 'Expired'],
+        cancelled: ['danger', 'Cancelled']
+    } %}
+    {% set m = map[s] ?? ['light text-dark', s] %}
+    <span class="badge bg-{{ m[0] }}">{{ m[1] }}</span>
+{% endmacro %}
+
+{% macro type(t) %}
+    {% if t == 'back_to_back_lc' %}<span class="badge bg-info text-dark">Back-to-back</span>
+    {% elseif t == 'contract' %}<span class="badge bg-light text-dark border">Sales contract</span>
+    {% else %}<span class="badge bg-light text-dark border">Master L/C</span>{% endif %}
+{% endmacro %}
+
+{% macro bill(state) %}
+    {% set map = {received: ['warning text-dark', 'Documents received'], accepted: ['primary', 'Accepted'], paid: ['success', 'Paid'], refused: ['danger', 'Refused']} %}
+    {% set m = map[state] ?? ['light text-dark', state] %}
+    <span class="badge bg-{{ m[0] }}">{{ m[1] }}</span>
+{% endmacro %}
+
+{% macro bar(used, limit) %}
+    {% set pct = limit > 0 ? (used / limit * 100)|round : 0 %}
+    <div class="progress" style="height:6px">
+        <div class="progress-bar {{ pct > 100 ? 'bg-danger' : (pct >= 90 ? 'bg-warning' : 'bg-info') }}" style="width: {{ min(pct, 100) }}%"></div>
+    </div>
+{% endmacro %}

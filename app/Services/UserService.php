@@ -164,11 +164,8 @@ class UserService
         // Generate username from email
         $username = explode('@', $data['email'])[0];
         
-        // Ensure username is unique
-        $checkUser = $this->db->count('users', ['username' => $username]);
-        if ($checkUser > 0) {
-            $username .= rand(100, 999);
-        }
+        // A free username: the name itself, else name2, name3 ...
+        $username = (new DocumentNumber($this->db))->free('users', 'username', mb_substr($username, 0, 45));
 
         $payload = [
             'username' => $username,
@@ -231,10 +228,8 @@ class UserService
 
     public function deleteUser(int $userId): bool
     {
-        // Delete related records first
-        $this->db->delete('user_activity_logs', ['user_id' => $userId]);
-        
-        // Then delete the user
+        // The user's activity log is kept: its foreign key sets user_id to NULL
+        // (ON DELETE SET NULL), so the audit trail survives the account.
         return (bool) $this->db->delete('users', ['user_id' => $userId]);
     }
 

@@ -36,19 +36,21 @@ class PayrollController extends BaseController
             'payroll' => $payroll,
             'departments' => $departments,
             'selectedMonth' => $month,
-            'selectedDepartment' => $department
+            'selectedDepartment' => $department,
+            // The result of a generate run, shown as an alert
+            'request' => ['success' => $this->request->get('success', ''), 'error' => $this->request->get('error', '')]
         ]);
     }
 
     public function generate(): void
     {
         $this->requireAuth();
-        $this->requireRole('hr_manager');
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
              header('Location: ' . (defined('BASE_URL') ? BASE_URL : '/Aptech') . '/hr/payroll');
              return;
         }
+        $this->verifyCsrf();
 
         $period = $_POST['payroll_period'] ?? date('Y-m');
         $start = $_POST['start_date'];
@@ -66,18 +68,19 @@ class PayrollController extends BaseController
         if ($result['success']) {
             $msg = "Generated payroll for {$result['generated_count']} employees.";
             if (!empty($result['errors'])) {
-                $msg .= " Errors: " . count($result['errors']);
+                // Say why, not just how many: every employee failed on a missing column before
+                $msg .= " Errors: " . count($result['errors']) . " (first: " . reset($result['errors']) . ")";
             }
             header('Location: ' . (defined('BASE_URL') ? BASE_URL : '/Aptech') . '/hr/payroll?success=' . urlencode($msg));
         } else {
-            header('Location: ' . (defined('BASE_URL') ? BASE_URL : '/Aptech') . '/hr/payroll&error=Failed');
+            header('Location: ' . (defined('BASE_URL') ? BASE_URL : '/Aptech') . '/hr/payroll?error=' . urlencode('Payroll generation failed.'));
         }
     }
 
     public function approve(int $id): void
     {
+        $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('hr_manager');
 
         if ($this->payrollService->approve($id, (int)($this->auth->user()['user_id'] ?? $this->auth->user()['id'] ?? $_SESSION['user_id'] ?? 1))) {
             $this->json(['success' => true]);
@@ -88,8 +91,8 @@ class PayrollController extends BaseController
 
     public function pay(int $id): void
     {
+         $this->verifyCsrf();
          $this->requireAuth();
-         $this->requireRole('finance_manager'); // Or HR manager
 
          if ($this->payrollService->pay($id, (int)($this->auth->user()['user_id'] ?? $this->auth->user()['id'] ?? $_SESSION['user_id'] ?? 1))) {
              $this->json(['success' => true]);
@@ -102,7 +105,6 @@ class PayrollController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('hr_manager');
         
         if ($this->payrollService->delete($id)) {
             $this->json(['success' => true]);

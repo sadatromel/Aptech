@@ -1,0 +1,212 @@
+{% extends 'layouts/app.twig' %}
+
+{% block title %}Vehicle Requisition {{ req.requisition_number }} - RMG PRO ERP{% endblock %}
+
+{% set status_class = {
+    'pending': 'warning text-dark', 'approved': 'success', 'rejected': 'danger',
+    'cancelled': 'secondary', 'completed': 'primary'
+}[req.status] ?? 'secondary' %}
+{% set priority_class = {'high': 'danger', 'medium': 'info', 'low': 'secondary'}[req.priority] ?? 'secondary' %}
+
+{% macro status_form(req, status, label, icon, button_class) %}
+    <form action="{{ base_url }}/vehicle_requisition/update_status" method="POST" class="d-inline"
+          data-confirm="{{ label }} requisition {{ req.requisition_number }}?">
+        {{ csrf_field() | raw }}
+        <input type="hidden" name="id" value="{{ req.requisition_id }}">
+        <input type="hidden" name="status" value="{{ status }}">
+        <input type="hidden" name="return_to" value="detail">
+        <button type="submit" class="btn {{ button_class }} ms-2"><i class="fas fa-{{ icon }} me-1"></i> {{ label }}</button>
+    </form>
+{% endmacro %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <h1 class="h3 mb-0 text-gray-800">
+            Vehicle Requisition {{ req.requisition_number }}
+            <span class="badge bg-{{ status_class }} align-middle fs-6 ms-2">{{ req.status_name|default(req.status|capitalize) }}</span>
+        </h1>
+        <div>
+            <a href="{{ base_url }}/vehicle_requisitions" class="btn btn-secondary">
+                <i class="fas fa-arrow-left me-1"></i> Back to List
+            </a>
+            {% if req.status == 'pending' and can_approve %}
+                {{ _self.status_form(req, 'approved', 'Approve', 'check', 'btn-success') }}
+                {{ _self.status_form(req, 'rejected', 'Reject', 'ban', 'btn-outline-danger') }}
+            {% endif %}
+            {% if req.status == 'approved' and can_approve %}
+                {% if req.vehicle_id %}
+                    {{ _self.status_form(req, 'completed', 'Mark Completed', 'flag-checkered', 'btn-primary') }}
+                {% else %}
+                    <button type="button" class="btn btn-primary ms-2" disabled title="Assign a vehicle first">
+                        <i class="fas fa-flag-checkered me-1"></i> Mark Completed
+                    </button>
+                {% endif %}
+            {% endif %}
+            {% if req.status in ['pending', 'approved'] and (can_approve or req.requested_by == current_user_id) %}
+                {{ _self.status_form(req, 'cancelled', 'Cancel', 'times', 'btn-danger') }}
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-6">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Trip</h6>
+                </div>
+                <div class="card-body">
+                    <table class="table table-borderless mb-0">
+                        <tr><th style="width: 40%">Purpose:</th><td>{{ req.purpose }}</td></tr>
+                        <tr><th>Trip Type:</th><td>{{ req.trip_type|capitalize }}</td></tr>
+                        <tr><th>Priority:</th><td><span class="badge bg-{{ priority_class }}">{{ req.priority|capitalize }}</span></td></tr>
+                        <tr><th>Preferred Vehicle:</th><td>{{ req.preferred_vehicle_type == 'suv' ? 'SUV' : req.preferred_vehicle_type|capitalize }}</td></tr>
+                        <tr>
+                            <th>Assigned Vehicle:</th>
+                            <td>
+                                {% if req.vehicle_number %}
+                                    <strong>{{ req.vehicle_number }}</strong>
+                                    {% if req.assigned_vehicle_type %}<span class="text-muted">({{ req.assigned_vehicle_type|capitalize }})</span>{% endif %}
+                                    {% if req.assigned_vehicle_driver %}<br><small>Driver: {{ req.assigned_vehicle_driver }}</small>{% endif %}
+                                {% else %}
+                                    <span class="text-muted">Not assigned</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    </table>
+                    {% if vehicles is not empty %}
+                        <form action="{{ base_url }}/vehicle_requisition/assign_vehicle" method="POST" class="border-top pt-3 mt-2">
+                            {{ csrf_field() | raw }}
+                            <input type="hidden" name="id" value="{{ req.requisition_id }}">
+                            <label for="vehicle_id" class="form-label fw-bold">{{ req.vehicle_id ? 'Change vehicle' : 'Assign a vehicle' }}</label>
+                            <div class="input-group">
+                                <select class="form-select" id="vehicle_id" name="vehicle_id" required>
+                                    <option value="">Choose an active vehicle…</option>
+                                    {% for v in vehicles %}
+                                        {% set too_small = v.seats is not null and v.seats < req.required_seats %}
+                                        <option value="{{ v.vehicle_id }}"
+                                            {{ v.vehicle_id == req.vehicle_id ? 'selected' }}
+                                            {{ (v.booked_by or too_small) and v.vehicle_id != req.vehicle_id ? 'disabled' }}>
+                                            {{ v.vehicle_number }}{{ v.vehicle_type ? ' · ' ~ v.vehicle_type|capitalize }}{{ v.seats is not null ? ' · ' ~ v.seats ~ ' seats' }}{{ v.assigned_driver ? ' · ' ~ v.assigned_driver }}
+                                            {%- if v.booked_by %} (booked for {{ v.booked_by }}){% elseif too_small %} (too few seats){% endif %}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                                <button type="submit" class="btn btn-outline-primary">{{ req.vehicle_id ? 'Change' : 'Assign' }}</button>
+                            </div>
+                            <small class="text-muted">Vehicles booked for another approved trip on these dates, or with fewer than {{ req.required_seats }} seats, cannot be chosen.</small>
+                        </form>
+                    {% elseif can_approve and req.status == 'approved' %}
+                        <p class="text-muted border-top pt-3 mt-2 mb-0">There are no active vehicles to assign.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Route &amp; Schedule</h6>
+                </div>
+                <div class="card-body">
+                    <table class="table table-borderless mb-0">
+                        <tr><th style="width: 40%">From:</th><td>{{ req.origin_location }}</td></tr>
+                        <tr><th>To:</th><td>{{ req.destination_location }}</td></tr>
+                        <tr>
+                            <th>Departure:</th>
+                            <td>
+                                {{ req.departure_date ? req.departure_date|date('d M Y') : '—' }}
+                                {% if req.departure_time %}at {{ req.departure_time|date('H:i') }}{% endif %}
+                            </td>
+                        </tr>
+                        <tr>
+                            <th>Return:</th>
+                            <td>
+                                {% if req.return_date or req.return_time %}
+                                    {{ req.return_date ? req.return_date|date('d M Y') : 'Same day' }}
+                                    {% if req.return_time %}at {{ req.return_time|date('H:i') }}{% endif %}
+                                {% else %}
+                                    <span class="text-muted">Not given</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        <tr><th>Estimated Distance:</th><td>{{ req.estimated_distance_km|number_format(1) }} km</td></tr>
+                        <tr><th>Estimated Cost:</th><td>{{ req.estimated_cost|number_format(2) }}</td></tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-6">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Passengers</h6>
+                </div>
+                <div class="card-body">
+                    <table class="table table-borderless mb-0">
+                        <tr><th style="width: 40%">Passengers:</th><td><i class="fas fa-users me-1"></i> {{ req.total_passengers }}</td></tr>
+                        <tr><th>Seats Required:</th><td>{{ req.required_seats }}</td></tr>
+                        <tr>
+                            <th>Names:</th>
+                            <td>{% if req.passenger_names %}{{ req.passenger_names|nl2br }}{% else %}<span class="text-muted">Not given</span>{% endif %}</td>
+                        </tr>
+                        <tr>
+                            <th>Special Requirements:</th>
+                            <td>{% if req.special_requirements %}{{ req.special_requirements|nl2br }}{% else %}<span class="text-muted">None</span>{% endif %}</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">History</h6>
+                </div>
+                <div class="card-body">
+                    <ul class="list-unstyled mb-0">
+                        <li class="mb-3">
+                            <i class="fas fa-file-alt text-primary me-2"></i>
+                            Requested by <strong>{{ req.requested_by_name|default('an unknown user') }}</strong>
+                            {% if req.created_at %}on {{ req.created_at|date('d M Y, H:i') }}{% endif %}
+                        </li>
+                        {% if req.status in ['approved', 'rejected', 'completed'] or req.approved_by %}
+                            <li class="mb-3">
+                                {% set rejected = req.status == 'rejected' %}
+                                <i class="fas fa-{{ rejected ? 'ban text-danger' : 'check text-success' }} me-2"></i>
+                                {{ rejected ? 'Rejected' : 'Approved' }} by <strong>{{ req.approved_by_name|default('an unknown user') }}</strong>
+                                {% if req.approved_at %}on {{ req.approved_at|date('d M Y, H:i') }}{% endif %}
+                            </li>
+                        {% endif %}
+                        {% if req.vehicle_assigned_at %}
+                            <li class="mb-3">
+                                <i class="fas fa-shuttle-van text-info me-2"></i>
+                                {{ req.vehicle_number|default('A vehicle') }} assigned by <strong>{{ req.vehicle_assigned_by_name|default('an unknown user') }}</strong>
+                                on {{ req.vehicle_assigned_at|date('d M Y, H:i') }}
+                            </li>
+                        {% endif %}
+                        {% if req.status == 'completed' %}
+                            <li class="mb-3">
+                                <i class="fas fa-flag-checkered text-primary me-2"></i>
+                                Completed{% if req.completed_by_name %} — marked by <strong>{{ req.completed_by_name }}</strong>{% endif %}
+                                {% if req.completed_at %}on {{ req.completed_at|date('d M Y, H:i') }}{% endif %}
+                            </li>
+                        {% endif %}
+                        {% if req.status == 'pending' %}
+                            <li class="text-muted"><i class="fas fa-hourglass-half me-2"></i> Awaiting approval</li>
+                        {% elseif req.status == 'approved' and not req.vehicle_id %}
+                            <li class="text-muted"><i class="fas fa-hourglass-half me-2"></i> Awaiting a vehicle</li>
+                        {% elseif req.status == 'cancelled' %}
+                            <li class="text-muted"><i class="fas fa-times me-2"></i> Cancelled</li>
+                        {% endif %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="{{ asset('js/shared/confirm-submit.js') }}"></script>
+{% endblock %}

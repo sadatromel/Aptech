@@ -3,6 +3,7 @@
 {% block title %}Attendance Management | HR Module{% endblock %}
 
 {% block content %}
+{% set attOnTime = attendance|filter(a => a.status == 'Present')|length %}{% set attLate = attendance|filter(a => a.status == 'Late')|length %}{% set attPresent = attOnTime + attLate %}{% set attAbsent = attendance|filter(a => a.status in ['Absent', 'Leave'])|length %}
 <div class="container-fluid px-4">
     <!-- Header Banner -->
     <div class="d-flex justify-content-between align-items-center mt-4 mb-4 p-4 rounded-3 text-white shadow-sm" style="background: linear-gradient(135deg, #059669 0%, #10b981 100%);">
@@ -23,8 +24,8 @@
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
                         <div class="small text-muted font-weight-bold text-uppercase">Present Today</div>
-                        <div class="h3 font-weight-bold text-success my-1">145</div>
-                        <div class="small text-success"><i class="fas fa-check-circle me-1"></i> 93.5% Rate</div>
+                        <div class="h3 font-weight-bold text-success my-1">{{ attPresent }}</div>
+                        <div class="small text-success"><i class="fas fa-check-circle me-1"></i> {{ attendance|length > 0 ? (attPresent / attendance|length * 100)|number_format(1) ~ '%' : '-' }} of records</div>
                     </div>
                     <div class="p-3 bg-success-subtle text-success rounded-circle"><i class="fas fa-user-check fa-2x"></i></div>
                 </div>
@@ -35,7 +36,7 @@
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
                         <div class="small text-muted font-weight-bold text-uppercase">On Time</div>
-                        <div class="h3 font-weight-bold text-info my-1">132</div>
+                        <div class="h3 font-weight-bold text-info my-1">{{ attOnTime }}</div>
                         <div class="small text-muted"><i class="fas fa-clock me-1"></i> Punctual Workers</div>
                     </div>
                     <div class="p-3 bg-info-subtle text-info rounded-circle"><i class="fas fa-calendar-check fa-2x"></i></div>
@@ -47,7 +48,7 @@
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
                         <div class="small text-muted font-weight-bold text-uppercase">Late Arrival</div>
-                        <div class="h3 font-weight-bold text-warning my-1">13</div>
+                        <div class="h3 font-weight-bold text-warning my-1">{{ attLate }}</div>
                         <div class="small text-warning"><i class="fas fa-user-clock me-1"></i> Grace Time Exceeded</div>
                     </div>
                     <div class="p-3 bg-warning-subtle text-warning rounded-circle"><i class="fas fa-user-clock fa-2x"></i></div>
@@ -59,7 +60,7 @@
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
                         <div class="small text-muted font-weight-bold text-uppercase">Absent / On Leave</div>
-                        <div class="h3 font-weight-bold text-danger my-1">5</div>
+                        <div class="h3 font-weight-bold text-danger my-1">{{ attAbsent }}</div>
                         <div class="small text-danger"><i class="fas fa-user-times me-1"></i> Unexcused / Leave</div>
                     </div>
                     <div class="p-3 bg-danger-subtle text-danger rounded-circle"><i class="fas fa-user-times fa-2x"></i></div>

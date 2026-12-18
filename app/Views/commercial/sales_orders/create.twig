@@ -1,56 +1,131 @@
 {% extends "layouts/app.twig" %}
+{% block title %}{{ soId ? 'Edit Sales Order ' ~ order.so_no : 'Create Sales Order' }}{% endblock %}
 
-{% block title %}Create Sales Order{% endblock %}
+{% set lines = order.lines|default([]) %}
 
 {% block content %}
-    <div class="pt-3 pb-2 mb-3 border-bottom">
-        <h1 class="h2">Create Sales Order</h1>
+    <div class="pt-3 pb-2 mb-3 border-bottom d-flex justify-content-between">
+        <h1 class="h2">{{ soId ? 'Edit Sales Order ' ~ order.so_no : 'Create Sales Order' }}</h1>
+        <a href="{{ BASE_URL }}/commercial/sales-orders{{ soId ? '/' ~ soId : '' }}" class="btn btn-light">Cancel</a>
     </div>
 
-    <form action="{{ BASE_URL }}/commercial/sales_orders/store" method="POST">
-    {{ csrf_field() | raw }}
-        <div class="row mb-3">
-            <div class="col-md-4">
+    <form id="soForm" action="{{ BASE_URL }}/commercial/sales-orders{{ soId ? '/' ~ soId : '' }}" method="POST"
+          data-json-form data-id-key="so_id" data-redirect="{{ BASE_URL }}/commercial/sales-orders/{id}">
+        {{ csrf_field() | raw }}
+        <div class="row g-3 mb-3">
+            <div class="col-md-3">
                 <label class="form-label">SO No</label>
-                <input type="text" class="form-control" name="so_no" value="{{ next_so_no }}" readonly>
+                <input type="text" class="form-control" value="{{ next_so_no }}" readonly>
+                {% if not soId %}<div class="form-text">Given when the order is saved.</div>{% endif %}
             </div>
-            <div class="col-md-4">
-                <label class="form-label">Date</label>
-                <input type="date" class="form-control" name="order_date" value="{{ 'now'|date('Y-m-d') }}" required>
+            <div class="col-md-3">
+                <label class="form-label">Order date</label>
+                <input type="date" class="form-control" name="order_date" value="{{ order.order_date }}" required>
             </div>
-            <div class="col-md-4">
-                <label class="form-label">Customer</label>
-                <select class="form-select" name="customer_id" id="customer_id" required>
-                    <option value="">Select Customer</option>
-                    {% for customer in customers %}
-                    <option value="{{ customer.id }}">{{ customer.name }}</option>
+            <div class="col-md-3">
+                <label class="form-label">Delivery date</label>
+                <input type="date" class="form-control" name="delivery_date" value="{{ order.delivery_date|default('') }}">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Currency</label>
+                <select class="form-select" name="currency" id="so_currency">
+                    {% for c in currencies %}
+                    <option value="{{ c.currency_code }}" {% if (order.currency|default('') ?: (c.is_base_currency ? c.currency_code : '')) == c.currency_code %}selected{% endif %}>{{ c.currency_code }}</option>
                     {% endfor %}
                 </select>
             </div>
-        </div>
-        
-        <div class="mb-3">
-            <label class="form-label">Link Quotation (Optional)</label>
-            <select class="form-select" name="quotation_id">
-                 <option value="">None</option>
-                 {% for quotation in quotations %}
-                 <option value="{{ quotation.quotation_id }}">{{ quotation.quotation_no }} - {{ quotation.customer_name }}</option>
-                 {% endfor %}
-            </select>
+            <div class="col-md-6">
+                <label class="form-label">Customer</label>
+                <select class="form-select" name="customer_id" id="customer_id" required>
+                    <option value="">Select customer</option>
+                    {% for customer in customers %}
+                    <option value="{{ customer.customer_id }}" data-address="{{ customer.address }}" {% if order.customer_id|default(0) == customer.customer_id %}selected{% endif %}>{{ customer.customer_name }} ({{ customer.customer_code }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">From an accepted quotation (optional)</label>
+                <select class="form-select" name="quotation_id" id="quotation_id" data-reload="{{ soId ? '' : BASE_URL ~ '/commercial/sales-orders/create?quotation_id=' }}">
+                    <option value="">None</option>
+                    {% for q in quotations %}
+                    <option value="{{ q.quotation_id }}" data-customer="{{ q.customer_id }}" {% if order.quotation_id|default(0) == q.quotation_id %}selected{% endif %}>{{ q.quotation_no }} &mdash; {{ q.customer_name }} ({{ q.grand_total|number_format(2) }} {{ q.currency }})</option>
+                    {% endfor %}
+                </select>
+                {% if not soId %}<div class="form-text">Choosing one fills in its customer and lines.</div>{% endif %}
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Customer reference</label>
+                <input type="text" class="form-control" name="reference_no" maxlength="50" value="{{ order.reference_no|default('') }}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Attention</label>
+                <input type="text" class="form-control" name="attention_to" maxlength="100" value="{{ order.attention_to|default('') }}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">Shipping address</label>
+                <textarea class="form-control" name="shipping_address" id="shipping_address" rows="2">{{ order.shipping_address|default('') }}</textarea>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">Billing address</label>
+                <textarea class="form-control" name="billing_address" rows="2">{{ order.billing_address|default('') }}</textarea>
+            </div>
         </div>
 
-        <h5>Items</h5>
-        <!-- Copied from quotation create -->
-        <div class="row mb-2 line-item">
-             <div class="col-md-3"><input type="text" class="form-control" name="lines[0][style_no]" placeholder="Style No"></div>
-             <div class="col-md-3"><input type="text" class="form-control" name="lines[0][description]" placeholder="Description"></div>
-             <div class="col-md-2"><input type="number" class="form-control" name="lines[0][quantity]" placeholder="Qty"></div>
-             <div class="col-md-2"><input type="number" step="0.01" class="form-control" name="lines[0][unit_price]" placeholder="Price"></div>
+        <h5>Lines</h5>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle" id="soLines">
+                <thead class="table-light">
+                    <tr>
+                        <th style="min-width:9rem">Style No</th>
+                        <th style="min-width:12rem">Description</th>
+                        <th style="min-width:7rem">Colour</th>
+                        <th style="width:7rem">Quantity</th>
+                        <th style="width:8rem">Unit price</th>
+                        <th style="width:6rem">Disc. %</th>
+                        <th style="width:9rem">Delivery</th>
+                        <th class="text-end" style="width:8rem">Total</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for l in (lines is empty ? [{}] : lines) %}
+                    <tr class="so-line">
+                        <td><input type="text" class="form-control form-control-sm" name="lines[{{ loop.index0 }}][style_no]" maxlength="50" value="{{ l.style_no|default('') }}"></td>
+                        <td><input type="text" class="form-control form-control-sm" name="lines[{{ loop.index0 }}][description]" maxlength="255" value="{{ l.description|default('') }}"></td>
+                        <td><input type="text" class="form-control form-control-sm" name="lines[{{ loop.index0 }}][color]" maxlength="100" value="{{ l.color|default('') }}"></td>
+                        <td><input type="number" class="form-control form-control-sm" name="lines[{{ loop.index0 }}][quantity]" min="0.01" step="0.01" value="{{ l.quantity is defined ? l.quantity + 0 : '' }}"></td>
+                        <td><input type="number" class="form-control form-control-sm" name="lines[{{ loop.index0 }}][unit_price]" min="0" step="0.0001" value="{{ l.unit_price is defined ? l.unit_price + 0 : '' }}"></td>
+                        <td><input type="number" class="form-control form-control-sm" name="lines[{{ loop.index0 }}][discount_percent]" min="0" max="100" step="0.01" value="{{ (l.discount_percent|default(0)) > 0 ? l.discount_percent + 0 : '' }}"></td>
+                        <td><input type="date" class="form-control form-control-sm" name="lines[{{ loop.index0 }}][delivery_date]" value="{{ l.delivery_date|default('') }}"></td>
+                        <td class="text-end line-total">0.00</td>
+                        <td><button type="button" class="btn btn-sm btn-outline-danger so-remove" title="Remove line">&times;</button></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="3"><button type="button" class="btn btn-sm btn-outline-primary" id="soAddLine"><i class="fas fa-plus me-1"></i>Add line</button></td>
+                        <td class="fw-bold" id="soQty">0</td>
+                        <td colspan="3" class="text-end">Grand total</td>
+                        <td class="text-end fw-bold"><span id="soTotal">0.00</span> <span id="soCurrency"></span></td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+            </table>
         </div>
 
         <div class="mb-3">
-            <button type="submit" class="btn btn-primary">Create Sales Order</button>
-            <a href="{{ BASE_URL }}/commercial/sales_orders" class="btn btn-light">Cancel</a>
+            <label class="form-label">Terms &amp; conditions</label>
+            <textarea class="form-control" name="terms_conditions" rows="3">{{ order.terms_conditions|default('') }}</textarea>
+        </div>
+
+        <div class="mb-4">
+            <button type="submit" class="btn btn-primary">{{ soId ? 'Save changes' : 'Create sales order' }}</button>
+            <a href="{{ BASE_URL }}/commercial/sales-orders{{ soId ? '/' ~ soId : '' }}" class="btn btn-light">Cancel</a>
         </div>
     </form>
+{% endblock %}
+{% block scripts %}
+<script src="{{ asset('js/pages/commercial/sales_orders/form.js') }}"></script>
+<script src="{{ asset('js/shared/json-form.js') }}"></script>
 {% endblock %}

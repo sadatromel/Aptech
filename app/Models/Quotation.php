@@ -15,7 +15,7 @@ class Quotation extends Model
         'quotation_no',
         'customer_id',
         'quotation_date',
-        'valid_date',
+        'valid_until',
         'reference_no',
         'attention_to',
         'subject',

@@ -270,6 +270,7 @@ class RmgComplianceController extends BaseController
 
     public function createMaternityCase(): void
     {
+        $this->verifyCsrf();
         $this->requireAuth();
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -330,8 +331,8 @@ class RmgComplianceController extends BaseController
 
     public function approveMaternityCase(int $id): void
     {
+        $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('hr_manager');
 
         $maternityModel = new MaternityBenefit();
         $maternityModel->update($id, [
@@ -343,6 +344,7 @@ class RmgComplianceController extends BaseController
 
     public function payoutMaternity(int $id): void
     {
+        $this->verifyCsrf();
         $this->requireAuth();
 
         $installment = (int)$this->request->get('installment', 1);
@@ -372,7 +374,6 @@ class RmgComplianceController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('hr_manager');
 
         $maternityModel = new MaternityBenefit();
         $maternityModel->delete($id);

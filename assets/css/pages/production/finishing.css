@@ -1,0 +1,78 @@
+/* Styles for app/Views/production/finishing.twig */
+
+/* ── Base cards ── */
+.glow-card {
+    transition: all 0.3s ease-in-out;
+    border-radius: 16px;
+    background: rgba(255,255,255,0.92);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.4);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.05);
+}
+.glow-card:hover { box-shadow: 0 14px 32px rgba(231,74,59,0.10); }
+
+/* ── Navigation pills ── */
+.nav-pills .nav-link {
+    border-radius: 10px; padding: 7px 15px;
+    font-weight: 600; font-size: .83rem; color: #5a5c69;
+    transition: all 0.25s ease;
+}
+.nav-pills .nav-link.active {
+    background: linear-gradient(135deg,#e74a3b 0%,#be2617 100%);
+    color:#fff !important;
+    box-shadow: 0 4px 14px rgba(231,74,59,0.30);
+}
+.nav-pills .nav-link:hover:not(.active) { background:#fff5f5; color:#e74a3b; }
+
+/* ── KPI metric icons ── */
+.metric-icon {
+    width:48px; height:48px; border-radius:12px;
+    display:flex; align-items:center; justify-content:center; font-size:1.4rem;
+}
+.bg-light-danger  { background:rgba(231,74,59,.12); }
+.bg-light-success { background:rgba(28,200,138,.12); }
+.bg-light-warning { background:rgba(246,194,62,.12); }
+.bg-light-info    { background:rgba(54,185,204,.12); }
+.bg-light-primary { background:rgba(78,115,223,.12); }
+
+/* ── Text gradient ── */
+.text-gradient {
+    background: linear-gradient(135deg,#e74a3b 0%,#f6c23e 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+
+/* ── Progress bars ── */
+.bar-wrap { height:8px; background:#e9ecef; border-radius:4px; overflow:hidden; }
+.bar-fill  { height:100%; border-radius:4px; transition:width .6s ease; }
+
+/* ── Stage flow pipeline ── */
+.stage-flow { display:flex; align-items:center; gap:0; }
+.stage-box {
+    flex:1; text-align:center; padding:14px 8px;
+    border-radius:0; position:relative;
+}
+.stage-box:first-child { border-radius:12px 0 0 12px; }
+.stage-box:last-child  { border-radius:0 12px 12px 0; }
+.stage-arrow {
+    width:0; height:0;
+    border-top:28px solid transparent;
+    border-bottom:28px solid transparent;
+    flex-shrink:0; z-index:2;
+}
+
+/* ── Status badges ── */
+.tl-dot { width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:4px; }
+.tl-green  { background:#1cc88a; }
+.tl-yellow { background:#f6c23e; }
+.tl-red    { background:#e74a3b; }
+
+/* ── Report section ── */
+.report-section-title {
+    font-size:1rem; font-weight:700; color:#e74a3b;
+    border-bottom:2px solid #fde8e6; padding-bottom:8px; margin-bottom:14px;
+}
+
+@media print {
+    .no-print { display:none !important; }
+    .glow-card { box-shadow:none; border:1px solid #ddd; }
+}

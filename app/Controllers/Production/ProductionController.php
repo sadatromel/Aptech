@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controllers\Production;
 
+use App\Services\Production\LinePlanException;
+use App\Services\Production\LinePlanService;
 use App\Controllers\BaseController;
 
 class ProductionController extends BaseController
@@ -36,143 +38,99 @@ class ProductionController extends BaseController
         $ganttNextMonth   = $ganttMonth === 12 ? 1  : $ganttMonth + 1;
         $ganttNextYear    = $ganttMonth === 12 ? $ganttYear + 1 : $ganttYear;
 
-        // Compute weekend days (Saturday=6, Sunday=0) for this month
-        $ganttWeekendDays = [];
-        for ($d = 1; $d <= $ganttDaysInMonth; $d++) {
-            $dow = (int)date('w', mktime(0, 0, 0, $ganttMonth, $d, $ganttYear));
-            if ($dow === 0 || $dow === 6) {
-                $ganttWeekendDays[] = $d;
-            }
-        }
-
         // Today marker: day number if today falls in this month/year
         $todayMarkerDay = null;
         if ((int)date('Y') === $ganttYear && (int)date('n') === $ganttMonth) {
             $todayMarkerDay = (int)date('j');
         }
 
-        // Fetch real database records where applicable
-        $orders           = [];
-        $plans            = [];
-        $lines            = [];
-        $styles           = [];
-        $dashboardMetrics = [];
-        $unallocatedOrders = [];
-
-        try {
-            /** @var \App\Services\ProductionDashboardService $dashService */
-            $dashService = \Core\Container::get(\App\Services\ProductionDashboardService::class);
-            $dashboardMetrics = $dashService->getMetrics();
-
-            $orders = $this->db->query("
-                SELECT po.po_id,
-                       COALESCE(NULLIF(po.po_number, ''), po.order_number, CONCAT('PO-', po.po_id)) as order_number,
-                       s.style_code, s.style_name, b.buyer_name, po.status,
-                       COALESCE(po.quantity_ordered, po.quantity, 0) as quantity,
-                       po.due_date
-                FROM production_orders po
-                LEFT JOIN styles s ON po.style_id = s.style_id
-                LEFT JOIN buyers b ON po.buyer_id = b.buyer_id
-                WHERE po.status NOT IN ('completed','cancelled')
-                ORDER BY po.po_id DESC
-                LIMIT 30
-            ")->fetchAll(\PDO::FETCH_ASSOC) ?: [];
-
-            // Filter plans to the selected Gantt month window
-            $ganttFrom = sprintf('%04d-%02d-01', $ganttYear, $ganttMonth);
-            $ganttTo   = sprintf('%04d-%02d-%02d', $ganttYear, $ganttMonth, $ganttDaysInMonth);
-
-            $plans = $this->db->query("
-                SELECT pp.*,
-                       COALESCE(NULLIF(po.po_number, ''), po.order_number, pp.plan_number, CONCAT('PLN-', pp.id)) as order_number,
-                       po.quantity as po_quantity,
-                       s.style_code, s.style_name, b.buyer_name,
-                       pl.line_name, pl.line_code,
-                       COALESCE(pp.start_date, pp.planned_date, CURDATE()) as start_date,
-                       COALESCE(pp.end_date,   DATE_ADD(COALESCE(pp.start_date, pp.planned_date, CURDATE()), INTERVAL 5 DAY)) as end_date
-                FROM production_plans pp
-                LEFT JOIN styles s          ON pp.style_id = s.style_id
-                LEFT JOIN buyers b          ON s.buyer_id  = b.buyer_id
-                LEFT JOIN production_orders po ON po.po_id = pp.po_id
-                LEFT JOIN production_lines  pl ON pp.line_id = pl.production_line_id
-                WHERE pp.status NOT IN ('cancelled')
-                  AND (
-                    (COALESCE(pp.start_date, pp.planned_date) <= ? AND
-                     COALESCE(pp.end_date,   DATE_ADD(COALESCE(pp.start_date, pp.planned_date, CURDATE()), INTERVAL 5 DAY)) >= ?)
-                  )
-                ORDER BY pp.id ASC
-                LIMIT 100
-            ", [$ganttTo, $ganttFrom])->fetchAll(\PDO::FETCH_ASSOC) ?: [];
-
-            // Unallocated orders: POs with no active production_plan
-            $unallocatedOrders = $this->db->query("
-                SELECT po.po_id,
-                       COALESCE(NULLIF(po.po_number,''), po.order_number, CONCAT('PO-', po.po_id)) as po_number,
-                       s.style_name, b.buyer_name,
-                       COALESCE(po.quantity_ordered, po.quantity, 0) as quantity,
-                       po.due_date
-                FROM production_orders po
-                LEFT JOIN styles s ON po.style_id = s.style_id
-                LEFT JOIN buyers b ON po.buyer_id = b.buyer_id
-                WHERE po.status NOT IN ('completed','cancelled')
-                  AND po.po_id NOT IN (
-                      SELECT DISTINCT po_id FROM production_plans
-                      WHERE po_id IS NOT NULL AND status NOT IN ('cancelled')
-                  )
-                ORDER BY po.po_id DESC
-                LIMIT 30
-            ")->fetchAll(\PDO::FETCH_ASSOC) ?: [];
-
-            $lines  = $this->db->query("SELECT * FROM production_lines WHERE status = 'active' ORDER BY production_line_id ASC")->fetchAll(\PDO::FETCH_ASSOC) ?: [];
-            $styles = $this->db->query("SELECT * FROM styles WHERE status != 'cancelled'")->fetchAll(\PDO::FETCH_ASSOC) ?: [];
-        } catch (\Exception $e) {
-            // Fallback if schema does not support specific fields
-        }
-
-        // Process POST submissions
+        // Process POST submissions (each changes data)
         if ($this->request->isPost()) {
             $input  = $this->request->all();
-            $action = $input['action'] ?? $this->request->get('action', '');
-
-            if ($action === 'save_gantt_plan') {
-                $this->handleSaveGantt();
-                return;
-            }
-
-            if ($action === 'delete_plan') {
-                $this->handleDeletePlan();
-                return;
-            }
-
+            // Only an action the page permission check saw (App\Http\PageAccess reads the
+            // query string and the form, not a JSON body): delete_plan needs Delete
+            $action = (string) ($this->request->get('action', '') ?: ($_POST['action'] ?? ''));
             $this->verifyCsrf();
 
+            if ($action === 'save_gantt_plan') {
+                $this->handleSaveGantt($input);
+                return;
+            }
+            if ($action === 'delete_plan') {
+                $this->handleDeletePlan($input);
+                return;
+            }
             if ($action === 'create_plan') {
-                $this->handleCreatePlan();
+                $this->handleCreatePlan($input, $ganttYear, $ganttMonth);
                 return;
             }
+        }
 
-            if ($action === 'update_wip') {
-                $this->handleUpdateWIP();
-                return;
+        // The line plan board, and the styles the MRP tab chooses from
+        $board = null;
+        $styles = [];
+        try {
+            if ($tab === 'planning' || $tab === 'line-planning') {
+                $board = \Core\Container::get(LinePlanService::class)->board($ganttYear, $ganttMonth);
             }
+            if ($tab === 'mrp') {
+                $styles = $this->db->query("SELECT style_id, style_code, style_name FROM styles WHERE status != 'cancelled' ORDER BY style_code")->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+            }
+        } catch (\Throwable $e) {
+            error_log('[production] ' . $tab . ': ' . $e->getMessage());
+            $boardError = 'The line plan could not be loaded: ' . $e->getMessage();
+        }
+
+        // Figures for the tab being shown, from the floors' records
+        $insight = \Core\Container::get(\App\Services\Production\ProductionInsightService::class);
+        $tabData = [];
+        $date = $this->validDate((string) $this->request->get('date', '')) ?? date('Y-m-d');
+        try {
+            switch ($tab) {
+                case 'dashboard':
+                    $tabData['dash'] = $insight->dashboard($date);
+                    break;
+                case 'capacity':
+                    $month = (string) $this->request->get('month', date('Y-m'));
+                    $tabData['capacity'] = $insight->capacity(preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) ? $month : date('Y-m'));
+                    break;
+                case 'mrp':
+                    $styleId = (int) $this->request->get('style_id', 0);
+                    $tabData['mrpStyleId'] = $styleId;
+                    $tabData['mrp'] = $styleId > 0 ? $insight->mrp($styleId) : null;
+                    break;
+                case 'wip':
+                    $tabData['wipRows'] = \Core\Container::get(\App\Services\Production\WipService::class)->byStyle(200);
+                    break;
+                case 'monitoring':
+                    $tabData['hourly'] = $insight->hourly($date);
+                    break;
+                case 'reports':
+                    $type = (string) $this->request->get('report', '');
+                    $from = $this->validDate((string) $this->request->get('from', '')) ?? date('Y-m-01');
+                    $to = $this->validDate((string) $this->request->get('to', '')) ?? date('Y-m-d');
+                    $tabData += ['reportType' => $type, 'reportFrom' => $from, 'reportTo' => $to,
+                        'report' => in_array($type, ['daily', 'efficiency', 'wip', 'shortage'], true) ? $insight->report($type, $from, $to) : null];
+                    break;
+            }
+        } catch (\Throwable $e) {
+            error_log('[production] ' . $tab . ': ' . $e->getMessage());
+            $tabData['tabError'] = 'These figures could not be loaded: ' . $e->getMessage();
         }
 
         // Render base view
-        $this->view('production/index', [
+        $this->view('production/index', $tabData + [
+            'selectedDate'      => $date,
             'activeTab'         => $tab,
-            'orders'            => $orders,
-            'plans'             => $plans,
-            'unallocatedOrders' => $unallocatedOrders,
-            'lines'             => $lines,
+            'board'             => $board,
+            'boardError'        => $boardError ?? null,
             'styles'            => $styles,
-            'metrics'           => $dashboardMetrics,
             'pageTitle'         => 'Production Control Center',
             // Gantt calendar context
             'ganttYear'         => $ganttYear,
             'ganttMonth'        => $ganttMonth,
             'ganttMonthName'    => $ganttMonthName,
             'ganttDaysInMonth'  => $ganttDaysInMonth,
-            'ganttWeekendDays'  => $ganttWeekendDays,
             'ganttPrevMonth'    => $ganttPrevMonth,
             'ganttPrevYear'     => $ganttPrevYear,
             'ganttNextMonth'    => $ganttNextMonth,
@@ -181,163 +139,86 @@ class ProductionController extends BaseController
         ]);
     }
 
-    private function handleDeletePlan(): void
+    /** Board strips moved, trimmed, edited, split or dropped from the order tray (JSON). */
+    private function handleSaveGantt(array $input): void
     {
-        try {
-            $jsonInput = file_get_contents('php://input');
-            $payload   = json_decode($jsonInput, true) ?: $this->request->all();
-            $planId    = (int)($payload['plan_id'] ?? 0);
-
-            if ($planId <= 0) {
-                throw new \InvalidArgumentException('Invalid plan_id');
+        $plans = $input['plans'] ?? null;
+        $this->planJson(function () use ($plans) {
+            if (!is_array($plans)) {
+                throw new LinePlanException('Nothing has changed on the board.');
             }
-
-            // Soft-delete: mark as cancelled so the po_id slot is freed in the unallocated bank
-            $this->db->update('production_plans', [
-                'status'     => 'cancelled',
-                'updated_at' => date('Y-m-d H:i:s'),
-            ], ['id' => $planId]);
-
-            header('Content-Type: application/json');
-            echo json_encode(['success' => true, 'message' => 'Strip removed successfully.']);
-            exit;
-        } catch (\Exception $e) {
-            header('Content-Type: application/json');
-            http_response_code(500);
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
-            exit;
-        }
-    }
-
-    private function handleSaveGantt(): void
-    {
-        try {
-            $jsonInput = file_get_contents('php://input');
-            $payload   = json_decode($jsonInput, true) ?: $this->request->all();
-            $plans     = $payload['plans'] ?? [];
-
-            // Fetch list of valid production_line_ids and default style_id
-            $validLineIds  = $this->db->query("SELECT production_line_id FROM production_lines")->fetchAll(\PDO::FETCH_COLUMN) ?: [];
-            $defaultLineId = !empty($validLineIds) ? (int)$validLineIds[0] : 1;
-
-            $defaultStyle   = $this->db->query("SELECT style_id FROM styles LIMIT 1")->fetch(\PDO::FETCH_ASSOC);
-            $defaultStyleId = $defaultStyle ? (int)$defaultStyle['style_id'] : 1;
-
-            foreach ($plans as $p) {
-                $rawId           = $p['id'] ?? '';
-                $rawPoId         = !empty($p['po_id']) ? (int)$p['po_id'] : null;
-                $requestedLineId = (int)($p['line_id'] ?? 0);
-
-                $lineId    = in_array($requestedLineId, $validLineIds) ? $requestedLineId : $defaultLineId;
-                $startDate = !empty($p['start_date']) ? $p['start_date'] : date('Y-m-d');
-                $endDate   = !empty($p['end_date'])   ? $p['end_date']   : date('Y-m-d', strtotime('+5 days'));
-                $quantity  = (int)($p['quantity'] ?? 3000);
-
-                // Resolve style_id
-                $styleId = $defaultStyleId;
-                if ($rawPoId) {
-                    $poRow = $this->db->query("SELECT style_id FROM production_orders WHERE po_id = ? LIMIT 1", [$rawPoId])->fetch(\PDO::FETCH_ASSOC);
-                    if ($poRow) $styleId = (int)$poRow['style_id'];
-                } elseif (!empty($p['style'])) {
-                    $foundStyle = $this->db->query("SELECT style_id FROM styles WHERE style_name LIKE ? OR style_code LIKE ? LIMIT 1", ['%' . $p['style'] . '%', '%' . $p['style'] . '%'])->fetch(\PDO::FETCH_ASSOC);
-                    if ($foundStyle) $styleId = (int)$foundStyle['style_id'];
-                }
-
-                // Derive plan_number from PO
-                $poNumber = $p['po'] ?? null;
-                if (!$poNumber && $rawPoId) {
-                    $poRow2   = $this->db->query("SELECT COALESCE(NULLIF(po_number,''), order_number) as pn FROM production_orders WHERE po_id = ? LIMIT 1", [$rawPoId])->fetch(\PDO::FETCH_ASSOC);
-                    $poNumber = $poRow2['pn'] ?? null;
-                }
-
-                $isExisting = is_numeric($rawId) && (int)$rawId > 0;
-
-                if ($isExisting) {
-                    $planId     = (int)$rawId;
-                    $updateData = [
-                        'line_id'      => $lineId,
-                        'planned_date' => $startDate,
-                        'start_date'   => $startDate,
-                        'end_date'     => $endDate,
-                        'quantity'     => $quantity,
-                        'status'       => 'planned',
-                        'updated_at'   => date('Y-m-d H:i:s'),
-                    ];
-                    if ($rawPoId !== null)  $updateData['po_id']  = $rawPoId;
-                    if (!empty($p['status'])) $updateData['status'] = $p['status'];
-                    $this->db->update('production_plans', $updateData, ['id' => $planId]);
-                } else {
-                    $this->db->insert('production_plans', [
-                        'plan_number'        => $poNumber ?: ('PLN-' . date('Ymd') . '-' . rand(1000, 9999)),
-                        'po_id'              => $rawPoId,
-                        'line_id'            => $lineId,
-                        'style_id'           => $styleId,
-                        'planned_date'       => $startDate,
-                        'start_date'         => $startDate,
-                        'end_date'           => $endDate,
-                        'quantity'           => $quantity,
-                        'completed_quantity' => 0,
-                        'status'             => 'planned',
-                        'created_at'         => date('Y-m-d H:i:s'),
-                        'updated_at'         => date('Y-m-d H:i:s'),
-                    ]);
-                }
+            $r = \Core\Container::get(LinePlanService::class)->save($plans, $this->userId());
+            $parts = [];
+            if ($r['created']) {
+                $parts[] = $r['created'] . ' added';
             }
+            if ($r['updated']) {
+                $parts[] = $r['updated'] . ' changed';
+            }
+            return 'Line plan saved' . ($parts ? ': ' . implode(', ', $parts) : ' (no changes)') . '.';
+        });
+    }
 
-            header('Content-Type: application/json');
-            echo json_encode(['success' => true, 'message' => 'Gantt schedule saved successfully!']);
-            exit;
-        } catch (\Exception $e) {
-            header('Content-Type: application/json');
-            http_response_code(500);
+    private function handleDeletePlan(array $input): void
+    {
+        $planId = (int) ($input['plan_id'] ?? 0);
+        $this->planJson(function () use ($planId) {
+            \Core\Container::get(LinePlanService::class)->remove($planId, $this->userId());
+            return 'Strip removed.';
+        });
+    }
+
+    /** Runs a line plan change and answers in JSON: 422 with the message when a rule is broken. */
+    private function planJson(callable $work): void
+    {
+        header('Content-Type: application/json');
+        try {
+            echo json_encode(['success' => true, 'message' => $work()]);
+        } catch (LinePlanException $e) {
+            http_response_code(422);
             echo json_encode(['success' => false, 'message' => $e->getMessage()]);
-            exit;
+        } catch (\Throwable $e) {
+            error_log('[line plan] ' . $e->getMessage());
+            http_response_code(500);
+            echo json_encode(['success' => false, 'message' => 'The line plan could not be saved. Nothing was changed.']);
         }
+        exit;
     }
 
-    private function handleCreatePlan(): void
+    /** The "Add Order Strip" form: one plan for an order, from a start date for a number of days. */
+    private function handleCreatePlan(array $data, int $year, int $month): void
     {
+        $start = $this->validDate((string) ($data['planned_date'] ?? ''));
+        $days = (int) ($data['duration_days'] ?? 0);
         try {
-            $data         = $this->request->all();
-            $orderId      = (int)($data['order_id'] ?? 0);
-            $order        = $this->db->get('production_orders', '*', ['po_id' => $orderId]);
-            $styleId      = $order ? (int)$order['style_id'] : 0;
-            $startDate    = $data['planned_date'] ?? date('Y-m-d');
-            $durationDays = max(1, (int)($data['duration_days'] ?? 7));
-            $endDate      = date('Y-m-d', strtotime("$startDate +$durationDays days"));
-            $poNumber     = $order ? ($order['po_number'] ?: ($order['order_number'] ?? null)) : null;
-
-            $this->db->insert('production_plans', [
-                'plan_number'        => $poNumber ?: ('PLN-' . date('Ymd') . '-' . rand(100, 999)),
-                'po_id'              => $orderId ?: null,
-                'style_id'           => $styleId,
-                'line_id'            => (int)($data['line_id'] ?? 0),
-                'planned_date'       => $startDate,
-                'start_date'         => $startDate,
-                'end_date'           => $endDate,
-                'quantity'           => (int)($data['quantity'] ?? 0),
-                'completed_quantity' => 0,
-                'status'             => 'planned',
-                'created_at'         => date('Y-m-d H:i:s'),
-                'updated_at'         => date('Y-m-d H:i:s'),
-            ]);
-            $_SESSION['success_message'] = 'Production plan created successfully!';
-        } catch (\Exception $e) {
-            $_SESSION['error_message'] = 'Failed to create plan: ' . $e->getMessage();
+            if (!$start || $days < 1) {
+                throw new LinePlanException('Enter the start date and the number of days.');
+            }
+            \Core\Container::get(LinePlanService::class)->createOne([
+                'po_id' => (int) ($data['order_id'] ?? 0),
+                'line_id' => (int) ($data['line_id'] ?? 0),
+                'start_date' => $start,
+                'end_date' => date('Y-m-d', strtotime($start . ' +' . ($days - 1) . ' days')),
+                'quantity' => $data['quantity'] ?? null,
+            ], $this->userId());
+            $_SESSION['success_message'] = 'The order was added to the line plan.';
+        } catch (LinePlanException $e) {
+            $_SESSION['error_message'] = $e->getMessage();
+        } catch (\Throwable $e) {
+            error_log('[line plan] ' . $e->getMessage());
+            $_SESSION['error_message'] = 'The plan could not be saved.';
         }
-        // Redirect back to the line-planning tab preserving month/year
-        $month = (int)($this->request->get('month', date('n')));
-        $year  = (int)($this->request->get('year',  date('Y')));
-        $this->redirect("production/line-planning?month=$month&year=$year");
+        $this->redirect("production/line-planning?month={$month}&year={$year}");
     }
 
-    private function handleUpdateWIP(): void
+    private function userId(): int
     {
-        try {
-            $_SESSION['success_message'] = 'WIP quantities updated successfully!';
-        } catch (\Exception $e) {
-            $_SESSION['error_message'] = 'Failed to update WIP: ' . $e->getMessage();
-        }
-        $this->redirect('production/wip');
+        return (int) ($this->auth->user()['user_id'] ?? $_SESSION['user_id'] ?? 0);
+    }
+
+    private function validDate(string $date): ?string
+    {
+        $d = \DateTime::createFromFormat('Y-m-d', $date);
+        return $d && $d->format('Y-m-d') === $date ? $date : null;
     }
 }

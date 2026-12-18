@@ -159,57 +159,65 @@ class VendorService
         $imported = 0;
         $updated = 0;
 
-        foreach ($rows as $index => $row) {
-            // Check if row is empty
-            if (empty($row) || (empty($row[0]) && empty($row[1]))) {
-                continue;
+        // All rows or none: a bad row stops the import with nothing saved
+        $this->db->beginTransaction();
+        try {
+            foreach ($rows as $index => $row) {
+                // Check if row is empty
+                if (empty($row) || (empty($row[0]) && empty($row[1]))) {
+                    continue;
+                }
+
+                $vendorCode = trim((string) ($row[0] ?? ''));
+                $vendorName = trim((string) ($row[1] ?? ''));
+
+                if (empty($vendorCode) || empty($vendorName)) {
+                    throw new \RuntimeException("Row " . ($index + 2) . ": Vendor Code and Vendor Name are required.");
+                }
+
+                $status = strtolower(trim((string) ($row[15] ?? 'active')));
+                if (!in_array($status, ['active', 'inactive', 'blacklisted'], true)) {
+                    $status = 'active';
+                }
+
+                $vendorData = [
+                    'vendor_name' => $vendorName,
+                    'vendor_code' => $vendorCode,
+                    'vendor_type' => trim((string) ($row[3] ?? '')),
+                    'company_name' => trim((string) ($row[2] ?? '')) ?: $vendorName,
+                    'contact_person' => trim((string) ($row[4] ?? '')),
+                    'email' => trim((string) ($row[5] ?? '')),
+                    'phone' => trim((string) ($row[6] ?? '')),
+                    'address' => trim((string) ($row[7] ?? '')),
+                    'city' => trim((string) ($row[8] ?? '')),
+                    'province' => trim((string) ($row[9] ?? '')),
+                    'postal_code' => trim((string) ($row[10] ?? '')),
+                    'country' => trim((string) ($row[11] ?? '')),
+                    'payment_terms' => trim((string) ($row[12] ?? '')),
+                    'lead_time_days' => (int) ($row[13] ?? 0),
+                    'tax_id' => trim((string) ($row[14] ?? '')),
+                    'status' => $status,
+                    'updated_at' => date('Y-m-d H:i:s'),
+                ];
+
+                // Check if vendor already exists
+                $existing = $this->db->get('vendors', '*', ['vendor_code' => $vendorCode]);
+
+                if ($existing) {
+                    // Update
+                    $this->db->update('vendors', $vendorData, ['vendor_id' => $existing['vendor_id']]);
+                    $updated++;
+                } else {
+                    // Create
+                    $vendorData['created_at'] = date('Y-m-d H:i:s');
+                    $this->db->insert('vendors', $vendorData);
+                    $imported++;
+                }
             }
-
-            $vendorCode = trim((string) ($row[0] ?? ''));
-            $vendorName = trim((string) ($row[1] ?? ''));
-
-            if (empty($vendorCode) || empty($vendorName)) {
-                throw new \RuntimeException("Row " . ($index + 2) . ": Vendor Code and Vendor Name are required.");
-            }
-
-            $status = strtolower(trim((string) ($row[15] ?? 'active')));
-            if (!in_array($status, ['active', 'inactive'])) {
-                $status = 'active';
-            }
-
-            $vendorData = [
-                'vendor_name' => $vendorName,
-                'vendor_code' => $vendorCode,
-                'vendor_type' => trim((string) ($row[3] ?? '')),
-                'company_name' => trim((string) ($row[2] ?? '')) ?: $vendorName,
-                'contact_person' => trim((string) ($row[4] ?? '')),
-                'email' => trim((string) ($row[5] ?? '')),
-                'phone' => trim((string) ($row[6] ?? '')),
-                'address' => trim((string) ($row[7] ?? '')),
-                'city' => trim((string) ($row[8] ?? '')),
-                'province' => trim((string) ($row[9] ?? '')),
-                'postal_code' => trim((string) ($row[10] ?? '')),
-                'country' => trim((string) ($row[11] ?? '')),
-                'payment_terms' => trim((string) ($row[12] ?? '')),
-                'lead_time_days' => (int) ($row[13] ?? 0),
-                'tax_id' => trim((string) ($row[14] ?? '')),
-                'status' => $status,
-                'updated_at' => date('Y-m-d H:i:s'),
-            ];
-
-            // Check if vendor already exists
-            $existing = $this->db->get('vendors', '*', ['vendor_code' => $vendorCode]);
-
-            if ($existing) {
-                // Update
-                $this->db->update('vendors', $vendorData, ['vendor_id' => $existing['vendor_id']]);
-                $updated++;
-            } else {
-                // Create
-                $vendorData['created_at'] = date('Y-m-d H:i:s');
-                $this->db->insert('vendors', $vendorData);
-                $imported++;
-            }
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
         }
 
         return ['imported' => $imported, 'updated' => $updated];

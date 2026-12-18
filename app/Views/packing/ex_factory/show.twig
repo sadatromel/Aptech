@@ -1,0 +1,81 @@
+{% extends 'layouts/app.twig' %}
+{% import 'packing/ex_factory/_macros.twig' as m %}
+
+{% block title %}{{ s.shipment_no }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4">
+    <div class="d-flex justify-content-between flex-wrap align-items-center mt-4 mb-4">
+        <div>
+            <h1 class="h3 mb-2">{{ s.shipment_no }} {{ m.mode(s.ship_mode, modes) }} {{ m.status(s.status) }}</h1>
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/packing/dashboard">Packing &amp; Shipment</a></li>
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/packing/ex-factory">Ex-Factory</a></li>
+                <li class="breadcrumb-item active">{{ s.shipment_no }}</li>
+            </ol>
+        </div>
+        <div class="d-flex gap-2 mt-3 mt-md-0">
+            <a href="{{ BASE_URL }}/packing/ex-factory/{{ s.shipment_id }}/print" target="_blank" class="btn btn-outline-secondary"><i class="fas fa-print me-1"></i>Delivery challan</a>
+            {% if s.status == 'shipped' and order_open and can.edit %}
+            <button class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelModal"><i class="fas fa-ban me-1"></i>Cancel</button>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if s.status == 'cancelled' %}<div class="alert alert-danger"><i class="fas fa-ban me-1"></i>Cancelled {{ s.cancelled_at|date('d-M-Y H:i') }}: {{ s.cancel_reason }}</div>{% endif %}
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Order</div>
+                <div class="fw-bold"><a href="{{ BASE_URL }}/packing/ex-factory/order/{{ s.po_id }}" class="text-decoration-none">{{ s.po_number }}</a></div>
+                <div class="small">{{ s.style_code }} {{ s.style_name }}</div>
+                <div class="small text-muted">{{ s.buyer_name }}</div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body small">
+                <div class="d-flex justify-content-between"><span class="text-muted">Ex-factory</span><span>{{ s.ship_date|date('d-M-Y') }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Destination</span><span>{{ s.destination ?: '-' }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Export invoice</span><span>{{ s.document_number ?: s.invoice_no ?: '-' }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Recorded by</span><span>{{ s.created_by_name ?: '-' }}</span></div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body small">
+                <div class="d-flex justify-content-between"><span class="text-muted">Truck / driver</span><span>{{ s.vehicle_no ?: '-' }}{{ s.driver_name ? ' · ' ~ s.driver_name }}{{ s.driver_phone ? ' · ' ~ s.driver_phone }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Container / seal</span><span>{{ s.container_no ?: '-' }}{{ s.seal_no ? ' / ' ~ s.seal_no }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Cartons · weight · CBM</span><span>{{ s.cartons }} · {{ s.gross_weight ? s.gross_weight + 0 ~ ' kg' : '-' }} · {{ s.cbm ? s.cbm + 0 : '-' }}</span></div>
+                <div class="d-flex justify-content-between fw-bold mt-1"><span>{{ s.total_qty|number_format }} pcs × {{ s.unit_price + 0 }}</span><span>{{ s.currency }} {{ s.value|number_format(2) }}</span></div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-5">
+        <div class="card-header bg-white"><h6 class="mb-0">Pieces</h6></div>
+        <table class="table table-sm mb-0">
+            <thead class="table-light small text-muted"><tr><th class="ps-3">Colour</th><th>Size</th><th class="text-end pe-3">Pieces</th></tr></thead>
+            <tbody>{% for l in s.lines %}<tr><td class="ps-3">{{ l.color ?: 'All' }}</td><td>{{ l.size ?: 'All' }}</td><td class="text-end pe-3">{{ l.qty|number_format }}</td></tr>{% endfor %}</tbody>
+            <tfoot class="fw-bold"><tr><td class="ps-3" colspan="2">Total</td><td class="text-end pe-3">{{ s.total_qty|number_format }}</td></tr></tfoot>
+        </table>
+        {% if s.remarks %}<div class="card-body border-top small"><span class="text-muted">Remarks:</span> {{ s.remarks }}</div>{% endif %}
+    </div>
+</div>
+
+{% if s.status == 'shipped' and order_open and can.edit %}
+<div class="modal fade" id="cancelModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ BASE_URL }}/packing/ex-factory/{{ s.shipment_id }}/cancel" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Cancel {{ s.shipment_no }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="small text-muted">The pieces no longer count as shipped on the order.</p>
+                <label class="form-label small">Reason</label>
+                <input type="text" name="cancel_reason" class="form-control" maxlength="255" required>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Keep it</button><button class="btn btn-danger">Cancel shipment</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

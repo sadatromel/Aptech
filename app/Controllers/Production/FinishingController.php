@@ -111,7 +111,7 @@ class FinishingController extends BaseController
         // ── Handle POST actions ───────────────────────────────────────────
         if ($this->request->isPost()) {
             $this->verifyCsrf();
-            $action = $this->request->get('action', '');
+            $action = $this->request->input('action', ''); // the forms post it
             $data   = $this->request->all();
 
             switch ($action) {

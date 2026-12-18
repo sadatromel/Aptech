@@ -18,6 +18,7 @@ class Payroll extends Model
         'start_date',
         'end_date',
         'payment_date',
+        'pay_date',
         // Salary Components
         'basic_salary',
         'house_rent',

@@ -17,6 +17,7 @@ services:
       - DB_PASSWORD=${DB_PASSWORD:-aptech_secret_pass_2026}
       - APP_ENV=production
       - APP_DEBUG=false
+      - APP_TIMEZONE=${APP_TIMEZONE:-Asia/Dhaka}
       - APP_URL=${APP_URL:-https://erp.softwebcare.com}
     volumes:
       - app_uploads:/var/www/html/uploads

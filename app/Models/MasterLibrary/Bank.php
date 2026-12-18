@@ -11,20 +11,18 @@ class Bank extends Model
     protected string $table = 'bank_information';
     protected string $primaryKey = 'bank_id';
     
+    // Must match the columns of bank_information: keys not listed here are
+    // dropped on save, and listed keys that are not columns make the INSERT fail.
     protected array $fillable = [
         'bank_name',
-        'bank_code',
         'account_number',
-        'account_title',
-        'account_type',
         'branch_name',
-        'branch_code',
-        'iban',
         'swift_code',
         'address',
-        'currency',
-        'bank_status',
-        'created_by',
+        'contact_person',
+        'phone',
+        'email',
+        'status',
         'created_at',
         'updated_at'
     ];

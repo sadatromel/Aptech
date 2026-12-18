@@ -51,7 +51,7 @@ class StyleController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $data = $this->request->all();
+        $data = $this->formData();
         
         try {
             if (empty($data['style_code']) || empty($data['style_name']) || empty($data['buyer_id'])) {
@@ -65,10 +65,14 @@ class StyleController extends BaseController
                     mkdir($uploadDir, 0777, true);
                 }
 
-                $filename = uniqid('style_', true) . '.' . pathinfo($_FILES['style_photo']['name'], PATHINFO_EXTENSION);
+                $ext = \App\Http\UploadCheck::extension($_FILES['style_photo'], \App\Http\UploadCheck::IMAGES);
+                if ($ext === null) {
+                    throw new Exception('The style photo must be a JPG, PNG, GIF or WebP image. Nothing was saved.');
+                }
+                $filename = uniqid('style_', true) . '.' . $ext;
                 $destination = $uploadDir . $filename;
 
-                if (move_uploaded_file($_FILES['style_photo']['tmp_name'], $destination)) {
+                if ($ext !== null && move_uploaded_file($_FILES['style_photo']['tmp_name'], $destination)) {
                     $data['photo_path'] = 'uploads/styles/' . $filename;
                 }
             }
@@ -106,7 +110,7 @@ class StyleController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $data = $this->request->all();
+        $data = $this->formData();
         
         try {
             // Handle photo upload
@@ -116,10 +120,14 @@ class StyleController extends BaseController
                     mkdir($uploadDir, 0777, true);
                 }
 
-                $filename = uniqid('style_', true) . '.' . pathinfo($_FILES['style_photo']['name'], PATHINFO_EXTENSION);
+                $ext = \App\Http\UploadCheck::extension($_FILES['style_photo'], \App\Http\UploadCheck::IMAGES);
+                if ($ext === null) {
+                    throw new Exception('The style photo must be a JPG, PNG, GIF or WebP image. Nothing was saved.');
+                }
+                $filename = uniqid('style_', true) . '.' . $ext;
                 $destination = $uploadDir . $filename;
 
-                if (move_uploaded_file($_FILES['style_photo']['tmp_name'], $destination)) {
+                if ($ext !== null && move_uploaded_file($_FILES['style_photo']['tmp_name'], $destination)) {
                     // Delete old photo if it exists
                     $oldStyle = $this->styleModel->find($id);
                     if ($oldStyle && !empty($oldStyle['photo_path'])) {
@@ -266,7 +274,7 @@ class StyleController extends BaseController
             [
                 'ST-2025-002', 'Cotton Oversized Graphic Hoodie', 'ART-9902', 'Target',
                 'Spring/Summer 25', 'Womenswear', 'Hoodie', '18.00',
-                'design', '350 GSM heavy fleece with custom front print', 'Tech pack in progress'
+                'draft', '350 GSM heavy fleece with custom front print', 'Tech pack in progress'
             ],
             [
                 'ST-2025-003', 'Casual Polo Shirt Pique Cotton', 'ART-9903', 'Zara',
@@ -307,6 +315,7 @@ class StyleController extends BaseController
     public function bulkUpload(): void
     {
         $this->requireAuth();
+        $this->verifyCsrf();
 
         header('Content-Type: application/json');
 
@@ -428,9 +437,14 @@ class StyleController extends BaseController
                 $priceRaw = isset($columnIndexes['price']) ? trim((string)($row[$columnIndexes['price']] ?? '0')) : '0';
                 $price = is_numeric(preg_replace('/[^0-9.]/', '', $priceRaw)) ? (float)preg_replace('/[^0-9.]/', '', $priceRaw) : 0.0;
                 
-                $statusRaw = isset($columnIndexes['status']) ? strtolower(trim((string)($row[$columnIndexes['status']] ?? 'design'))) : 'design';
-                $validStatuses = ['draft', 'design', 'active', 'approved_for_production', 'completed', 'cancelled'];
-                $status = in_array($statusRaw, $validStatuses, true) ? $statusRaw : 'design';
+                // styles.status accepts draft, active and cancelled; the older
+                // names in sheets map onto those (design -> draft, ...)
+                $statusRaw = isset($columnIndexes['status']) ? strtolower(trim((string)($row[$columnIndexes['status']] ?? 'draft'))) : 'draft';
+                $status = match ($statusRaw) {
+                    'active', 'approved', 'approved_for_production', 'production', 'completed' => 'active',
+                    'cancelled', 'canceled', 'archived' => 'cancelled',
+                    default => 'draft',
+                };
 
                 $styleDesc = isset($columnIndexes['style_description']) ? trim((string)($row[$columnIndexes['style_description']] ?? '')) : '';
                 $internalDesc = isset($columnIndexes['description']) ? trim((string)($row[$columnIndexes['description']] ?? '')) : '';
@@ -494,6 +508,7 @@ class StyleController extends BaseController
     public function bulkStore(): void
     {
         $this->requireAuth();
+        $this->verifyCsrf();
 
         header('Content-Type: application/json');
         
@@ -545,7 +560,7 @@ class StyleController extends BaseController
                 'category' => trim((string)($row['category'] ?? '')),
                 'garment_type' => trim((string)($row['garment_type'] ?? '')),
                 'price' => isset($row['price']) && is_numeric($row['price']) ? (float)$row['price'] : 0.0,
-                'status' => !empty($row['status']) ? (string)$row['status'] : 'design',
+                'status' => in_array($row['status'] ?? '', ['draft', 'active', 'cancelled'], true) ? $row['status'] : 'draft', // what styles.status accepts
                 'style_description' => trim((string)($row['style_description'] ?? '')),
                 'description' => trim((string)($row['description'] ?? ''))
             ];

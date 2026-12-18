@@ -1,0 +1,142 @@
+{% extends 'layouts/app.twig' %}
+{% import 'production/subcontract/_macros.twig' as m %}
+
+{% block title %}{{ wo ? 'Edit ' ~ wo.wo_no : 'New subcontract work order' }}{% endblock %}
+
+{% block content %}
+{% set v = values %}
+<div class="container-fluid px-4">
+    <div class="mt-4 mb-4">
+        <h1 class="h3 mb-2">{{ wo ? 'Edit ' ~ wo.wo_no : 'New subcontract work order' }}</h1>
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item"><a href="{{ BASE_URL }}/production/dashboard">Production</a></li>
+            <li class="breadcrumb-item"><a href="{{ BASE_URL }}/production/subcontract">Subcontracting</a></li>
+            <li class="breadcrumb-item active">{{ wo ? wo.wo_no : 'New' }}</li>
+        </ol>
+    </div>
+
+    {% if error %}<div class="alert alert-danger"><i class="fas fa-exclamation-circle me-1"></i>{{ error }} Nothing was saved.</div>{% endif %}
+
+    {% if not wo %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white"><h6 class="mb-0">1. Process and order</h6></div>
+        <div class="card-body">
+            <form method="GET" action="{{ BASE_URL }}/production/subcontract/create" class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small">Process</label>
+                    <select name="process" class="form-select" required>
+                        {% for k, label in processes %}<option value="{{ k }}" {{ v.process == k ? 'selected' }}>{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label small">Production order</label>
+                    <select name="po_id" class="form-select" required>
+                        <option value="">Choose…</option>
+                        {% for o in orders %}
+                        <option value="{{ o.po_id }}" {{ v.po_id == o.po_id ~ '' or v.po_id == o.po_id ? 'selected' }}>{{ o.po_number }} · {{ o.style_code }} · {{ o.buyer_name }} · {{ o.order_qty|number_format }} pcs</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <input type="hidden" name="vendor_id" value="{{ v.vendor_id }}">
+                <div class="col-md-4">
+                    <button class="btn btn-outline-primary"><i class="fas fa-sync-alt me-1"></i>Load colours &amp; sizes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if order %}
+    <form method="POST" action="{{ BASE_URL }}/production/subcontract{{ wo ? '/' ~ wo.wo_id }}">
+        {{ csrf_field() | raw }}
+        <input type="hidden" name="process" value="{{ v.process }}">
+        <input type="hidden" name="po_id" value="{{ order.po_id }}">
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white"><h6 class="mb-0">{{ wo ? 'Work order' : '2. Work order' }}</h6></div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <div class="text-muted small">Process / order</div>
+                        <div class="fw-bold">{{ processes[v.process] }} · {{ order.po_number }}</div>
+                        <div class="small text-muted">{{ order.style_code }} {{ order.style_name }} · {{ order.buyer_name }} · {{ order.order_qty|number_format }} pcs{{ order.ex_factory_date ? ' · ex-factory ' ~ order.ex_factory_date|date('d-M-Y') }}</div>
+                        {% if wo %}<div class="small text-muted mt-1">To change the process or the order, delete this draft and start a new one.</div>{% endif %}
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small">Subcontractor</label>
+                        <select name="vendor_id" class="form-select" required>
+                            <option value="">Choose…</option>
+                            {% for x in vendors %}<option value="{{ x.vendor_id }}" {{ v.vendor_id == x.vendor_id ~ '' or v.vendor_id == x.vendor_id ? 'selected' }}>{{ x.vendor_name }}{{ x.vendor_type ? ' (' ~ x.vendor_type ~ ')' }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small">Process details</label>
+                        <input type="text" name="process_details" class="form-control" maxlength="255" value="{{ v.process_details }}" placeholder="e.g. front chest print, 4 colours, rubber">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small">Work order date</label>
+                        <input type="date" name="wo_date" class="form-control" value="{{ v.wo_date }}" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small">Return by</label>
+                        <input type="date" name="return_by" class="form-control" value="{{ v.return_by }}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small">Currency</label>
+                        <select name="currency" class="form-select">
+                            {% for c in currencies %}<option {{ v.currency == c ? 'selected' }}>{{ c }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small">Rate per piece</label>
+                        <input type="number" name="rate" class="form-control" step="0.0001" min="0.0001" value="{{ v.rate ? v.rate + 0 }}" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small">Reject allowance %</label>
+                        <input type="number" name="reject_allowance_pct" class="form-control" step="0.01" min="0" max="100" value="{{ v.reject_allowance_pct ? v.reject_allowance_pct + 0 : 0 }}">
+                        <div class="form-text">Rejects above it are flagged.</div>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small">Remarks / instructions</label>
+                        <textarea name="remarks" class="form-control" rows="2">{{ v.remarks }}</textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white">
+                <h6 class="mb-0">Pieces per colour / size</h6>
+                <div class="small text-muted">Proposed: what no other {{ processes[v.process]|lower }} work order covers yet. Set 0 on rows not going out.</div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light small text-muted">
+                        <tr><th class="ps-3">Colour</th><th>Size</th><th class="text-end">Order</th><th class="text-end">On other work orders</th><th class="text-end">Available</th><th class="text-end pe-3" style="width:160px">This work order</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for l in lines %}
+                        <tr>
+                            <td class="ps-3">{{ l.color ?: 'All' }}<input type="hidden" name="line_color[]" value="{{ l.color }}"></td>
+                            <td>{{ l.size ?: 'All' }}<input type="hidden" name="line_size[]" value="{{ l.size }}"></td>
+                            <td class="text-end">{{ l.order_qty|number_format }}</td>
+                            <td class="text-end">{{ l.placed|number_format }}</td>
+                            <td class="text-end">{{ l.balance|number_format }}</td>
+                            <td class="pe-3"><input type="number" name="line_qty[]" class="form-control form-control-sm text-end" min="0" max="{{ l.balance }}" step="1" value="{{ l.qty }}"></td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="6" class="text-center text-muted py-4">Order {{ order.po_number }} has no quantity to send.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="d-flex gap-2 mb-5">
+            <button class="btn btn-primary"><i class="fas fa-save me-1"></i>{{ wo ? 'Save changes' : 'Save as draft' }}</button>
+            <a href="{{ BASE_URL }}/production/subcontract{{ wo ? '/' ~ wo.wo_id }}" class="btn btn-light">Cancel</a>
+        </div>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}

@@ -46,6 +46,12 @@ if (!defined('CORE_URL')) define('CORE_URL', BASE_URL . '/core');
 if (!defined('ASSETS_URL')) define('ASSETS_URL', $isSubfolder ? '/Aptech/assets' : '/assets');
 if (!defined('UPLOADS_URL')) define('UPLOADS_URL', $isSubfolder ? '/uploads' : '/uploads');
 
+// The factory's timezone for PHP and the database (APP_TIMEZONE, default Asia/Dhaka)
+require_once __DIR__ . '/timezone.php';
+
+// Session cookie flags and strict session IDs, before any session_start()
+require_once __DIR__ . '/session.php';
+
 // Ensure include path is set
 set_include_path(get_include_path() . PATH_SEPARATOR . CORE_PATH . PATH_SEPARATOR . CONFIG_PATH);
 

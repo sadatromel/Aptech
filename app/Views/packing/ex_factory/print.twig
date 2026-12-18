@@ -1,0 +1,73 @@
+{% extends 'layouts/base.twig' %}
+{% set libs = ['bootstrap'] %}
+
+{% block title %}{{ s.shipment_no }} - Delivery challan{% endblock %}
+
+{% block head %}
+<style>
+    body { background: #fff; font-size: 12px; }
+    .sheet { max-width: 900px; margin: 0 auto; padding: 24px; }
+    .sheet h1 { font-size: 20px; letter-spacing: .5px; }
+    .sheet table th { background: #f3f4f6; font-weight: 600; }
+    .sheet table td, .sheet table th { padding: 4px 6px; vertical-align: top; }
+    .void { color: #b91c1c; border: 2px solid #b91c1c; padding: 2px 10px; font-weight: 700; display: inline-block; }
+    .sign { border-top: 1px solid #555; padding-top: 4px; margin-top: 56px; text-align: center; }
+    @media print { .no-print { display: none !important; } .sheet { padding: 0; } }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="no-print text-center py-3 bg-light border-bottom">
+    <button onclick="window.print()" class="btn btn-primary px-4">Print</button>
+    <button onclick="window.close()" class="btn btn-outline-secondary px-4 ms-2">Close</button>
+</div>
+<div class="sheet">
+    <div class="d-flex justify-content-between align-items-start mb-3">
+        <div>
+            <div class="fw-bold fs-5">{{ settings.company_name ?? '' }}</div>
+            <div class="text-muted">{{ settings.company_address ?? '' }}</div>
+        </div>
+        <div class="text-end">
+            <h1 class="mb-1">EX-FACTORY DELIVERY CHALLAN</h1>
+            <div>No.: <strong>{{ s.shipment_no }}</strong></div>
+            <div>Date: {{ s.ship_date|date('d-M-Y') }}</div>
+            {% if s.status == 'cancelled' %}<div class="void mt-1">CANCELLED</div>{% endif %}
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <div class="col-6">
+            <table class="table table-sm table-bordered mb-0">
+                <tr><th style="width:40%">Buyer</th><td>{{ s.buyer_name }}</td></tr>
+                <tr><th>Consignee</th><td>{{ s.consignee_name ?: '-' }}</td></tr>
+                <tr><th>Order / style</th><td>{{ s.po_number }} · {{ s.style_code }}</td></tr>
+                <tr><th>Export invoice</th><td>{{ s.document_number ?: s.invoice_no ?: '-' }}</td></tr>
+                <tr><th>Destination</th><td>{{ s.destination ?: '-' }} ({{ modes[s.ship_mode] }})</td></tr>
+            </table>
+        </div>
+        <div class="col-6">
+            <table class="table table-sm table-bordered mb-0">
+                <tr><th style="width:40%">Truck no.</th><td>{{ s.vehicle_no ?: '-' }}</td></tr>
+                <tr><th>Driver</th><td>{{ s.driver_name ?: '-' }}{{ s.driver_phone ? ' · ' ~ s.driver_phone }}</td></tr>
+                <tr><th>Container / seal</th><td>{{ s.container_no ?: '-' }}{{ s.seal_no ? ' / ' ~ s.seal_no }}</td></tr>
+                <tr><th>Cartons</th><td>{{ s.cartons }}</td></tr>
+                <tr><th>Gross weight / CBM</th><td>{{ s.gross_weight ? s.gross_weight + 0 ~ ' kg' : '-' }} / {{ s.cbm ? s.cbm + 0 : '-' }}</td></tr>
+            </table>
+        </div>
+    </div>
+
+    <table class="table table-bordered">
+        <thead><tr><th>#</th><th>Colour</th><th>Size</th><th class="text-end">Pieces</th></tr></thead>
+        <tbody>{% for l in s.lines %}<tr><td>{{ loop.index }}</td><td>{{ l.color ?: 'All' }}</td><td>{{ l.size ?: 'All' }}</td><td class="text-end">{{ l.qty|number_format }}</td></tr>{% endfor %}</tbody>
+        <tfoot class="fw-bold"><tr><td colspan="3" class="text-end">Total pieces</td><td class="text-end">{{ s.total_qty|number_format }}</td></tr></tfoot>
+    </table>
+    {% if s.remarks %}<div class="mb-3"><span class="text-muted">Remarks:</span> {{ s.remarks }}</div>{% endif %}
+
+    <div class="row">
+        <div class="col"><div class="sign">Prepared by<br>{{ s.created_by_name }}</div></div>
+        <div class="col"><div class="sign">Shipping / Commercial</div></div>
+        <div class="col"><div class="sign">Security (gate)</div></div>
+        <div class="col"><div class="sign">Driver</div></div>
+    </div>
+</div>
+{% endblock %}

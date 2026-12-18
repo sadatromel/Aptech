@@ -12,18 +12,32 @@ class PurchaseRequestService
     {
     }
 
+    /**
+     * The values purchase_requests.status accepts (its enum), with their labels.
+     * "submitted" is a request waiting for approval.
+     */
+    public const STATUSES = [
+        'draft' => 'Draft',
+        'submitted' => 'Pending Approval',
+        'approved' => 'Approved',
+        'rejected' => 'Rejected',
+        'po_created' => 'PO Created',
+        'cancelled' => 'Cancelled',
+    ];
+
     public function getStats(): array
     {
         $total = (int) ($this->db->count('purchase_requests') ?? 0);
-        $pending = (int) ($this->db->count('purchase_requests', ['status' => 'pending']) ?? 0);
+        // Not yet decided: drafts and those submitted for approval
+        $pending = (int) ($this->db->count('purchase_requests', ['status' => ['draft', 'submitted']]) ?? 0);
         $approved = (int) ($this->db->count('purchase_requests', ['status' => 'approved']) ?? 0);
         
         $totalValue = $this->db->sum('purchase_requests', 'total_price', ['status' => 'approved']) ?? 0;
 
         return [
-            'total' => $total,
-            'pending' => $pending,
-            'approved' => $approved,
+            'total_prs' => $total,
+            'pending_prs' => $pending,
+            'approved_prs' => $approved,
             'total_value' => (float) $totalValue,
         ];
     }
@@ -70,6 +84,11 @@ class PurchaseRequestService
             'st.style_name',
         ], $where) ?? [];
 
+        foreach ($prs as &$pr) {
+            $pr['status_label'] = self::STATUSES[$pr['status']] ?? ucfirst((string) $pr['status']);
+        }
+        unset($pr);
+
         return $prs;
     }
 
@@ -93,12 +112,11 @@ class PurchaseRequestService
             'ORDER' => ['category' => 'ASC', 'item_name' => 'ASC'],
         ]) ?? [];
 
-        $statuses = [
-            ['value' => 'pending', 'label' => 'Pending'],
-            ['value' => 'approved', 'label' => 'Approved'],
-            ['value' => 'rejected', 'label' => 'Rejected'],
-            ['value' => 'ordered', 'label' => 'Ordered'],
-        ];
+        $statuses = array_map(
+            fn (string $value, string $label): array => ['value' => $value, 'label' => $label],
+            array_keys(self::STATUSES),
+            self::STATUSES
+        );
 
         return [
             'styles' => $styles,
@@ -134,8 +152,9 @@ class PurchaseRequestService
             'total_price' => (float) $data['quantity'] * (float) ($data['unit_price'] ?? 0),
             'supplier' => $data['supplier'] ?? '',
             'required_date' => $data['required_date'],
-            'status' => $data['status'] ?? 'pending',
+            'status' => isset(self::STATUSES[$data['status'] ?? '']) ? $data['status'] : 'draft',
             'notes' => $data['notes'] ?? '',
+            'created_by' => $userId ?: null,
             'created_date' => date('Y-m-d H:i:s'),
             'updated_date' => date('Y-m-d H:i:s'),
         ];
@@ -154,10 +173,16 @@ class PurchaseRequestService
             'total_price' => (float) $data['quantity'] * (float) ($data['unit_price'] ?? 0),
             'supplier' => $data['supplier'] ?? '',
             'required_date' => $data['required_date'],
-            'status' => $data['status'] ?? 'pending',
             'notes' => $data['notes'] ?? '',
             'updated_date' => date('Y-m-d H:i:s'),
         ];
+        // An edit without a status keeps the current one
+        if (!empty($data['status'])) {
+            if (!isset(self::STATUSES[$data['status']])) {
+                throw new \InvalidArgumentException('Unknown status ' . $data['status'] . '.');
+            }
+            $payload['status'] = $data['status'];
+        }
 
         return (bool) $this->db->update('purchase_requests', $payload, ['pr_id' => $prId]);
     }
@@ -177,6 +202,6 @@ class PurchaseRequestService
 
     private function generatePRNumber(): string
     {
-        return 'PR-' . date('Y-m') . '-' . str_pad((string) mt_rand(1, 9999), 4, '0', STR_PAD_LEFT);
+        return (new DocumentNumber($this->db))->next('purchase_requests', 'pr_number', 'PR-' . date('Y-m') . '-', 4);
     }
 }

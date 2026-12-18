@@ -1,0 +1,20 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set buyer = buyer|default({}) %}
+{% set entity = 'Buyer' %}
+{% set list_page = {label: 'Buyers', url: BASE_URL ~ '/master_library/buyers'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ buyer.buyer_id : list_page.url ~ '/store' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('buyer_name', 'Buyer Name', buyer.buyer_name, {required: true, autofocus: mode != 'edit'}) }}
+    {{ form.input('buyer_code', 'Buyer Code', buyer.buyer_code, {col: 'col-md-3'}) }}
+    {{ form.select('country', 'Country', countries|map(c => c.country_name), buyer.country, {col: 'col-md-3', placeholder: '-- Select Country --'}) }}
+    {{ form.input('contact_person', 'Contact Person', buyer.contact_person) }}
+    {{ form.input('email', 'Email', buyer.email, {col: 'col-md-3', type: 'email'}) }}
+    {{ form.input('phone', 'Phone', buyer.phone, {col: 'col-md-3'}) }}
+    {{ form.textarea('address', 'Address', buyer.address) }}
+    {{ form.status(buyer.status) }}
+</div>
+{% endblock %}

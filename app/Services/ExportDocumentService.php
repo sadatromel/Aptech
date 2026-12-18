@@ -14,7 +14,7 @@ class ExportDocumentService
         $this->db = $db;
     }
 
-    public function listDocuments(string $limit = '20', string $search = ''): array
+    public function listDocuments(int $limit = 20, string $search = ''): array
     {
         $query = "
             SELECT ed.*, COALESCE(NULLIF(po.po_number, ''), po.order_number, CONCAT('PO-', po.po_id)) as order_number, 
@@ -33,7 +33,7 @@ class ExportDocumentService
             $params[] = "%$search%";
         }
 
-        $query .= " ORDER BY ed.export_date DESC, ed.document_id DESC LIMIT $limit";
+        $query .= ' ORDER BY ed.export_date DESC, ed.document_id DESC LIMIT ' . max(1, $limit);
 
         return $this->db->query($query, $params)->fetchAll(PDO::FETCH_ASSOC);
     }

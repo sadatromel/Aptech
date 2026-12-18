@@ -20,6 +20,7 @@ class BankController extends BaseController
 
     public function index(): void
     {
+        $this->requirePermission('view_banks');
         $data = [
             'banks' => $this->bankModel->all()
         ];
@@ -28,6 +29,8 @@ class BankController extends BaseController
 
     public function import(): void
     {
+        $this->requirePermission('create_banks');
+        $this->verifyCsrf();
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['csv_file'])) {
             $file = $_FILES['csv_file']['tmp_name'];
             
@@ -50,8 +53,7 @@ class BankController extends BaseController
                             'address' => $data[4] ?? '',
                             'contact_person' => $data[5] ?? '',
                             'phone' => $data[6] ?? '',
-                            'bank_status' => 'Active',
-                            'created_by' => $_SESSION['user_id'] ?? 1 // Fallback or current user
+                            'status' => 'Active'
                         ];
                         
                         // Check availability or strict duplication logic here if needed
@@ -67,11 +69,13 @@ class BankController extends BaseController
 
     public function create(): void
     {
+        $this->requirePermission('create_banks');
         $this->view('master_library/bank/create');
     }
 
     public function store(): void
     {
+        $this->requirePermission('create_banks');
         $this->verifyCsrf();
         $data = $this->request->all();
         $this->bankModel->create($data);
@@ -80,12 +84,14 @@ class BankController extends BaseController
 
     public function edit(int $id): void
     {
+        $this->requirePermission('edit_banks');
         $bank = $this->bankModel->find($id);
         $this->view('master_library/bank/edit', ['bank' => $bank]);
     }
 
     public function update(int $id): void
     {
+        $this->requirePermission('edit_banks');
         $this->verifyCsrf();
         $data = $this->request->all();
         $this->bankModel->update($id, $data);
@@ -94,6 +100,7 @@ class BankController extends BaseController
 
     public function destroy(int $id): void
     {
+        $this->requirePermission('delete_banks');
         $this->verifyCsrf();
         $this->bankModel->delete($id);
         $this->redirect('master_library/banks');
