@@ -1,0 +1,151 @@
+{% extends 'layouts/app.twig' %}
+
+{% block title %}Supplier Bills from GRNs{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4">
+    <div class="mt-4 mb-4">
+        <h1 class="h3 mb-2">Supplier bills from GRNs</h1>
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item"><a href="{{ BASE_URL }}/finance/dashboard">Finance &amp; Accounts</a></li>
+            <li class="breadcrumb-item active">Supplier Bills from GRNs</li>
+        </ol>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Received, not invoiced (unbilled GRNs)</div>
+                <div class="h4 mb-0">{{ grni.unbilled|number_format(2) }}</div>
+                <div class="small text-muted">{{ by_vendor|length }} supplier{{ by_vendor|length == 1 ? '' : 's' }}</div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">2050 GRNI balance in the ledger</div>
+                <div class="h4 mb-0">{{ grni.ledger|number_format(2) }}</div>
+                {% if grni.difference|abs >= 0.01 %}
+                <div class="small text-danger"><i class="fas fa-exclamation-triangle me-1"></i>{{ grni.difference|number_format(2) }} not explained by unbilled GRNs: check manual vouchers on 2050.</div>
+                {% else %}
+                <div class="small text-success"><i class="fas fa-check me-1"></i>Agrees with the unbilled GRNs.</div>
+                {% endif %}
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body small text-muted">
+                A supplier's invoice is matched to the GRNs it covers. It posts Dr 2050 GRNI, Cr 2000 supplier payables; a difference from the GRNs' value goes to 5300 Purchase Price Variance, up to {{ variance_pct + 0 }}% (setting <code>grn_bill_variance_pct</code>). Pay it from <a href="{{ BASE_URL }}/finance/subledgers#payable-pane">Subledgers</a>.
+            </div></div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white"><h6 class="mb-0">Unbilled GRNs by supplier</h6></div>
+                <div class="list-group list-group-flush">
+                {% for v in by_vendor %}
+                    <a href="?vendor_id={{ v.vendor_id }}" class="list-group-item list-group-item-action d-flex justify-content-between {{ v.vendor_id == vendor_id ? 'active' }}">
+                        <span>{{ v.vendor_name }}<br><small class="{{ v.vendor_id == vendor_id ? '' : 'text-muted' }}">{{ v.grns }} GRN{{ v.grns == 1 ? '' : 's' }} since {{ v.oldest|date('d-M-Y') }}</small></span>
+                        <span class="fw-bold">{{ v.value|number_format(2) }}</span>
+                    </a>
+                {% else %}
+                    <div class="list-group-item text-muted small">Every accepted GRN is billed.</div>
+                {% endfor %}
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white"><h6 class="mb-0">{{ vendor_id ? 'Record a bill from ' ~ vendor_name : 'Record a bill' }}</h6></div>
+                {% if not vendor_id %}
+                <div class="card-body text-muted small">Choose a supplier on the left to match their invoice to the GRNs it covers.</div>
+                {% elseif unbilled is empty %}
+                <div class="card-body text-muted small">{{ vendor_name }} has no accepted GRNs waiting for a bill.</div>
+                {% elseif can.create %}
+                <form method="POST" action="{{ BASE_URL }}/finance/grn-bills">
+                    {{ csrf_field() | raw }}
+                    <input type="hidden" name="vendor_id" value="{{ vendor_id }}">
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light small text-muted"><tr><th class="ps-3" style="width:30px"></th><th>GRN</th><th>Received</th><th>PO</th><th>Challan / ref</th><th class="text-end pe-3">Value</th></tr></thead>
+                            <tbody>
+                            {% for g in unbilled %}
+                                <tr>
+                                    <td class="ps-3"><input type="checkbox" class="form-check-input" name="grn_ids[]" value="{{ g.grn_id }}" checked></td>
+                                    <td><a href="{{ BASE_URL }}/inventory/grn/{{ g.grn_id }}" class="text-decoration-none">{{ g.grn_number }}</a></td>
+                                    <td>{{ g.received_date|date('d-M-Y') }}</td>
+                                    <td>{{ g.po_number ?: '-' }}</td>
+                                    <td class="small">{{ g.remarks }}</td>
+                                    <td class="text-end pe-3">{{ g.posted_value|number_format(2) }}</td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                            <tfoot class="fw-bold"><tr><td colspan="5" class="text-end">All listed</td><td class="text-end pe-3">{{ unbilled|reduce((c, g) => c + g.posted_value, 0)|number_format(2) }}</td></tr></tfoot>
+                        </table>
+                    </div>
+                    <div class="card-body border-top">
+                        <div class="row g-2">
+                            <div class="col-md-3"><label class="form-label small">Supplier's invoice no.</label><input type="text" name="bill_no" class="form-control form-control-sm" maxlength="50" required></div>
+                            <div class="col-md-3"><label class="form-label small">Invoice date</label><input type="date" name="bill_date" class="form-control form-control-sm" value="{{ today }}" max="{{ today }}" required></div>
+                            <div class="col-md-2"><label class="form-label small">Due</label><input type="date" name="due_date" class="form-control form-control-sm"><div class="form-text">Blank: 30 days.</div></div>
+                            <div class="col-md-2"><label class="form-label small">Invoice total</label><input type="number" name="amount" class="form-control form-control-sm" step="0.01" min="0.01"><div class="form-text">Blank: the GRNs' value.</div></div>
+                            <div class="col-md-2"><label class="form-label small">Remarks</label><input type="text" name="remarks" class="form-control form-control-sm" maxlength="255"></div>
+                        </div>
+                        <button class="btn btn-primary mt-3"><i class="fas fa-file-invoice-dollar me-1"></i>Record bill</button>
+                    </div>
+                </form>
+                {% else %}
+                <div class="card-body text-muted small">You can see these GRNs but not record bills.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-5">
+        <div class="card-header bg-white"><h6 class="mb-0">Bills{{ vendor_id ? ' from ' ~ vendor_name }}</h6></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light small text-muted"><tr><th class="ps-3">Invoice</th><th>Supplier</th><th>Date</th><th>Due</th><th>GRNs</th><th class="text-end">GRN value</th><th class="text-end">Invoice</th><th class="text-end">Variance</th><th class="text-end">Paid</th><th>Status</th><th class="pe-3"></th></tr></thead>
+                <tbody>
+                {% for b in bills %}
+                    <tr class="{{ b.state == 'cancelled' ? 'text-muted' }}">
+                        <td class="ps-3 fw-bold">{{ b.bill_no }}{% if b.remarks %}<div class="small fw-normal text-muted">{{ b.remarks }}</div>{% endif %}</td>
+                        <td>{{ b.vendor_name }}</td>
+                        <td>{{ b.bill_date|date('d-M-Y') }}</td>
+                        <td class="{{ b.state in ['unpaid', 'part paid'] and b.due_date < today ? 'text-danger fw-bold' }}">{{ b.due_date|date('d-M-Y') }}</td>
+                        <td class="small">{{ b.grn_numbers ?: '-' }}</td>
+                        <td class="text-end">{{ b.grn_value|number_format(2) }}</td>
+                        <td class="text-end">{{ b.amount|number_format(2) }}</td>
+                        <td class="text-end {{ b.variance > 0 ? 'text-danger' : (b.variance < 0 ? 'text-success' : '') }}">{{ b.variance|number_format(2) }}</td>
+                        <td class="text-end">{{ b.paid_amount|number_format(2) }}</td>
+                        <td><span class="badge bg-{{ {paid: 'success', 'part paid': 'warning text-dark', unpaid: 'secondary', cancelled: 'danger'}[b.state] }}">{{ b.state|capitalize }}</span>{% if b.cancel_reason %}<div class="small">{{ b.cancel_reason }}</div>{% endif %}</td>
+                        <td class="pe-3 text-end">{% if b.state == 'unpaid' and can.edit %}<button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelBill{{ b.bill_id }}">Cancel</button>{% endif %}</td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="11" class="text-center text-muted py-4">No bills yet.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% if can.edit %}
+{% for b in bills|filter(b => b.state == 'unpaid') %}
+<div class="modal fade" id="cancelBill{{ b.bill_id }}" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ BASE_URL }}/finance/grn-bills/{{ b.bill_id }}/cancel" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Cancel bill {{ b.bill_no }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="small text-muted">A debit note reverses the payable (and any price variance); its GRNs can be billed again.</p>
+                <label class="form-label small">Reason</label>
+                <input type="text" name="cancel_reason" class="form-control" maxlength="255" required>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Keep it</button><button class="btn btn-danger">Cancel bill</button></div>
+        </form>
+    </div>
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}

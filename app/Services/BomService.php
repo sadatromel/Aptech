@@ -224,6 +224,8 @@ class BomService
 
         return (int) $this->db->insert('bom_components', [
             'bom_id' => $bomId,
+            'item_name' => $data['material_name'],  // older, required column for the same value
+            'item_code' => $data['material_code'] ?? null,
             'material_name' => $data['material_name'],
             'material_code' => $data['material_code'] ?? null,
             'quantity' => (float) $data['quantity'],
@@ -242,6 +244,8 @@ class BomService
 
         $updated = $this->db->update('bom_components', [
             'bom_id' => (int) $data['bom_id'],
+            'item_name' => $data['material_name'],
+            'item_code' => $data['material_code'] ?? null,
             'material_name' => $data['material_name'],
             'material_code' => $data['material_code'] ?? null,
             'quantity' => (float) $data['quantity'],
@@ -281,8 +285,8 @@ class BomService
             'bc.supplier',
             'bc.created_at',
             'bc.updated_at',
-            'b.version(bom_version)',
-            'b.status(bom_status)',
+            'bom_version' => 'b.version',
+            'bom_status' => 'b.status',
             's.style_code',
             's.style_name',
         ], [

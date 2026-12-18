@@ -1,0 +1,152 @@
+{% extends 'layouts/app.twig' %}
+{% import 'production/subcontract/_macros.twig' as m %}
+
+{% block title %}Subcontracting{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4">
+    <div class="d-flex justify-content-between flex-wrap align-items-center mt-4 mb-4">
+        <div>
+            <h1 class="h3 mb-2">Subcontract &amp; Embellishment</h1>
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/production/dashboard">Production</a></li>
+                <li class="breadcrumb-item active">Subcontracting</li>
+            </ol>
+        </div>
+        {% if can.create %}
+        <div class="mt-3 mt-md-0">
+            <a href="{{ BASE_URL }}/production/subcontract/create" class="btn btn-primary rounded-pill"><i class="fas fa-plus me-1"></i> New work order</a>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Drafts to approve</div>
+                <div class="h3 mb-0">{{ totals.drafts }}</div>
+                {% if totals.to_issue %}<div class="small text-muted">{{ totals.to_issue }} approved, nothing issued yet</div>{% endif %}
+            </div></div>
+        </div>
+        <div class="col-6 col-lg">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Pieces at subcontractors</div>
+                <div class="h3 mb-0"><a href="?at_vendor=1" class="text-decoration-none">{{ totals.at_vendor|number_format }}</a></div>
+                {% if totals.overdue %}<div class="small text-danger"><i class="fas fa-exclamation-circle me-1"></i>{{ totals.overdue }} work order{{ totals.overdue == 1 ? '' : 's' }} past return date</div>{% endif %}
+            </div></div>
+        </div>
+        <div class="col-6 col-lg">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Rejected by subcontractors</div>
+                <div class="h3 mb-0">{{ totals.reject_pct is null ? '-' : totals.reject_pct ~ '%' }}</div>
+                <div class="small text-muted">of all pieces returned</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Returned good, not billed yet</div>
+                {% for u in totals.unbilled %}
+                    <div class="fw-bold">{{ u.currency }} {{ u.value|number_format(2) }} <span class="text-muted fw-normal small">({{ u.orders }} work order{{ u.orders == 1 ? '' : 's' }})</span></div>
+                {% else %}
+                    <div class="h3 mb-0">0</div>
+                {% endfor %}
+            </div></div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <form method="GET" class="row g-2 align-items-end">
+                <div class="col-md-2">
+                    <label class="form-label small">Process</label>
+                    <select name="process" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        {% for k, label in processes %}<option value="{{ k }}" {{ filters.process == k ? 'selected' }}>{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Status</label>
+                    <select name="status" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        {% for k, label in statuses %}<option value="{{ k }}" {{ filters.status == k ? 'selected' }}>{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Order</label>
+                    <select name="po_id" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        {% for o in orders %}<option value="{{ o.po_id }}" {{ filters.po_id == o.po_id ~ '' ? 'selected' }}>{{ o.po_number }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Subcontractor</label>
+                    <select name="vendor_id" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        {% for v in vendors %}<option value="{{ v.vendor_id }}" {{ filters.vendor_id == v.vendor_id ~ '' ? 'selected' }}>{{ v.vendor_name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Dated from / to</label>
+                    <div class="input-group input-group-sm">
+                        <input type="date" name="from" value="{{ filters.from }}" class="form-control">
+                        <input type="date" name="to" value="{{ filters.to }}" class="form-control">
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Search</label>
+                    <div class="input-group input-group-sm">
+                        <input type="text" name="q" value="{{ filters.q }}" class="form-control" placeholder="Work order, order, style">
+                        <button class="btn btn-primary"><i class="fas fa-search"></i></button>
+                    </div>
+                </div>
+                {% if filters.at_vendor %}<input type="hidden" name="at_vendor" value="1">{% endif %}
+            </form>
+            {% if filters.at_vendor %}<div class="small mt-2">Showing work orders with pieces at the subcontractor. <a href="?">Show all</a></div>{% endif %}
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light small text-muted">
+                    <tr>
+                        <th class="ps-3">Work order</th>
+                        <th>Process</th>
+                        <th>Order / Style</th>
+                        <th>Subcontractor</th>
+                        <th>Return by</th>
+                        <th class="text-end">Pieces</th>
+                        <th class="text-end">Issued</th>
+                        <th class="text-end">Good</th>
+                        <th class="text-end">Rejected</th>
+                        <th class="text-end">At subcontractor</th>
+                        <th class="text-end">Value</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for w in orders_list %}
+                    {% set late = w.status == 'in_process' and w.return_by and w.return_by < today and w.at_vendor > 0 %}
+                    <tr>
+                        <td class="ps-3"><a href="{{ BASE_URL }}/production/subcontract/{{ w.wo_id }}" class="fw-bold text-decoration-none">{{ w.wo_no }}</a><br><small class="text-muted">{{ w.wo_date|date('d-M-Y') }}</small></td>
+                        <td>{{ m.process(w.process, processes[w.process]) }}{% if w.process_details %}<div class="small text-muted text-truncate" style="max-width:180px">{{ w.process_details }}</div>{% endif %}</td>
+                        <td>{{ w.po_number }}<br><small class="text-muted">{{ w.style_code }}{{ w.buyer_name ? ' · ' ~ w.buyer_name }}</small></td>
+                        <td>{{ w.vendor_name }}</td>
+                        <td class="{{ late ? 'text-danger fw-bold' }}">{{ w.return_by ? w.return_by|date('d-M-Y') : '-' }}</td>
+                        <td class="text-end">{{ w.order_qty|number_format }}</td>
+                        <td class="text-end">{{ w.issued_qty|number_format }}</td>
+                        <td class="text-end text-success">{{ w.good_qty|number_format }}</td>
+                        <td class="text-end {{ w.reject_qty > 0 ? 'text-danger' }}">{{ w.reject_qty|number_format }}</td>
+                        <td class="text-end fw-bold">{{ w.at_vendor|number_format }}</td>
+                        <td class="text-end">{{ w.currency }} {{ w.amount|number_format(2) }}</td>
+                        <td>{{ m.status(w.status) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="12" class="text-center text-muted py-5">No work orders{{ filters|filter(v => v != '')|length ? ' match these filters' }}.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

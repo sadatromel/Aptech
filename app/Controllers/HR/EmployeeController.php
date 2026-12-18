@@ -73,7 +73,6 @@ class EmployeeController extends BaseController
     public function create(): void
     {
         $this->requireAuth();
-        $this->requireRole('hr_manager');
 
         // Get dropdown data
         $departments = $this->db->select('departments', '*', ['ORDER' => 'department_name']);
@@ -95,7 +94,6 @@ class EmployeeController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('hr_manager');
 
         $data = $this->request->all();
         
@@ -224,7 +222,6 @@ class EmployeeController extends BaseController
     public function edit(int $id): void
     {
         $this->requireAuth();
-        $this->requireRole('hr_manager');
 
         $employee = new Employee();
         $employeeData = $employee->find($id);
@@ -255,7 +252,6 @@ class EmployeeController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('hr_manager');
 
         $data = $this->request->all();
         
@@ -275,54 +271,35 @@ class EmployeeController extends BaseController
             return;
         }
 
-        // Map form fields to database structure
-        $employeeData = [
-            'first_name' => $data['first_name'],
-            'last_name' => $data['last_name'],
-            'email' => $data['email'],
-            'phone' => $data['phone'],
-            'alternate_phone' => $data['alternate_phone'] ?? '',
-            'date_of_birth' => $data['date_of_birth'],
-            'gender' => $data['gender'],
-            'blood_group' => $data['blood_group'] ?? '',
-            'marital_status' => $data['marital_status'] ?? '',
-            'nationality' => $data['nationality'] ?? '',
-            'religion' => $data['religion'] ?? '',
-            'nid_number' => $data['nid_number'] ?? '',
-            'passport_number' => $data['passport_number'] ?? '',
-            'present_address' => $data['present_address'] ?? '',
-            'permanent_address' => $data['permanent_address'] ?? '',
-            'city' => $data['city'] ?? '',
-            'postal_code' => $data['postal_code'] ?? '',
-            'country' => $data['country'] ?? '',
-            'department_id' => $data['department_id'],
-            'position_id' => $data['position_id'],
-            'section_id' => $data['section_id'] ?? 0,
-            'line_id' => $data['line_id'] ?? 0,
-            'shift_id' => $data['shift_id'] ?? 0,
-            'employment_type' => $data['employment_type'],
-            'hire_date' => $data['joining_date'],
-            'confirmation_date' => $data['confirmation_date'] ?? null,
-            'salary' => $data['basic_salary'],
-            'basic_salary' => $data['basic_salary'],
-            'house_rent' => $data['house_rent'] ?? 0,
-            'medical_allowance' => $data['medical_allowance'] ?? 0,
-            'transport_allowance' => $data['transport_allowance'] ?? 0,
-            'food_allowance' => $data['food_allowance'] ?? 0,
-            'other_allowances' => $data['other_allowances'] ?? 0,
-            'bank_name' => $data['bank_name'] ?? '',
-            'bank_account' => $data['bank_account'] ?? '',
-            'bank_branch' => $data['bank_branch'] ?? '',
-            'emergency_contact_name' => $data['emergency_contact_name'] ?? '',
-            'emergency_contact_phone' => $data['emergency_contact_phone'] ?? '',
-            'emergency_contact_relation' => $data['emergency_contact_relation'] ?? '',
-            'education_qualification' => $data['education_qualification'] ?? '',
-            'experience_years' => $data['experience_years'] ?? 0,
-            'previous_company' => $data['previous_company'] ?? '',
-            'skills' => $data['skills'] ?? '',
-            'notes' => $data['notes'] ?? '',
-            'updated_at' => date('Y-m-d H:i:s')
+        // Only the fields the form sent. The edit form shows part of the
+        // record; the rest (allowances, bank details, addresses, notes, ...)
+        // keeps its stored values instead of being blanked on every save.
+        $columns = [
+            'first_name', 'last_name', 'email', 'phone', 'alternate_phone', 'date_of_birth', 'gender',
+            'blood_group', 'marital_status', 'nationality', 'religion', 'nid_number', 'passport_number',
+            'present_address', 'permanent_address', 'city', 'postal_code', 'country',
+            'department_id', 'position_id', 'section_id', 'line_id', 'shift_id', 'employment_type',
+            'confirmation_date', 'house_rent', 'medical_allowance', 'transport_allowance', 'food_allowance',
+            'other_allowances', 'bank_name', 'bank_account', 'bank_branch', 'emergency_contact_name',
+            'emergency_contact_phone', 'emergency_contact_relation', 'education_qualification',
+            'experience_years', 'previous_company', 'skills', 'notes',
         ];
+        $employeeData = array_intersect_key($data, array_flip($columns));
+        if (array_key_exists('joining_date', $data)) {
+            $employeeData['hire_date'] = $data['joining_date'];
+        }
+        if (array_key_exists('basic_salary', $data)) {
+            $employeeData['salary'] = $employeeData['basic_salary'] = $data['basic_salary'];
+        }
+        // A blank date or amount is stored as NULL: strict SQL mode refuses ''.
+        foreach (['date_of_birth', 'hire_date', 'confirmation_date', 'salary', 'basic_salary', 'house_rent',
+                  'medical_allowance', 'transport_allowance', 'food_allowance', 'other_allowances',
+                  'experience_years'] as $column) {
+            if (($employeeData[$column] ?? null) === '') {
+                $employeeData[$column] = null;
+            }
+        }
+        $employeeData['updated_at'] = date('Y-m-d H:i:s');
 
         $result = $this->employeeService->updateEmployee($id, $employeeData);
 
@@ -343,7 +320,6 @@ class EmployeeController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('hr_manager');
 
         $result = $this->employeeService->deleteEmployee($id);
 
@@ -371,7 +347,6 @@ class EmployeeController extends BaseController
     public function export(): void
     {
         $this->requireAuth();
-        $this->requireRole('hr_manager');
 
         $employee = new Employee();
         $employees = $employee->orderBy('last_name')->get();

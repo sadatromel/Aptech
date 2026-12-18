@@ -1,0 +1,161 @@
+{% extends 'layouts/app.twig' %}
+{% import 'packing/ex_factory/_macros.twig' as m %}
+
+{% block title %}{{ o.po_number }} - Shipments{% endblock %}
+
+{% block content %}
+{% set p = o.position %}
+{% set closed = o.status|lower == 'closed' %}
+<div class="container-fluid px-4">
+    <div class="d-flex justify-content-between flex-wrap align-items-center mt-4 mb-4">
+        <div>
+            <h1 class="h3 mb-2">{{ o.po_number }} {% if closed %}<span class="badge bg-dark">Closed</span>{% endif %}</h1>
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/packing/dashboard">Packing &amp; Shipment</a></li>
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/packing/ex-factory/orders">Order shipment status</a></li>
+                <li class="breadcrumb-item active">{{ o.po_number }}</li>
+            </ol>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-3 mt-md-0">
+            {% if not closed and can.create %}
+            <a href="{{ BASE_URL }}/packing/ex-factory/create?po_id={{ o.po_id }}" class="btn btn-primary"><i class="fas fa-truck-loading me-1"></i>New shipment</a>
+            {% endif %}
+            {% if not closed and p.shipped_qty > 0 and can.edit %}
+            <button class="btn btn-outline-dark" data-bs-toggle="modal" data-bs-target="#closeModal"><i class="fas fa-lock me-1"></i>Close order</button>
+            {% endif %}
+            {% if closed and o.closing and can.approve %}
+            <button class="btn btn-outline-warning" data-bs-toggle="modal" data-bs-target="#reopenModal"><i class="fas fa-lock-open me-1"></i>Reopen</button>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if o.closing %}
+    {% set c = o.closing %}
+    <div class="alert alert-dark">
+        <i class="fas fa-lock me-1"></i>Closed {{ c.closed_on|date('d-M-Y') }} by {{ c.closed_by_name ?: '-' }}: {{ m.close_type(c.close_type) }}
+        {{ c.shipped_qty|number_format }} of {{ c.order_qty|number_format }} pcs shipped{% if c.close_type == 'short' %}, {{ c.balance_qty|number_format }} short ({{ c.currency }} {{ c.short_value|number_format(2) }}){% elseif c.close_type == 'excess' %}, {{ (-c.balance_qty)|number_format }} over{% endif %}.
+        {% if c.on_time is not null %}Last shipment {{ c.last_ship_date|date('d-M-Y') }} against {{ c.planned_date|date('d-M-Y') }}: <strong>{{ c.on_time ? 'on time' : 'late' }}</strong>.{% endif %}
+        {% if c.reason %}<div class="small mt-1">Reason: {{ c.reason }}</div>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="row g-3 mb-4">
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Order</div>
+                <div class="fw-bold">{{ o.style_code }} {{ o.style_name }}</div>
+                <div class="small text-muted">{{ o.buyer_name }}{{ o.country_name ? ' · ' ~ o.country_name }}</div>
+                <div class="small mt-2">Ex-factory: {{ m.planned(p) }}</div>
+                <div class="small">Price: {{ o.currency }} {{ o.unit_price + 0 }} / pc</div>
+            </div></div>
+        </div>
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="row text-center g-2">
+                    {% for label, q in {'Ordered': p.order_qty, 'Cut': p.cut_qty, 'Sewn': p.sewn_qty, 'Packed': p.packed_qty, 'In cartons': p.carton_qty, 'Shipped': p.shipped_qty} %}
+                    <div class="col-4 col-md-2">
+                        <div class="small text-muted">{{ label }}</div>
+                        <div class="h5 mb-0 {{ label == 'Shipped' ? 'text-success' }}">{{ q|number_format }}</div>
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="mt-3">{{ m.bar(p.shipped_qty, p.order_qty) }}</div>
+                <div class="small text-muted mt-1">Balance {{ p.balance|number_format }} pcs{{ p.balance < 0 ? ' (excess)' }}</div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-5">
+        <div class="col-lg-5">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white"><h6 class="mb-0">Per colour / size</h6></div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light small text-muted"><tr><th class="ps-3">Colour</th><th>Size</th><th class="text-end">Ordered</th><th class="text-end">Shipped</th><th class="text-end pe-3">Balance</th></tr></thead>
+                        <tbody>
+                        {% for l in o.lines %}
+                            <tr>
+                                <td class="ps-3">{{ l.color ?: 'All' }}</td><td>{{ l.size ?: 'All' }}</td>
+                                <td class="text-end">{{ l.qty|number_format }}</td>
+                                <td class="text-end text-success">{{ l.shipped|number_format }}</td>
+                                <td class="text-end pe-3 {{ l.balance > 0 ? 'text-danger' : (l.balance < 0 ? 'text-info' : '') }}">{{ l.balance|number_format }}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-white"><h6 class="mb-0">Shipments</h6></div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light small text-muted"><tr><th class="ps-3">Shipment</th><th>Date</th><th>Mode</th><th>Truck / container</th><th class="text-end">Cartons</th><th class="text-end">Pieces</th><th class="text-end pe-3">Value</th></tr></thead>
+                        <tbody>
+                        {% for s in o.shipments %}
+                            <tr class="{{ s.status == 'cancelled' ? 'text-muted text-decoration-line-through' }}">
+                                <td class="ps-3"><a href="{{ BASE_URL }}/packing/ex-factory/{{ s.shipment_id }}" class="text-decoration-none">{{ s.shipment_no }}</a></td>
+                                <td>{{ s.ship_date|date('d-M-Y') }}</td>
+                                <td>{{ m.mode(s.ship_mode, modes) }}</td>
+                                <td class="small">{{ s.vehicle_no }}{{ s.container_no ? ' · ' ~ s.container_no }}</td>
+                                <td class="text-end">{{ s.cartons }}</td>
+                                <td class="text-end">{{ s.total_qty|number_format }}</td>
+                                <td class="text-end pe-3">{{ s.currency }} {{ s.value|number_format(2) }}</td>
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="7" class="text-center text-muted py-4">Nothing shipped yet.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% if o.closings|filter(c => c.status == 'reopened') is not empty %}
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white"><h6 class="mb-0">Earlier closings</h6></div>
+                <ul class="list-group list-group-flush small">
+                {% for c in o.closings|filter(c => c.status == 'reopened') %}
+                    <li class="list-group-item">Closed {{ c.closed_on|date('d-M-Y') }} ({{ c.shipped_qty|number_format }} / {{ c.order_qty|number_format }} pcs) · reopened {{ c.reopened_at|date('d-M-Y') }} by {{ c.reopened_by_name ?: '-' }}: {{ c.reopen_reason }}</li>
+                {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% if not closed and p.shipped_qty > 0 and can.edit %}
+<div class="modal fade" id="closeModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ BASE_URL }}/packing/ex-factory/order/{{ o.po_id }}/close" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Close {{ o.po_number }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p>{{ p.shipped_qty|number_format }} of {{ p.order_qty|number_format }} pcs shipped:
+                    {% if p.balance > 0 %}<strong class="text-danger">{{ p.balance|number_format }} short</strong>{% elseif p.balance < 0 %}<strong class="text-info">{{ (-p.balance)|number_format }} excess</strong>{% else %}<strong class="text-success">complete</strong>{% endif %}.</p>
+                <p class="small text-muted">A closed order takes no more shipments, subcontract work or edits. It can be reopened by someone with Approve.</p>
+                <label class="form-label small">Reason{{ p.balance > 0 ? ' (required for a short shipment)' : ' (optional)' }}</label>
+                <input type="text" name="reason" class="form-control" maxlength="255" {{ p.balance > 0 ? 'required' }}>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Keep open</button><button class="btn btn-dark">Close order</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% if closed and o.closing and can.approve %}
+<div class="modal fade" id="reopenModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ BASE_URL }}/packing/ex-factory/order/{{ o.po_id }}/reopen" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Reopen {{ o.po_number }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="small text-muted">The order goes back to "{{ o.closing.prev_status }}". The closing is kept in its history.</p>
+                <label class="form-label small">Reason</label>
+                <input type="text" name="reason" class="form-control" maxlength="255" required>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Keep closed</button><button class="btn btn-warning">Reopen</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

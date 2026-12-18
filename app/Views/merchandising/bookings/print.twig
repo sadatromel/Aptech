@@ -1,0 +1,89 @@
+{% extends 'layouts/base.twig' %}
+{% set libs = ['bootstrap'] %}
+
+{% block title %}{{ booking.booking_no }} - {{ type_label }} Booking{% endblock %}
+
+{% block head %}
+<style>
+    body { background: #fff; font-size: 12px; }
+    .sheet { max-width: 1100px; margin: 0 auto; padding: 24px; }
+    .sheet h1 { font-size: 20px; letter-spacing: .5px; }
+    .sheet table th { background: #f3f4f6; font-weight: 600; }
+    .sheet table td, .sheet table th { padding: 4px 6px; vertical-align: top; }
+    .draft-mark { color: #b91c1c; border: 2px solid #b91c1c; padding: 2px 10px; font-weight: 700; display: inline-block; }
+    .sign { border-top: 1px solid #555; padding-top: 4px; margin-top: 48px; text-align: center; }
+    @media print { .no-print { display: none !important; } .sheet { padding: 0; } }
+</style>
+{% endblock %}
+
+{% block body %}
+{% set b = booking %}
+<div class="no-print text-center py-3 bg-light border-bottom">
+    <button onclick="window.print()" class="btn btn-primary px-4">Print</button>
+    <button onclick="window.close()" class="btn btn-outline-secondary px-4 ms-2">Close</button>
+</div>
+<div class="sheet">
+    <div class="d-flex justify-content-between align-items-start mb-3">
+        <div>
+            <div class="fw-bold fs-5">{{ settings.company_name ?? '' }}</div>
+            <div class="text-muted">{{ settings.company_address ?? '' }}</div>
+        </div>
+        <div class="text-end">
+            <h1 class="mb-1">{{ type_label|upper }} BOOKING</h1>
+            <div class="fw-bold">{{ b.booking_no }}</div>
+            {% if b.status in ['draft', 'cancelled'] %}<div class="draft-mark mt-1">{{ status_label|upper }}</div>{% endif %}
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <div class="col-6">
+            <table class="table table-bordered table-sm mb-0">
+                <tr><th style="width:30%">Supplier</th><td><strong>{{ b.vendor_name }}</strong><br>{{ b.vendor_address|nl2br }}{% if b.vendor_contact %}<br>Attn: {{ b.vendor_contact }}{% endif %}{{ b.vendor_phone ? ' · ' ~ b.vendor_phone }}</td></tr>
+            </table>
+        </div>
+        <div class="col-6">
+            <table class="table table-bordered table-sm mb-0">
+                <tr><th style="width:35%">Booking date</th><td>{{ b.booking_date|date('d-M-Y') }}</td></tr>
+                <tr><th>Delivery by</th><td>{{ b.delivery_date ? b.delivery_date|date('d-M-Y') : 'As agreed' }}</td></tr>
+                <tr><th>Order / Style</th><td>{{ b.po_number }} / {{ b.style_code }} {{ b.style_name }}</td></tr>
+                <tr><th>Buyer</th><td>{{ b.buyer_name }}</td></tr>
+                <tr><th>Order quantity</th><td>{{ b.order_qty|number_format }} pcs</td></tr>
+            </table>
+        </div>
+    </div>
+
+    <table class="table table-bordered table-sm">
+        <thead>
+            <tr><th>#</th><th>Description</th><th>Ref</th><th>Colour</th><th class="text-end">Garments</th><th class="text-end">Cons./pc</th><th class="text-end">Quantity</th><th>UOM</th><th class="text-end">Unit price</th><th class="text-end">Amount ({{ b.currency }})</th></tr>
+        </thead>
+        <tbody>
+            {% for l in b.lines %}
+            <tr>
+                <td>{{ l.line_no }}</td>
+                <td>{{ l.description }}{% if l.remarks %}<br><em>{{ l.remarks }}</em>{% endif %}</td>
+                <td>{{ l.item_ref }}</td>
+                <td>{{ l.color ?: 'All' }}</td>
+                <td class="text-end">{{ l.gmts_qty|number_format }}</td>
+                <td class="text-end">{{ l.consumption + 0 }}</td>
+                <td class="text-end fw-bold">{{ l.booked_qty|number_format(l.booked_qty == l.booked_qty|round ? 0 : 3) }}</td>
+                <td>{{ l.uom }}</td>
+                <td class="text-end">{{ l.unit_price + 0 }}</td>
+                <td class="text-end">{{ l.amount|number_format(2) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr class="fw-bold"><td colspan="9" class="text-end">Total {{ b.currency }}</td><td class="text-end">{{ b.total_amount|number_format(2) }}</td></tr>
+        </tfoot>
+    </table>
+
+    {% if b.remarks %}<p><strong>Remarks:</strong> {{ b.remarks|nl2br }}</p>{% endif %}
+    <p class="text-muted">Please confirm this booking and the delivery date in writing, and quote {{ b.booking_no }} on every challan and invoice.</p>
+
+    <div class="row mt-5">
+        <div class="col-4"><div class="sign">Prepared by{{ b.created_by_name ? ': ' ~ b.created_by_name }}</div></div>
+        <div class="col-4"><div class="sign">Approved by{{ b.confirmed_by_name ? ': ' ~ b.confirmed_by_name }}</div></div>
+        <div class="col-4"><div class="sign">Supplier acceptance</div></div>
+    </div>
+</div>
+{% endblock %}

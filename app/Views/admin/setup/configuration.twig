@@ -4,36 +4,10 @@
 
 {% block content %}
 <div class="container-fluid p-0">
-    <!-- Top Navigation Tabs -->
-    <div class="row mb-4">
-        <div class="col-12">
-            <ul class="nav nav-tabs nav-fill bg-white shadow-sm p-2 rounded" style="border-bottom: none;">
-                <li class="nav-item">
-                    <a class="nav-link {{ active_tab == 'setup' ? 'active fw-bold border-0 text-primary' : 'text-muted border-0' }}" 
-                       href="{{ BASE_URL }}/admin/setup?tab=setup">Setup</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link {{ active_tab == 'management' ? 'active fw-bold border-0 text-primary' : 'text-muted border-0' }}" 
-                       href="{{ BASE_URL }}/admin/setup?tab=management">Management</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link {{ active_tab == 'database' ? 'active fw-bold border-0 text-primary' : 'text-muted border-0' }}" 
-                       href="{{ BASE_URL }}/admin/setup?tab=database">Database</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link {{ active_tab == 'configuration' ? 'active fw-bold border-0 text-primary' : 'text-muted border-0' }}" 
-                       href="{{ BASE_URL }}/admin/setup?tab=configuration">Configuration</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link {{ active_tab == 'backups' ? 'active fw-bold border-0 text-primary' : 'text-muted border-0' }}" 
-                       href="{{ BASE_URL }}/admin/setup?tab=backups">Backups</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link {{ active_tab == 'tools' ? 'active fw-bold border-0 text-primary' : 'text-muted border-0' }}" 
-                       href="{{ BASE_URL }}/admin/setup?tab=tools">Tools</a>
-                </li>
-            </ul>
-        </div>
+    <div class="d-flex justify-content-end mb-4">
+        <a href="{{ BASE_URL }}/admin/setup" class="btn btn-outline-secondary">
+            <i class="fas fa-arrow-left"></i> Back to Setup
+        </a>
     </div>
 
     <!-- Main Content -->
@@ -77,22 +51,5 @@
 
 {% block scripts %}
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        
-        // Refresh Configuration Button
-        document.getElementById('refreshBtn').addEventListener('click', function() {
-            // Reload the page to refresh content
-             const btn = this;
-             const originalContent = btn.innerHTML;
-             btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i> Refreshing...';
-             btn.disabled = true;
-
-             setTimeout(() => {
-                 location.reload();
-             }, 500);
-        });
-
-    });
-</script>
+<script src="{{ asset('js/pages/admin/setup/setup_configuration.js') }}"></script>
 {% endblock %}

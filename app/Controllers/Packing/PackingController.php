@@ -75,7 +75,7 @@ class PackingController extends BaseController
         // ── Process POST submissions ───────────────────────────────────────
         if ($this->request->isPost()) {
             $this->verifyCsrf();
-            $action = $this->request->get('action', '');
+            $action = $this->request->input('action', ''); // the forms post it
             $data   = $this->request->all();
 
             if ($action === 'create_packing_plan') {
@@ -130,7 +130,7 @@ class PackingController extends BaseController
             }
         }
 
-        $this->view('Packing/index', [
+        $this->view('packing/index', [
             'activeTab'           => $tab,
             'packingPlans'        => $packingPlans,
             'cartons'             => $cartons,
@@ -205,6 +205,9 @@ class PackingController extends BaseController
             $dev = $weight - $target;
             $status = (abs($dev) <= 0.5) ? 'verified' : 'diverted'; // ±0.5kg tolerance
 
+            // The scan and the carton register change together
+            $this->db->beginTransaction();
+
             // Insert into scan history
             $this->db->insert('packing_scans', [
                 'carton_number' => $barcode,
@@ -234,8 +237,12 @@ class PackingController extends BaseController
                 ]);
             }
 
+            $this->db->commit();
             $_SESSION['success_message'] = "Scan complete. Carton " . ($status === 'verified' ? 'VERIFIED' : 'DIVERTED (Weight out of tolerance)');
         } catch (\Exception $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             $_SESSION['error_message'] = "Scan failed: " . $e->getMessage();
         }
         $this->redirect('packing/scan');

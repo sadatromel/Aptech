@@ -1,0 +1,9 @@
+/* Styles for app/Views/commercial/dashboard/index.twig, app/Views/merchandising/dashboard/index.twig */
+
+.card-hover {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.card-hover:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.1) !important;
+}

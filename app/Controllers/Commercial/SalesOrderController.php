@@ -5,180 +5,151 @@ declare(strict_types=1);
 namespace App\Controllers\Commercial;
 
 use App\Controllers\BaseController;
-use App\Models\SalesOrder;
-use App\Models\Customer;
-use App\Models\Quotation;
-use Exception;
+use App\Services\Commercial\SalesOrderException;
+use App\Services\Commercial\SalesOrderService;
+use Core\Container;
 
+/** Commercial › Sales Orders (rules in SalesOrderService). */
 class SalesOrderController extends BaseController
 {
+    private function service(): SalesOrderService
+    {
+        return Container::get(SalesOrderService::class);
+    }
+
+    private function userId(): int
+    {
+        return (int) ($this->auth->user()['user_id'] ?? $_SESSION['user_id'] ?? 0);
+    }
+
     public function index(): void
     {
+        $this->requirePermission('view_sales_orders');
         $this->requireAuth();
 
-        $salesOrders = $this->db->select('sales_orders so', [
-            '[>]customers c' => ['so.customer_id' => 'customer_id'],
-            '[>]quotations q' => ['so.quotation_id' => 'quotation_id']
-        ], [
-            'so.*',
-            'c.customer_name',
-            'c.customer_code',
-            'q.quotation_no'
-        ], [
-            'ORDER' => ['so.order_date' => 'DESC']
+        $filters = ['status' => (string) $this->request->get('status', ''), 'customer_id' => (int) $this->request->get('customer_id', 0)];
+        $this->view('commercial/sales_orders/index', [
+            'salesOrders' => $this->service()->search($filters),
+            'filters' => $filters,
+            'statuses' => SalesOrderService::STATUSES,
+            'customers' => $this->service()->customers(),
         ]);
-
-        $this->view('commercial/sales_orders/index', ['salesOrders' => $salesOrders]);
     }
 
     public function create(): void
     {
+        $this->requirePermission('create_sales_orders');
         $this->requireAuth();
-        $this->requireRole('commercial_manager');
 
-        $customerModel = new Customer();
-        $customers = $customerModel->all();
-
-        $quotationModel = new Quotation();
-        // Get quotations not fully converted? Logic depends on workflow.
-        // For now get all active quotations
-        $quotations = $this->db->select('quotations', '*', ['status[!]' => 'draft']);
-
-        // Generate next SO number
-        $prefix = 'SO' . date('Y');
-        $count = $this->db->count('sales_orders', [
-            'order_date[~]' => date('Y-m') . '%'
-        ]) + 1;
-        $next_so_no = $prefix . '-' . str_pad((string)$count, 4, '0', STR_PAD_LEFT);
-
-        $this->view('commercial/sales_orders/create', [
-            'customers' => $customers,
-            'quotations' => $quotations,
-            'next_so_no' => $next_so_no
-        ]);
+        $order = ['order_date' => date('Y-m-d'), 'lines' => []];
+        $quotationId = (int) $this->request->get('quotation_id', 0);
+        if ($quotationId > 0) {
+            try {
+                $order = $this->service()->fromQuotation($quotationId) + $order;
+            } catch (SalesOrderException $e) {
+                $_SESSION['error_message'] = $e->getMessage();
+                $this->redirect('commercial/sales-orders/create');
+                return;
+            }
+        }
+        $this->form($order, null);
     }
 
     public function store(): void
     {
+        $this->requirePermission('create_sales_orders');
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('commercial_manager');
-
-        $data = $this->request->all();
-        
-        // Basic validation
-        $rules = [
-            'so_no' => 'required',
-            'customer_id' => 'required',
-            'order_date' => 'required'
-        ];
-        
-        $errors = $this->validate($rules, $data);
-        if (!empty($errors)) {
-            $this->json(['errors' => $errors], 422);
-            return;
-        }
 
         try {
-            $this->db->beginTransaction();
-
-            $soModel = new SalesOrder();
-            
-            // Calculate totals from lines if provided, similar to Quotation
-            // ... (Logic for lines calculation) ...
-            $totalAmount = 0;
-            if (isset($data['lines']) && is_array($data['lines'])) {
-                foreach ($data['lines'] as $line) {
-                     $totalAmount += ($line['quantity'] * $line['unit_price']);
-                }
-            }
-
-            $soData = [
-                'so_no' => $data['so_no'],
-                'quotation_id' => !empty($data['quotation_id']) ? $data['quotation_id'] : null,
-                'customer_id' => $data['customer_id'],
-                'order_date' => $data['order_date'],
-                'delivery_date' => $data['delivery_date'] ?? null,
-                'reference_no' => $data['reference_no'] ?? '',
-                'attention_to' => $data['attention_to'] ?? '',
-                'shipping_address' => $data['shipping_address'] ?? '',
-                'billing_address' => $data['billing_address'] ?? '',
-                'terms_conditions' => $data['terms_conditions'] ?? '',
-                'currency' => $data['currency'] ?? 'USD',
-                'status' => $data['status'] ?? 'draft',
-                'total_amount' => $totalAmount,
-                'grand_total' => $totalAmount,
-                'contract_type' => 'single', // Defaulting for now
-                'created_by' => $this->auth->user()['id'],
-                'created_at' => date('Y-m-d H:i:s')
-            ];
-
-            $soId = $soModel->create($soData);
-
-            // Insert lines
-            if (isset($data['lines']) && is_array($data['lines'])) {
-                foreach ($data['lines'] as $index => $item) {
-                     $this->db->insert('sales_order_lines', [
-                        'so_id' => $soId,
-                        'line_number' => $index + 1,
-                        'style_no' => $item['style_no'],
-                        'description' => $item['description'],
-                        'quantity' => $item['quantity'],
-                        'unit_price' => $item['unit_price'],
-                        // add other fields
-                     ]);
-                }
-            }
-            
-            // Update Quotation status if linked
-            if (!empty($data['quotation_id'])) {
-                $this->db->update('quotations', ['status' => 'converted_to_so'], ['quotation_id' => $data['quotation_id']]);
-            }
-
-            $this->db->commit();
-
-            $this->json([
-                'success' => true,
-                'message' => 'Sales Order created successfully',
-                'so_id' => $soId
-            ]);
-
-        } catch (Exception $e) {
-            $this->db->rollBack();
-            $this->json([
-                'success' => false,
-                'message' => 'Failed to create sales order: ' . $e->getMessage()
-            ], 500);
+            $r = $this->service()->create($this->request->all(), $this->userId());
+            $this->json(['success' => true, 'message' => "Sales order {$r['so_no']} created.", 'so_id' => $r['so_id']]);
+        } catch (SalesOrderException $e) {
+            $this->json(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            error_log('[sales order] ' . $e->getMessage());
+            $this->json(['success' => false, 'message' => 'The sales order could not be saved. Nothing was changed.'], 500);
         }
     }
-    
+
     public function show(int $id): void
     {
+        $this->requirePermission('view_sales_orders');
         $this->requireAuth();
-        
-        $so = $this->db->get('sales_orders so', [
-            '[>]customers c' => ['so.customer_id' => 'customer_id'],
-             '[>]quotations q' => ['so.quotation_id' => 'quotation_id']
-        ], [
-            'so.*',
-            'c.customer_name', 
-            'c.customer_code',
-            'c.address as customer_address',
-            'q.quotation_no'
-        ], ['so.so_id' => $id]);
-        
+
+        $so = $this->service()->find($id);
         if (!$so) {
-            $this->redirect('/commercial/sales_orders');
+            $_SESSION['error_message'] = 'Sales order not found.';
+            $this->redirect('commercial/sales-orders');
             return;
         }
-        
-        $lines = $this->db->select('sales_order_lines', '*', ['so_id' => $id, 'ORDER' => 'line_number']);
-        
         $this->view('commercial/sales_orders/show', [
             'salesOrder' => $so,
-            'lines' => $lines
+            'lines' => $so['lines'],
+            'statuses' => SalesOrderService::STATUSES,
+            'mayEdit' => $this->auth->isAdmin() || $this->auth->can('edit_sales_orders'),
         ]);
     }
-    
-    // implement edit, update, destroy...
+
+    public function edit(int $id): void
+    {
+        $this->requirePermission('edit_sales_orders');
+        $this->requireAuth();
+
+        $so = $this->service()->find($id);
+        if (!$so || $so['status'] !== 'pending') {
+            $_SESSION['error_message'] = $so ? "{$so['so_no']} is " . strtolower(SalesOrderService::STATUSES[$so['status']]) . ': only a pending order can be edited.' : 'Sales order not found.';
+            $this->redirect($so ? "commercial/sales-orders/{$id}" : 'commercial/sales-orders');
+            return;
+        }
+        $this->form($so, $id);
+    }
+
+    public function update(int $id): void
+    {
+        $this->requirePermission('edit_sales_orders');
+        $this->verifyCsrf();
+        $this->requireAuth();
+
+        try {
+            $this->service()->update($id, $this->request->all(), $this->userId());
+            $this->json(['success' => true, 'message' => 'Sales order saved.', 'so_id' => $id]);
+        } catch (SalesOrderException $e) {
+            $this->json(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            error_log('[sales order] ' . $e->getMessage());
+            $this->json(['success' => false, 'message' => 'The sales order could not be saved. Nothing was changed.'], 500);
+        }
+    }
+
+    /** Confirm, move to production, complete or cancel (form post from the order page). */
+    public function status(int $id): void
+    {
+        $this->requirePermission('edit_sales_orders');
+        $this->verifyCsrf();
+        $this->requireAuth();
+
+        try {
+            $_SESSION['success_message'] = $this->service()->move($id, (string) $this->request->input('status_action', ''), $this->request->all(), $this->userId());
+        } catch (SalesOrderException $e) {
+            $_SESSION['error_message'] = $e->getMessage();
+        } catch (\Throwable $e) {
+            error_log('[sales order] ' . $e->getMessage());
+            $_SESSION['error_message'] = 'The sales order could not be changed.';
+        }
+        $this->redirect("commercial/sales-orders/{$id}");
+    }
+
+    private function form(array $order, ?int $id): void
+    {
+        $svc = $this->service();
+        $this->view('commercial/sales_orders/create', [
+            'order' => $order,
+            'soId' => $id,
+            'customers' => $svc->customers(),
+            'currencies' => $svc->currencies(),
+            'quotations' => $svc->convertibleQuotations($id ?? 0),
+            'next_so_no' => $id ? $order['so_no'] : $svc->nextNumber($order['order_date'] ?? null),
+        ]);
+    }
 }

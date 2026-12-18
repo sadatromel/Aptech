@@ -8,7 +8,7 @@ use Core\Database;
 
 class StockService
 {
-    public function __construct(private Database $db)
+    public function __construct(private Database $db, private StockLedger $ledger)
     {
     }
 
@@ -115,36 +115,43 @@ class StockService
                 throw new \RuntimeException('Stock record not found.');
             }
 
-            $newQuantity = (float) $data['quantity_on_hand'];
-            $quantityDiff = $newQuantity - (float) $currentStock['quantity_on_hand'];
-
-            $this->db->update('stock', [
-                'quantity_on_hand' => $newQuantity,
-                'quantity_available' => $newQuantity - (float) $currentStock['quantity_reserved'],
-                'reorder_level' => (float) ($data['reorder_level'] ?? $currentStock['reorder_level']),
-                'max_level' => (float) ($data['max_level'] ?? $currentStock['max_level']),
-                'last_stock_date' => date('Y-m-d'),
-                'updated_at' => date('Y-m-d H:i:s'),
-            ], ['stock_id' => $stockId]);
-
-            // Record stock movement
-            if ($quantityDiff != 0) {
-                $movementType = $quantityDiff > 0 ? 'in' : 'out';
-                $this->db->insert('stock_movements', [
-                    'warehouse_id' => (int) $currentStock['warehouse_id'],
+            // Records made before stock was kept per location have none: use their warehouse's store
+            $locationId = (int) ($currentStock['location_id'] ?? 0);
+            if ($locationId <= 0) {
+                $locationId = $this->ledger->locationForWarehouse((int) $currentStock['warehouse_id']);
+                $existing = $this->db->get('stock', ['stock_id', 'quantity_on_hand'], [
                     'item_id' => (int) $currentStock['item_id'],
-                    'movement_type' => $movementType,
-                    'quantity' => abs($quantityDiff),
+                    'location_id' => $locationId,
+                ]);
+                if ($existing) {
+                    // The item already has a row at that store (one row per item and
+                    // store): the old row's stock is the same stock, so it joins that
+                    // row, and the adjustment below applies there
+                    $this->db->update('stock', [
+                        'quantity_on_hand' => (float) $existing['quantity_on_hand'] + (float) $currentStock['quantity_on_hand'],
+                    ], ['stock_id' => $existing['stock_id']]);
+                    $this->db->delete('stock', ['stock_id' => $stockId]);
+                    $stockId = (int) $existing['stock_id'];
+                } else {
+                    $this->db->update('stock', ['location_id' => $locationId], ['stock_id' => $stockId]);
+                }
+            }
+
+            $quantityDiff = (float) $data['quantity_on_hand'] - (float) $currentStock['quantity_on_hand'];
+            if ($quantityDiff != 0) {
+                $this->ledger->move((int) $currentStock['item_id'], $locationId, $quantityDiff, 'adjustment', [
                     'reference_type' => 'adjustment',
                     'reference_id' => $stockId,
                     'reference_no' => 'ADJ-' . date('Ymd-His'),
-                    'balance_before' => (float) $currentStock['quantity_on_hand'],
-                    'balance_after' => $newQuantity,
-                    'notes' => $data['notes'] ?? 'Stock adjustment',
-                    'created_by' => $userId,
-                    'created_at' => date('Y-m-d H:i:s'),
+                    'unit_cost' => $this->ledger->unitPrice((int) $currentStock['item_id']),
+                    'remarks' => ($data['notes'] ?? '') !== '' ? $data['notes'] : 'Stock adjustment',
                 ]);
             }
+
+            $this->db->update('stock', [
+                'reorder_level' => (float) ($data['reorder_level'] ?? $currentStock['reorder_level']),
+                'max_level' => (float) ($data['max_level'] ?? $currentStock['max_level']),
+            ], ['stock_id' => $stockId]);
 
             $this->db->commit();
             return true;
@@ -156,28 +163,51 @@ class StockService
 
     public function createStock(array $data): int
     {
+        $itemId = (int) $data['item_id'];
         $quantityOnHand = (float) ($data['quantity_on_hand'] ?? 0);
-        $quantityReserved = (float) ($data['quantity_reserved'] ?? 0);
 
-        $payload = [
-            'warehouse_id' => (int) $data['warehouse_id'],
-            'item_id' => (int) $data['item_id'],
-            'quantity_on_hand' => $quantityOnHand,
-            'quantity_reserved' => $quantityReserved,
-            'quantity_available' => $quantityOnHand - $quantityReserved,
-            'reorder_level' => (float) ($data['reorder_level'] ?? 0),
-            'max_level' => (float) ($data['max_level'] ?? 0),
-            'last_stock_date' => date('Y-m-d'),
-            'created_at' => date('Y-m-d H:i:s'),
-            'updated_at' => date('Y-m-d H:i:s'),
-        ];
+        $this->db->beginTransaction();
+        try {
+            $locationId = $this->ledger->locationForWarehouse((int) $data['warehouse_id']);
+            if ($this->db->has('stock', ['item_id' => $itemId, 'location_id' => $locationId])) {
+                throw new \RuntimeException('This item already has a stock record. Use Adjust on it instead.');
+            }
 
-        return (int) $this->db->insert('stock', $payload);
+            if ($quantityOnHand > 0) {
+                // The opening quantity is logged as a movement
+                $this->ledger->move($itemId, $locationId, $quantityOnHand, 'in', [
+                    'reference_no' => 'STOCK-NEW',
+                    'unit_cost' => $this->ledger->unitPrice($itemId),
+                    'remarks' => 'Stock record created',
+                ]);
+            } else {
+                $this->db->insert('stock', ['item_id' => $itemId, 'location_id' => $locationId, 'warehouse_id' => (int) $data['warehouse_id']]);
+            }
+
+            $this->db->update('stock', [
+                'quantity_reserved' => (float) ($data['quantity_reserved'] ?? 0),
+                'reorder_level' => (float) ($data['reorder_level'] ?? 0),
+                'max_level' => (float) ($data['max_level'] ?? 0),
+                'last_stock_date' => date('Y-m-d H:i:s'),
+            ], ['item_id' => $itemId, 'location_id' => $locationId]);
+
+            $stockId = (int) $this->db->get('stock', 'stock_id', ['item_id' => $itemId, 'location_id' => $locationId]);
+            $this->db->commit();
+            return $stockId;
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
     }
 
     public function deleteStock(int $stockId): bool
     {
-        return (bool) $this->db->delete('stock', ['stock_id' => $stockId]);
+        $itemId = (int) $this->db->get('stock', 'item_id', ['stock_id' => $stockId]);
+        $deleted = (bool) $this->db->delete('stock', ['stock_id' => $stockId]);
+        if ($itemId) {
+            $this->ledger->refreshItemTotal($itemId);
+        }
+        return $deleted;
     }
 
     public function getDropdownData(): array

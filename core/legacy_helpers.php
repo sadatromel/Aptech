@@ -32,6 +32,10 @@ if (!function_exists('get_db_connection')) {
             ];
 
             $pdo = new PDO($dsn, $config['username'], $config['password'], $options);
+            // NOW() / CURDATE() in the factory's timezone, the same as PHP's (config/timezone.php)
+            if (function_exists('app_db_time_zone')) {
+                $pdo->exec("SET time_zone = '" . app_db_time_zone() . "'");
+            }
         }
 
         return $pdo;

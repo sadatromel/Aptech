@@ -14,7 +14,7 @@
         </div>
     </div>
 
-    <form id="createEmployeeForm" action="{{ BASE_URL }}/hr/employees?action=create" method="POST" class="needs-validation" novalidate>
+    <form id="createEmployeeForm" action="{{ BASE_URL }}/hr/employees" method="POST" class="needs-validation" novalidate data-json-form data-id-key="employee_id" data-redirect="{{ BASE_URL }}/hr/employees/{id}">
         {{ csrf_field() | raw }}
         <div class="row">
             <div class="col-lg-8">
@@ -201,14 +201,6 @@
     </form>
 </div>
 
-<script>
-// Basic form submission handler with native validation check
-document.getElementById('createEmployeeForm').addEventListener('submit', function(e) {
-    if (!this.checkValidity()) {
-        e.preventDefault();
-        e.stopPropagation();
-    }
-    this.classList.add('was-validated');
-});
-</script>
+<script src="{{ asset('js/pages/hr/employees/create.js') }}"></script>
+<script src="{{ asset('js/shared/json-form.js') }}"></script>
 {% endblock %}

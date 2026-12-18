@@ -21,7 +21,6 @@ class SamplingController extends BaseController
     public function index(): void
     {
         $this->requireAuth();
-        $this->requireRole('merchandising_manager');
 
         $filters = [
             'status' => $this->request->get('status', ''),
@@ -50,7 +49,6 @@ class SamplingController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('merchandising_manager');
 
         $data = $this->request->json();
         if (empty($data)) {
@@ -95,7 +93,6 @@ class SamplingController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('merchandising_manager');
 
         $data = $this->request->json();
         if (empty($data)) {
@@ -128,7 +125,6 @@ class SamplingController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('merchandising_manager');
 
         $data = $this->request->json();
         if (empty($data)) {
@@ -157,7 +153,6 @@ class SamplingController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('merchandising_manager');
 
         if ($this->service->deleteSample($sampleId)) {
             $this->json(['success' => true, 'message' => 'Sample deleted.']);

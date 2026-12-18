@@ -80,7 +80,7 @@
                         <div class="form-floating">
                             <select class="form-select" name="status" id="status">
                                 {% for status in dropdowns.statuses %}
-                                    <option value="{{ status.value }}" {{ status.value == 'design' ? 'selected' }}>{{ status.label }}</option>
+                                    <option value="{{ status.value }}" {{ status.value == 'draft' ? 'selected' }}>{{ status.label }}</option>
                                 {% endfor %}
                             </select>
                             <label for="status">Status</label>

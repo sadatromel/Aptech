@@ -29,6 +29,7 @@ class ProductionFloorController extends BaseController
 
     public function index(): void
     {
+        $this->requirePermission('view_production_floors');
         $this->view('master_library/production_floor/index', [
             'floors' => $this->floorModel->getAllWithDetails()
         ]);
@@ -36,6 +37,7 @@ class ProductionFloorController extends BaseController
 
     public function create(): void
     {
+        $this->requirePermission('create_production_floors');
         $this->view('master_library/production_floor/create', [
             'factories' => $this->factoryModel->all(),
             'stores' => $this->storeModel->all(),
@@ -45,6 +47,7 @@ class ProductionFloorController extends BaseController
 
     public function store(): void
     {
+        $this->requirePermission('create_production_floors');
         $this->verifyCsrf();
         $data = $this->request->all();
         
@@ -59,6 +62,7 @@ class ProductionFloorController extends BaseController
 
     public function edit(int $id): void
     {
+        $this->requirePermission('edit_production_floors');
         $floor = $this->floorModel->find($id);
         
         // Determine selected store and factory for pre-selection
@@ -83,6 +87,7 @@ class ProductionFloorController extends BaseController
 
     public function update(int $id): void
     {
+        $this->requirePermission('edit_production_floors');
         $this->verifyCsrf();
         $data = $this->request->all();
 
@@ -97,7 +102,14 @@ class ProductionFloorController extends BaseController
 
     public function destroy(int $id): void
     {
+        $this->requirePermission('delete_production_floors');
         $this->verifyCsrf();
+        if ($this->refuseDeleteInUse([
+            'production lines' => ['production_lines', 'floor_id'],
+            'store rooms' => ['store_rooms', 'floor_id'],
+        ], $id, 'master_library/production_floors')) {
+            return;
+        }
         $this->floorModel->delete($id);
         $this->redirect('master_library/production_floors');
     }

@@ -1,0 +1,25 @@
+/* Styles for app/Views/merchandising/bulk_costing/show.twig */
+
+.section-header {
+    background-color: var(--bg-secondary);
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    margin-bottom: 1rem;
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.costing-table th {
+    font-size: 0.8rem;
+    background-color: #f8f9fa;
+    white-space: nowrap;
+}
+.info-label {
+    font-weight: 600;
+    color: var(--secondary);
+    font-size: 0.85rem;
+}
+.info-value {
+    font-weight: 500;
+}

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Controllers\Inventory;
 
 use App\Controllers\BaseController;
+use App\Services\AuditLog;
+use App\Services\Inventory\WarehouseAccess;
+use Core\Container;
 
 class WarehouseController extends BaseController
 {
@@ -14,7 +17,9 @@ class WarehouseController extends BaseController
 
         // 1. Fetch Warehouses
         $warehouses = $this->db->query("
-            SELECT w.*, 'Consolidated' as factory_name 
+            SELECT w.*,
+                   (SELECT GROUP_CONCAT(sl.location_name ORDER BY sl.location_id SEPARATOR ', ')
+                      FROM store_locations sl WHERE sl.warehouse_id = w.warehouse_id) AS store_names
             FROM warehouses w 
             ORDER BY w.warehouse_id DESC
         ")->fetchAll(\PDO::FETCH_ASSOC);
@@ -54,33 +59,35 @@ class WarehouseController extends BaseController
 
         // Fetch users for warehouse users assignment
         $users = $this->db->query("
-            SELECT user_id as id, CONCAT(first_name, ' ', last_name) as name, email, role_id as role 
-            FROM users 
+            SELECT u.user_id as id, COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))), ''), u.username) as name,
+                   u.email, COALESCE(r.role_name, '-') as role
+            FROM users u
+            LEFT JOIN roles r ON r.role_id = u.role_id
             ORDER BY name ASC
         ")->fetchAll(\PDO::FETCH_ASSOC);
 
-        // Simulated Warehouse Capacity data (in percentage of total volume capacity)
+        // Stock held in each warehouse's stores against its capacity (when set)
         $warehouseCapacities = [];
         foreach ($warehouses as $wh) {
-            $usedVolume = $this->db->query("
-                SELECT SUM(s.quantity_on_hand) 
-                FROM stock s 
-                WHERE s.warehouse_id = {$wh['warehouse_id']}
-            ")->fetchColumn() ?? 0;
-            
-            $maxCap = 100000; // Simulated capacity ceiling of 100k items
-            $percentage = min(100, round(($usedVolume / $maxCap) * 100, 2));
-            
+            $used = (float) $this->db->query(
+                'SELECT COALESCE(SUM(s.quantity_on_hand), 0) FROM stock s JOIN store_locations sl ON sl.location_id = s.location_id WHERE sl.warehouse_id = ?',
+                [$wh['warehouse_id']]
+            )->fetchColumn();
+            $cap = $wh['capacity_units'] !== null ? (float) $wh['capacity_units'] : null;
             $warehouseCapacities[] = [
                 'warehouse_id' => $wh['warehouse_id'],
                 'warehouse_name' => $wh['warehouse_name'],
                 'warehouse_code' => $wh['warehouse_code'],
-                'used_volume' => $usedVolume,
-                'max_capacity' => $maxCap,
-                'percentage' => $percentage
+                'used_volume' => $used,
+                'max_capacity' => $cap,
+                'percentage' => $cap ? round($used / $cap * 100, 1) : null,
             ];
         }
-
+        $access = Container::get(WarehouseAccess::class)->assignments();
+        foreach ($users as &$u) {
+            $u['warehouse_ids'] = $access[(int) $u['id']] ?? [];
+        }
+        unset($u);
         $this->view('inventory/warehouse', [
             'pageTitle' => 'Warehouse Master & Mapping',
             'activeModule' => 'store_inventory',
@@ -113,14 +120,34 @@ class WarehouseController extends BaseController
         }
 
         try {
-            $this->db->insert('warehouses', [
+            $this->db->beginTransaction();
+            $capacity = trim((string) ($_POST['capacity_units'] ?? ''));
+            $warehouseId = $this->db->insert('warehouses', [
                 'warehouse_name' => $name,
                 'warehouse_code' => $code,
                 'location' => $location,
+                'capacity_units' => is_numeric($capacity) && (float) $capacity > 0 ? round((float) $capacity, 2) : null,
                 'status' => 'active'
             ]);
-            $_SESSION['success_message'] = 'Warehouse created successfully';
+
+            // Stock is kept per store, so the warehouse gets its own store to
+            // receive into (more can be added under Master Library › Stores)
+            $storeCode = $code;
+            for ($n = 2; $this->db->has('store_locations', ['location_code' => $storeCode]); $n++) {
+                $storeCode = $code . '-' . $n;
+            }
+            $this->db->insert('store_locations', [
+                'location_code' => $storeCode,
+                'location_name' => $name,
+                'warehouse_id' => $warehouseId,
+                'factory_id' => !empty($_POST['factory_id']) ? (int) $_POST['factory_id'] : null,
+                'location_type' => 'General',
+                'status' => 'active',
+            ]);
+            $this->db->commit();
+            $_SESSION['success_message'] = "Warehouse created successfully, with store {$storeCode}";
         } catch (\Exception $e) {
+            $this->db->rollBack();
             $_SESSION['error_message'] = 'Error creating warehouse: ' . $e->getMessage();
         }
 
@@ -189,5 +216,45 @@ class WarehouseController extends BaseController
         }
 
         $this->redirect('inventory/warehouses');
+    }
+
+    /** Sets (or clears, when empty) a warehouse's storage capacity in units. */
+    public function updateCapacity(int $id)
+    {
+        $this->verifyCsrf();
+        $this->requireAuth();
+
+        $raw = trim((string) ($_POST['capacity_units'] ?? ''));
+        $wh = $this->db->query('SELECT warehouse_name FROM warehouses WHERE warehouse_id = ?', [$id])->fetchColumn();
+        if ($wh === false) {
+            $_SESSION['error_message'] = 'Warehouse not found.';
+        } elseif ($raw !== '' && (!is_numeric($raw) || (float) $raw <= 0)) {
+            $_SESSION['error_message'] = 'Enter the capacity as a number above zero, or leave it empty. Nothing was saved.';
+        } else {
+            $cap = $raw === '' ? null : round((float) $raw, 2);
+            $this->db->query('UPDATE warehouses SET capacity_units = ? WHERE warehouse_id = ?', [$cap, $id]);
+            AuditLog::record('warehouse_capacity', 'warehouse', $id, "{$wh}: capacity " . ($cap === null ? 'not set' : number_format($cap, 2)));
+            $_SESSION['success_message'] = $cap === null ? "Capacity of {$wh} cleared." : "Capacity of {$wh} set to " . number_format($cap) . ' units.';
+        }
+        $this->redirect('inventory/warehouses#capacityContent');
+    }
+
+    /** Limits a user to some warehouses (none ticked = all warehouses). */
+    public function updateUserAccess(int $userId)
+    {
+        $this->verifyCsrf();
+        $this->requireAuth();
+        // Only admins decide who may work in which warehouse
+        $this->requireRole('admin');
+
+        $name = $this->db->query('SELECT username FROM users WHERE user_id = ?', [$userId])->fetchColumn();
+        if ($name === false) {
+            $_SESSION['error_message'] = 'User not found.';
+        } else {
+            $ids = array_map('intval', (array) ($_POST['warehouse_ids'] ?? []));
+            Container::get(WarehouseAccess::class)->set($userId, $ids, (int) ($_SESSION['user_id'] ?? 0));
+            $_SESSION['success_message'] = $ids ? "{$name} may now work in " . count($ids) . ' warehouse(s).' : "{$name} may work in all warehouses.";
+        }
+        $this->redirect('inventory/warehouses#usersContent');
     }
 }

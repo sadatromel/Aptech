@@ -23,6 +23,7 @@ class BuyerController extends BaseController
 
     public function index(): void
     {
+        $this->requirePermission('view_buyers');
         $this->requireAuth();
 
         $filters = [
@@ -39,6 +40,7 @@ class BuyerController extends BaseController
 
     public function create(): void
     {
+        $this->requirePermission('create_buyers');
         $this->requireAuth();
         $this->view('master_library/buyers/create', [
             'countries' => $this->countryModel->all()
@@ -47,6 +49,7 @@ class BuyerController extends BaseController
 
     public function store(): void
     {
+        $this->requirePermission('create_buyers');
         $this->verifyCsrf();
         $this->requireAuth();
         $data = $this->request->all();
@@ -75,13 +78,14 @@ class BuyerController extends BaseController
             $this->redirect('master_library/buyers');
 
         } catch (Exception $e) {
-            $_SESSION['error_message'] = $e->getMessage();
+            $_SESSION['error_message'] = $this->dbErrorMessage($e);
             $this->redirect('master_library/buyers/create');
         }
     }
     
     public function edit(int $id): void
     {
+        $this->requirePermission('edit_buyers');
         $this->requireAuth();
         $buyer = $this->buyerModel->find($id);
         
@@ -99,6 +103,7 @@ class BuyerController extends BaseController
 
     public function update(int $id): void
     {
+        $this->requirePermission('edit_buyers');
         $this->verifyCsrf();
         $this->requireAuth();
         $data = $this->request->all();
@@ -122,13 +127,14 @@ class BuyerController extends BaseController
             $this->redirect('master_library/buyers');
 
         } catch (Exception $e) {
-            $_SESSION['error_message'] = $e->getMessage();
+            $_SESSION['error_message'] = $this->dbErrorMessage($e);
             $this->redirect("master_library/buyers/edit/$id");
         }
     }
 
     public function destroy(int $id): void
     {
+        $this->requirePermission('delete_buyers');
         $this->verifyCsrf();
         $this->requireAuth();
 
@@ -146,13 +152,20 @@ class BuyerController extends BaseController
             $this->redirect('master_library/buyers');
 
         } catch (Exception $e) {
-            $_SESSION['error_message'] = $e->getMessage();
+            $_SESSION['error_message'] = $this->dbErrorMessage($e);
             $this->redirect('master_library/buyers');
         }
     }
     
     public function show(int $id): void
     {
+        $this->requirePermission('view_buyers');
+        // The buyer's page is its edit form; someone who may only view buyers
+        // goes back to the list (edit() would answer them with a 403)
+        if (!$this->auth->can('edit_buyers')) {
+            $this->redirect('master_library/buyers');
+            return;
+        }
         $this->edit($id);
     }
 }

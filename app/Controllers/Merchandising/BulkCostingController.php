@@ -21,7 +21,6 @@ class BulkCostingController extends BaseController
     public function index(): void
     {
         $this->requireAuth();
-        $this->requireAnyRole(['merchandising_manager', 'merchandiser', 'Manager', 'admin']);
 
         $filters = [
             'style_id' => $this->request->get('style_id', ''),
@@ -30,11 +29,12 @@ class BulkCostingController extends BaseController
             'search' => $this->request->get('search', ''),
         ];
 
-        $this->view('merchandising/bulk-costing/index', [
+        $this->view('merchandising/bulk_costing/index', [
             'costings' => $this->service->listCostings($filters),
             'stats' => $this->service->getStats(),
             'filters' => $filters,
             'dropdowns' => $this->service->getDropdownData(),
+            'mayApprove' => $this->auth->isAdmin() || canApprove('merchandising', 'bulk-costing'),
         ]);
     }
 
@@ -42,7 +42,6 @@ class BulkCostingController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireAnyRole(['merchandising_manager', 'merchandiser', 'Manager', 'admin']);
 
         $data = $this->request->json();
         if (empty($data)) {
@@ -89,7 +88,7 @@ class BulkCostingController extends BaseController
             return;
         }
 
-        $this->view('merchandising/bulk-costing/show', [
+        $this->view('merchandising/bulk_costing/show', [
             'costing' => $costing
         ]);
     }
@@ -105,43 +104,41 @@ class BulkCostingController extends BaseController
              return;
         }
 
-        $this->view('merchandising/bulk-costing/report', [
+        $this->view('merchandising/bulk_costing/report', [
             'costing' => $costing
         ]);
     }
 
+    /**
+     * The costing editor lives on the index page; open it there in "new" mode.
+     */
     public function create(): void
     {
         $this->requireAuth();
-        $this->requireAnyRole(['merchandising_manager', 'merchandiser', 'Manager', 'admin']);
-        
-        $this->view('merchandising/bulk-costing/create', [
-            'dropdowns' => $this->service->getDropdownData()
-        ]);
+
+        $this->redirect('merchandising/bulk-costing?new=1');
     }
 
+    /**
+     * The costing editor lives on the index page; open it there with this sheet loaded.
+     */
     public function edit(int $id): void
     {
         $this->requireAuth();
-        $this->requireAnyRole(['merchandising_manager', 'merchandiser', 'Manager', 'admin']);
-        
-        $costing = $this->service->getCosting($id);
-        if (!$costing) {
-             $this->redirect('merchandising/bulk-costing');
-             return;
+
+        if (!$this->service->getCosting($id)) {
+            $_SESSION['error_message'] = 'Bulk Costing not found.';
+            $this->redirect('merchandising/bulk-costing');
+            return;
         }
 
-        $this->view('merchandising/bulk-costing/edit', [
-            'costing' => $costing,
-            'dropdowns' => $this->service->getDropdownData()
-        ]);
+        $this->redirect('merchandising/bulk-costing?edit=' . $id);
     }
 
     public function update(int $id): void
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireAnyRole(['merchandising_manager', 'merchandiser', 'Manager', 'admin']);
 
         $data = $this->request->json();
         if (empty($data)) {
@@ -175,7 +172,6 @@ class BulkCostingController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireAnyRole(['merchandising_manager', 'merchandiser', 'Manager', 'admin']);
 
         // Allow POST or DELETE
         if (!$this->request->isPost() && $_SERVER['REQUEST_METHOD'] !== 'DELETE') {
@@ -183,11 +179,33 @@ class BulkCostingController extends BaseController
              return;
         }
 
-        if ($this->service->deleteCosting($id)) {
-            $this->json(['success' => true, 'message' => 'Bulk costing deleted.']);
-            return;
+        try {
+            if ($this->service->deleteCosting($id)) {
+                $this->json(['success' => true, 'message' => 'Bulk costing deleted.']);
+                return;
+            }
+            $this->json(['success' => false, 'message' => 'Failed to delete bulk costing.'], 500);
+        } catch (\DomainException $e) {
+            $this->json(['success' => false, 'message' => $e->getMessage()], 422);
         }
+    }
 
-        $this->json(['success' => false, 'message' => 'Failed to delete bulk costing.'], 500);
+    /** Approve, reject (with a reason) or reopen a sheet (JSON; needs Approve on Bulk Costing). */
+    public function status(int $id): void
+    {
+        $this->verifyCsrf();
+        $this->requireAuth();
+
+        $data = $this->request->json() ?: $this->request->all();
+        try {
+            $message = $this->service->changeStatus($id, (string) ($_POST['action'] ?? $this->request->get('action', '')),
+                (string) ($data['reason'] ?? ''), (int) ($this->auth->user()['user_id'] ?? 0));
+            $this->json(['success' => true, 'message' => $message]);
+        } catch (\DomainException $e) {
+            $this->json(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            error_log('[bulk costing] ' . $e->getMessage());
+            $this->json(['success' => false, 'message' => 'The costing could not be changed.'], 500);
+        }
     }
 }

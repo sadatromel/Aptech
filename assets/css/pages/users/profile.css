@@ -1,0 +1,96 @@
+/* Styles for app/Views/users/profile.twig */
+
+/* Profile Page Specific Styles */
+:root {
+    --profile-banner-height: 160px;
+    --avatar-size: 100px;
+}
+
+.profile-header-card {
+    background: var(--bg-primary);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+    border: 1px solid var(--border-color);
+    margin-bottom: 2rem;
+}
+
+.profile-banner {
+    height: var(--profile-banner-height);
+    background: linear-gradient(135deg, var(--primary), var(--secondary));
+    position: relative;
+}
+
+.profile-content {
+    padding: 0 2rem 2rem;
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    margin-top: calc(var(--avatar-size) / -2);
+    gap: 1.5rem;
+}
+
+.profile-avatar {
+    width: var(--avatar-size);
+    height: var(--avatar-size);
+    border-radius: 50%;
+    background: var(--bg-primary);
+    padding: 4px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+}
+
+.avatar-placeholder {
+    width: 100%;
+    height: 100%;
+    background: var(--primary-light);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: var(--primary);
+    text-transform: uppercase;
+}
+
+[data-theme="dark"] .avatar-placeholder {
+    background: #2d3748;
+    color: #a0aec0;
+}
+
+.profile-info h1 {
+    font-size: 1.75rem;
+    margin: 0;
+    font-weight: 700;
+    padding-top: 3.5rem; /* Offset for avatar overlap */
+}
+
+.profile-info p {
+    color: var(--text-secondary);
+    margin: 0;
+    font-size: 0.95rem;
+}
+
+.section-card {
+    background: var(--bg-primary);
+    border-radius: 12px;
+    padding: 1.5rem;
+    border: 1px solid var(--border-color);
+    height: 100%;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.03);
+}
+
+.section-title {
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin-bottom: 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.section-title i {
+    color: var(--primary);
+}

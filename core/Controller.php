@@ -129,7 +129,13 @@ abstract class Controller
                 isset($_SERVER['HTTP_X_REQUESTED_WITH']) &&
                 $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest'
             ) {
-                $this->json(['error' => 'Access Denied: Missing permission ' . $permission], 403);
+                $this->json([
+                    'success' => false,
+                    'error'   => 'Access Denied: Missing permission ' . $permission,
+                    'message' => 'You do not have permission to do this (' . $permission . ').',
+                ], 403);
+                // json() does not end the request: without this the action ran anyway
+                exit;
             } else {
                 $this->renderErrorView(403, ['permission' => $permission]);
             }

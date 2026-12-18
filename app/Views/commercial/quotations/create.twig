@@ -1,66 +1,67 @@
 {% extends "layouts/app.twig" %}
 
-{% block title %}Create Quotation{% endblock %}
+{% block title %}{{ quotation is defined and quotation ? 'Edit Quotation' : 'Create Quotation' }}{% endblock %}
 
 {% block content %}
+    {% set editing = quotation is defined and quotation %}
     <div class="pt-3 pb-2 mb-3 border-bottom">
-        <h1 class="h2">Create Quotation</h1>
+        <h1 class="h2">{{ editing ? 'Edit Quotation ' ~ quotation.quotation_no : 'Create Quotation' }}</h1>
     </div>
 
-    <form action="{{ BASE_URL }}/commercial/quotations/store" method="POST">
+    <form action="{{ BASE_URL }}/commercial/quotations{{ editing ? '/' ~ quotation.quotation_id }}" method="POST" data-json-form data-id-key="quotation_id" data-redirect="{{ BASE_URL }}/commercial/quotations/{id}">
     {{ csrf_field() | raw }}
         <div class="row mb-3">
             <div class="col-md-4">
                 <label class="form-label">Quotation No</label>
-                <input type="text" class="form-control" name="quotation_no" value="{{ next_quotation_no }}" readonly>
+                <input type="text" class="form-control" name="quotation_no" value="{{ editing ? quotation.quotation_no : next_quotation_no }}" readonly>
             </div>
             <div class="col-md-4">
                 <label class="form-label">Date</label>
-                <input type="date" class="form-control" name="quotation_date" value="{{ 'now'|date('Y-m-d') }}" required>
+                <input type="date" class="form-control" name="quotation_date" value="{{ editing ? quotation.quotation_date : 'now'|date('Y-m-d') }}" required>
+                <label class="form-label mt-2">Valid Until</label>
+                <input type="date" class="form-control" name="valid_until" value="{{ editing ? quotation.valid_until }}">
             </div>
             <div class="col-md-4">
                 <label class="form-label">Customer</label>
                 <select class="form-select" name="customer_id" required>
                     <option value="">Select Customer</option>
                     {% for customer in customers %}
-                    <option value="{{ customer.customer_id }}">{{ customer.customer_name }} ({{ customer.customer_code }})</option>
+                    <option value="{{ customer.customer_id }}" {% if editing and customer.customer_id == quotation.customer_id %}selected{% endif %}>{{ customer.customer_name }} ({{ customer.customer_code }})</option>
                     {% endfor %}
                 </select>
             </div>
         </div>
-        
-        <!-- Dynamic Lines Section (Simplified for brevity) -->
+
         <h5>Items</h5>
-        <div id="lines-container">
+        {% set rows = editing and lines is not empty ? lines : [{}] %}
+        <div id="lines-container" data-next-index="{{ rows|length }}">
+            {% for l in rows %}
             <div class="row mb-2 line-item">
                  <div class="col-md-3">
-                     <input type="text" class="form-control" name="lines[0][style_no]" placeholder="Style No" required>
+                     <input type="text" class="form-control" name="lines[{{ loop.index0 }}][style_no]" placeholder="Style No" value="{{ l.style_no ?? '' }}" required>
                  </div>
                  <div class="col-md-3">
-                     <input type="text" class="form-control" name="lines[0][description]" placeholder="Description">
+                     <input type="text" class="form-control" name="lines[{{ loop.index0 }}][description]" placeholder="Description" value="{{ l.description ?? '' }}">
                  </div>
                  <div class="col-md-2">
-                     <input type="number" class="form-control" name="lines[0][quantity]" placeholder="Qty" required>
+                     <input type="number" class="form-control" name="lines[{{ loop.index0 }}][quantity]" placeholder="Qty" value="{{ l.quantity is defined ? l.quantity + 0 : '' }}" required>
                  </div>
                  <div class="col-md-2">
-                     <input type="number" step="0.01" class="form-control" name="lines[0][unit_price]" placeholder="Unit Price" required>
+                     <input type="number" step="0.01" class="form-control" name="lines[{{ loop.index0 }}][unit_price]" placeholder="Unit Price" value="{{ l.unit_price ?? '' }}" required>
                  </div>
             </div>
+            {% endfor %}
         </div>
         <button type="button" class="btn btn-secondary btn-sm mb-3" onclick="addLine()">Add Line</button>
 
         <div class="mb-3">
-            <button type="submit" class="btn btn-primary">Create Quotation</button>
-            <a href="{{ BASE_URL }}/commercial/quotations" class="btn btn-light">Cancel</a>
+            <button type="submit" class="btn btn-primary">{{ editing ? 'Save Changes' : 'Create Quotation' }}</button>
+            <a href="{{ BASE_URL }}/commercial/quotations{{ editing ? '/' ~ quotation.quotation_id }}" class="btn btn-light">Cancel</a>
         </div>
     </form>
 {% endblock %}
 
 {% block scripts %}
-<script>
-    let lineCount = 1;
-    function addLine() {
-        // Logic to append new line inputs with index lineCount++
-    }
-</script>
+<script src="{{ asset('js/shared/json-form.js') }}"></script>
+<script src="{{ asset('js/pages/commercial/quotations/create.js') }}"></script>
 {% endblock %}

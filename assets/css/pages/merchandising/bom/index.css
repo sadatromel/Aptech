@@ -1,0 +1,88 @@
+/* Styles for app/Views/merchandising/bom/index.twig */
+
+/* Statistics Cards */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.stat-card {
+    background: var(--bg-card);
+    padding: 1.5rem;
+    border-radius: 15px;
+    box-shadow: var(--card-shadow);
+    text-align: center;
+    transition: transform 0.3s ease;
+    border: 1px solid var(--border-color);
+}
+
+.stat-card:hover {
+    transform: translateY(-5px);
+}
+
+.stat-card h3 {
+    color: var(--primary);
+    font-size: 2.5rem;
+    font-weight: 700;
+    margin: 0;
+}
+
+.stat-card p {
+    color: var(--text-secondary);
+    margin: 0.5rem 0 0 0;
+    font-size: 0.9rem;
+}
+
+/* Cards */
+.card {
+    box-shadow: var(--card-shadow);
+    border: 1px solid var(--border-color);
+    margin-bottom: 1.5rem;
+    background: var(--bg-card);
+}
+
+.card-header {
+    background-color: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-primary);
+}
+
+/* Status badges */
+.status-badge {
+    padding: 0.25rem 0.75rem;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+[data-theme="dark"] .status-draft {
+    background: #4b5563;
+    color: #9ca3af;
+}
+
+[data-theme="dark"] .status-approved {
+    background: #064e3b;
+    color: #10b981;
+}
+
+[data-theme="dark"] .status-archived {
+    background: #7c2d12;
+    color: #f59e0b;
+}
+
+/* Page header */
+.border-bottom {
+    border-color: var(--border-color) !important;
+}
+
+h1.h2, h2 {
+    color: var(--text-primary) !important;
+}
+
+/* Filter form */
+.filter-form .row {
+    align-items: end;
+}

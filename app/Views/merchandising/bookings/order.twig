@@ -1,0 +1,90 @@
+{% extends 'layouts/app.twig' %}
+{% import 'merchandising/bookings/_macros.twig' as m %}
+
+{% block title %}Booking status {{ order.po_number }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4">
+    <div class="d-flex justify-content-between flex-wrap align-items-center mt-4 mb-4">
+        <div>
+            <h1 class="h3 mb-2">{{ order.po_number }} <small class="text-muted fs-6">{{ order.style_code }} {{ order.style_name }} · {{ order.buyer_name }} · {{ order.order_qty|number_format }} pcs</small></h1>
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/merchandising/bookings">Fabric & Trims Booking</a></li>
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/merchandising/bookings/orders">Order status</a></li>
+                <li class="breadcrumb-item active">{{ order.po_number }}</li>
+            </ol>
+        </div>
+        <a href="{{ BASE_URL }}/merchandising/tna/{{ order.po_id }}" class="btn btn-outline-secondary mt-3 mt-md-0"><i class="fas fa-calendar-alt me-1"></i>T&amp;A</a>
+    </div>
+
+    <div class="small text-muted mb-3">
+        {% if costing %}Requirement from bulk costing #{{ costing.costing_id }}.{% else %}No bulk costing names this order: the requirement comes from the style's BOM, if it has one.{% endif %}
+        Booked and received count confirmed bookings only.
+    </div>
+
+    {% for type, label in types %}
+    {% set rows = requirements[type] %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <h6 class="mb-0">{{ label }}</h6>
+            {% if can.create %}<a href="{{ BASE_URL }}/merchandising/bookings/create?type={{ type }}&po_id={{ order.po_id }}" class="btn btn-sm btn-primary"><i class="fas fa-plus me-1"></i>Book {{ type }}</a>{% endif %}
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light small text-muted">
+                    <tr><th class="ps-3">Item</th><th>Colour</th><th>Supplier (costing)</th><th class="text-end">Cons./pc</th><th class="text-end">Required</th><th class="text-end">Booked</th><th class="text-end">Received</th><th class="text-end">To book</th><th>UOM</th><th></th></tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    {% set full = r.booked_qty + 0.0005 >= r.required_qty %}
+                    <tr>
+                        <td class="ps-3 small"><span class="fw-bold">{{ r.description }}</span>{{ r.item_ref ? ' · ' ~ r.item_ref }}</td>
+                        <td class="small">{{ r.color ?: 'All' }}</td>
+                        <td class="small">{{ r.supplier ?: '-' }}</td>
+                        <td class="text-end">{{ r.consumption + 0 }}</td>
+                        <td class="text-end">{{ m.qty(r.required_qty) }}</td>
+                        <td class="text-end">{{ m.qty(r.booked_qty) }}</td>
+                        <td class="text-end">{{ m.qty(r.received_qty) }}</td>
+                        <td class="text-end {{ r.balance_qty > 0 ? 'text-danger fw-bold' }}">{{ m.qty(r.balance_qty) }}</td>
+                        <td>{{ r.uom }}</td>
+                        <td class="pe-3">
+                            {% if r.received_qty + 0.0005 >= r.required_qty %}<span class="badge bg-success">In-house</span>
+                            {% elseif full %}<span class="badge bg-primary">Booked</span>
+                            {% elseif r.booked_qty > 0 %}<span class="badge bg-warning text-dark">Part booked</span>
+                            {% else %}<span class="badge bg-light text-dark border">Not booked</span>{% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="10" class="text-center text-muted py-3 small">No {{ label|lower }} lines in the costing or BOM. Bookings can still be made with lines added by hand.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endfor %}
+
+    <div class="card border-0 shadow-sm mb-5">
+        <div class="card-header bg-white"><h6 class="mb-0">Bookings for this order</h6></div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead class="table-light small text-muted"><tr><th class="ps-3">Booking</th><th>Type</th><th>Supplier</th><th>Booked</th><th>Delivery</th><th class="text-end">Value</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for b in bookings %}
+                    <tr>
+                        <td class="ps-3"><a href="{{ BASE_URL }}/merchandising/bookings/{{ b.booking_id }}" class="fw-bold text-decoration-none">{{ b.booking_no }}</a></td>
+                        <td>{{ m.type(b.booking_type) }}</td>
+                        <td>{{ b.vendor_name }}</td>
+                        <td>{{ b.booking_date|date('d-M-Y') }}</td>
+                        <td>{{ b.delivery_date ? b.delivery_date|date('d-M-Y') : '-' }}</td>
+                        <td class="text-end">{{ b.currency }} {{ b.total_amount|number_format(2) }}</td>
+                        <td>{{ m.status(b.status) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7" class="text-center text-muted py-3 small">No bookings yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

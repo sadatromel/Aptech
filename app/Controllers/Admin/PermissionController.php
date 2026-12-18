@@ -186,6 +186,10 @@ class PermissionController extends BaseController
             return;
         }
 
+        // A plain form post (no script): say what happened on the page it returns to
+        if (!empty($data['message'])) {
+            $_SESSION[!empty($data['success']) ? 'success_message' : 'error_message'] = $data['message'];
+        }
         $userId = (int) ($this->request->input('user_id') ?: $this->request->get('user_id', 0));
         $this->redirect('/admin/permissions?user_id=' . $userId);
     }

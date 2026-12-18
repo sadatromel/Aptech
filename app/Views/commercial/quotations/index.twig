@@ -35,7 +35,7 @@
                     <td>{{ quotation.grand_total|number_format(2) }} {{ quotation.currency }}</td>
                     <td><span class="badge bg-{{ quotation.status == 'draft' ? 'secondary' : (quotation.status == 'sent' ? 'primary' : (quotation.status == 'accepted' ? 'success' : 'warning')) }}">{{ quotation.status|capitalize }}</span></td>
                     <td>
-                        <a href="{{ BASE_URL }}/commercial/quotations/show?id={{ quotation.quotation_id }}" class="btn btn-sm btn-info">View</a>
+                        <a href="{{ BASE_URL }}/commercial/quotations/{{ quotation.quotation_id }}" class="btn btn-sm btn-info">View</a>
                         <!-- Add Edit/Delete links -->
                     </td>
                 </tr>

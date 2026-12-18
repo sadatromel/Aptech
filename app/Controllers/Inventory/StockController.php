@@ -21,7 +21,6 @@ class StockController extends BaseController
     public function index(): void
     {
         $this->requireAuth();
-        $this->requireRole('inventory_manager');
 
         $filters = [
             'warehouse_id' => $this->request->get('warehouse_id', ''),
@@ -54,7 +53,6 @@ class StockController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('inventory_manager');
 
         $data = $this->request->json();
         if (empty($data)) {
@@ -82,7 +80,7 @@ class StockController extends BaseController
     public function adjust(int $stockId): void
     {
         $this->requireAuth();
-        $this->requireRole('inventory_manager');
+        $this->verifyCsrf();
 
         $data = $this->request->json();
         if (empty($data)) {
@@ -99,7 +97,7 @@ class StockController extends BaseController
         }
 
         try {
-            $this->service->adjustStock($stockId, $data, (int) $this->auth->user()['id']);
+            $this->service->adjustStock($stockId, $data, (int) ($this->auth->user()['user_id'] ?? 0));
             $this->json(['success' => true, 'message' => 'Stock adjusted successfully.']);
         } catch (\Throwable $e) {
             $this->json(['success' => false, 'message' => $e->getMessage()], 500);
@@ -110,7 +108,6 @@ class StockController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('inventory_manager');
 
         try {
             $this->service->deleteStock($stockId);

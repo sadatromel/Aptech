@@ -3,28 +3,7 @@
 {% block title %}Chart of Accounts & Daybook{% endblock %}
 
 {% block styles %}
-<style>
-    .nav-tabs-custom {
-        border-bottom: 2px solid var(--border-color);
-    }
-    .nav-tabs-custom .nav-link {
-        border: none;
-        color: var(--text-muted);
-        font-weight: 600;
-        padding: 12px 20px;
-    }
-    .nav-tabs-custom .nav-link.active {
-        color: var(--primary-color);
-        border-bottom: 3px solid var(--primary-color);
-        background: transparent;
-    }
-    
-    .account-tree-item {
-        border-left: 2px dashed rgba(0, 0, 0, 0.1);
-        padding-left: 15px;
-        margin-left: 10px;
-    }
-</style>
+<link rel="stylesheet" href="{{ asset('css/pages/finance/accounts.css') }}">
 {% endblock %}
 
 {% block content %}
@@ -84,25 +63,33 @@
                         </div>
 
                         <!-- Tree by Categories -->
-                        {% set types = ['Asset', 'Liability', 'Equity', 'Income', 'Expense'] %}
-                        {% for type in types %}
+                        {# Each family takes its sub-types (Current / Fixed Asset, Current Liability, Revenue) #}
+                        {% set families = {'Asset': ['Asset', 'Current Asset', 'Fixed Asset'], 'Liability': ['Liability', 'Current Liability'], 'Equity': ['Equity'], 'Income': ['Income', 'Revenue'], 'Expense': ['Expense']} %}
+                        {% for type, members in families %}
                         <div class="mb-3">
                             <h6 class="font-weight-bold text-uppercase text-secondary mb-2">
                                 <i class="fas fa-folder me-2"></i>{{ type }} Accounts
                             </h6>
                             <div class="ps-3">
                                 {% for acc in accounts %}
-                                    {% if acc.account_type == type %}
+                                    {% if acc.account_type in members %}
                                     <div class="d-flex justify-content-between align-items-center py-2 border-bottom border-light">
                                         <div>
                                             <span class="badge bg-light text-dark font-weight-bold me-2">{{ acc.account_code }}</span>
-                                            <span class="font-weight-bold">{{ acc.account_name }}</span>
+                                            <span class="font-weight-bold">{{ acc.account_name }}</span>{% if acc.account_type != type %} <span class="small text-muted">({{ acc.account_type }})</span>{% endif %}
                                         </div>
                                         <div class="d-flex align-items-center">
+                                            {% set ob = openings[acc.account_id] ?? null %}
+                                            {% if ob %}<span class="small text-muted me-2" title="Opening balance at {{ ob.as_of_date|date('d-M-Y') }}">opening {{ ob.balance >= 0 ? 'Dr' : 'Cr' }} {{ ob.balance|abs|number_format(2) }}</span>{% endif %}
                                             <span class="badge {% if acc.status == 'active' %}bg-success{% else %}bg-secondary{% endif %} me-3">{{ acc.status|upper }}</span>
-                                            <button class="btn btn-xs btn-outline-primary me-1" onclick="openOpeningModal({{ acc.account_id }}, '{{ acc.account_name }}')">
+                                            {% if acc.account_type in balanceSheetTypes and acc.account_code != '3900' and acc.status == 'active' %}
+                                            <button type="button" class="btn btn-xs btn-outline-primary me-1" onclick="openOpeningModal(this)"
+                                                data-id="{{ acc.account_id }}" data-name="{{ acc.account_code }} {{ acc.account_name }}"
+                                                data-side="{{ ob and ob.balance < 0 ? 'credit' : (ob ? 'debit' : (acc.account_type in ['Liability', 'Current Liability', 'Equity'] ? 'credit' : 'debit')) }}"
+                                                data-amount="{{ ob ? ob.balance|abs|number_format(2, '.', '') : '' }}">
                                                 <i class="fas fa-coins me-1"></i> Opening Bal
                                             </button>
+                                            {% endif %}
                                         </div>
                                     </div>
                                     {% endif %}
@@ -123,26 +110,61 @@
                         </div>
                         <div class="d-flex justify-content-between mb-2">
                             <span>Active Accounts:</span>
-                            <span class="font-weight-bold text-success">{{ accounts|length }}</span>
+                            <span class="font-weight-bold text-success">{{ accounts|filter(a => a.status == 'active')|length }}</span>
                         </div>
+                    </div>
+
+                    <div class="card border-0 shadow-sm p-4 mb-4">
+                        <h5 class="mb-2 font-weight-bold">Opening Balances</h5>
+                        {% set os = openingSummary %}
+                        {% if os.accounts == 0 %}
+                        <p class="text-muted font-size-13 mb-0">None entered. Use <i>Opening Bal</i> on each balance-sheet account; each posts against 3900 Opening Balance Equity.</p>
+                        {% else %}
+                        <div class="d-flex justify-content-between mb-1"><span>Cut-over date:</span><span class="font-weight-bold">{{ os.as_of_date|date('d-M-Y') }}</span></div>
+                        <div class="d-flex justify-content-between mb-1"><span>{{ os.accounts }} account{{ os.accounts == 1 ? '' : 's' }}: debits</span><span>{{ os.debit|number_format(2) }}</span></div>
+                        <div class="d-flex justify-content-between mb-1"><span>credits</span><span>{{ os.credit|number_format(2) }}</span></div>
+                        <div class="d-flex justify-content-between"><span>Left on 3900:</span>
+                            <span class="font-weight-bold {{ os.unexplained|abs >= 0.01 ? 'text-danger' : 'text-success' }}">{{ os.unexplained|number_format(2) }}</span></div>
+                        <p class="text-muted font-size-13 mt-2 mb-0">{{ os.unexplained|abs >= 0.01 ? 'Debits and credits differ: enter the remaining balances, or move a known difference to 3100 Retained Earnings by journal.' : 'The opening balances balance.' }}</p>
+                        {% endif %}
+                        {% if os.legacy_lines > 0 %}<p class="text-danger font-size-13 mt-2 mb-0"><i class="fas fa-exclamation-triangle me-1"></i>{{ os.legacy_lines }} older one-sided opening line{{ os.legacy_lines == 1 ? ' is' : 's are' }} in the ledger: review and re-enter those balances here.</p>{% endif %}
                     </div>
 
                     <div class="card border-0 shadow-sm p-4">
                         <h5 class="mb-3 font-weight-bold">Fiscal Period Lock</h5>
-                        <p class="text-muted font-size-13">Prevent adjustments or voucher postings in closed months.</p>
-                        <form action="{{ BASE_URL }}/finance/accounts/fiscal-year" method="POST">
+                        <p class="text-muted font-size-13">A locked fiscal year takes no new vouchers, approvals or postings dated inside it.</p>
+                        {% if fiscalYears is empty %}
+                        <p class="text-muted font-size-13 mb-3">No fiscal years are defined yet.</p>
+                        {% else %}
+                        <form action="{{ BASE_URL }}/finance/accounts/fiscal-year" method="POST" class="mb-4">
                             {{ csrf_field() | raw }}
                             <div class="mb-3">
-                                <label class="form-label font-weight-bold">Active Fiscal Year</label>
-                                <select class="form-select" name="year_label">
+                                <label class="form-label font-weight-bold">Fiscal Year</label>
+                                <select class="form-select" name="fiscal_year_id" required>
                                     {% for fy in fiscalYears %}
-                                    <option value="{{ fy.year_label }}" {% if fy.status == 'Active' %}selected{% endif %}>{{ fy.year_label }} ({{ fy.status }})</option>
+                                    <option value="{{ fy.fiscal_year_id }}" {% if fy.is_current %}selected{% endif %}>{{ fy.year_label }} ({{ fy.status == 'locked' ? 'Locked' : 'Open' }})</option>
                                     {% endfor %}
                                 </select>
                             </div>
-                            <button type="submit" class="btn btn-outline-danger w-100 rounded-pill">
-                                <i class="fas fa-lock me-1"></i> Lock/Reopen Period
-                            </button>
+                            <div class="d-flex gap-2">
+                                <button type="submit" name="action" value="lock" class="btn btn-outline-danger w-50 rounded-pill" data-confirm="Lock this fiscal year? No voucher can then be posted into it until it is reopened.">
+                                    <i class="fas fa-lock me-1"></i> Lock
+                                </button>
+                                <button type="submit" name="action" value="unlock" class="btn btn-outline-success w-50 rounded-pill">
+                                    <i class="fas fa-lock-open me-1"></i> Reopen
+                                </button>
+                            </div>
+                        </form>
+                        {% endif %}
+                        <form action="{{ BASE_URL }}/finance/accounts/fiscal-year" method="POST">
+                            {{ csrf_field() | raw }}
+                            <input type="hidden" name="action" value="add_year">
+                            <label class="form-label font-weight-bold">Add Fiscal Year starting</label>
+                            <div class="input-group">
+                                <input type="date" class="form-control" name="start_date" value="{{ nextFiscalStart }}" required>
+                                <button type="submit" class="btn btn-outline-primary"><i class="fas fa-plus"></i> Add</button>
+                            </div>
+                            <small class="text-muted">Runs 12 months from this date (e.g. 1 July to 30 June).</small>
                         </form>
                     </div>
                 </div>
@@ -181,7 +203,7 @@
                                 {% for day in daybook %}
                                 <tr>
                                     <td>{{ day.transaction_date|date('d-M-Y') }}</td>
-                                    <td><span class="badge bg-info text-dark font-weight-bold">{{ day.reference_type }}-{{ day.reference_id }}</span></td>
+                                    <td><span class="badge bg-info text-dark font-weight-bold">{{ day.voucher_number ?: (day.reference_type ~ '-' ~ day.reference_id) }}</span></td>
                                     <td><span class="font-weight-bold text-primary">{{ day.account_code }}</span> - {{ day.account_name }}</td>
                                     <td>{{ day.description }}</td>
                                     <td><span class="text-muted">{{ day.cost_center_name ?: '-' }}</span></td>
@@ -207,12 +229,14 @@
                             {% for log in auditLogs %}
                             <div class="list-group-item bg-transparent px-0 py-3">
                                 <div class="d-flex justify-content-between mb-1">
-                                    <span class="font-weight-bold">{{ log.action }}</span>
-                                    <span class="text-muted font-size-12">{{ log.date }}</span>
+                                    <span class="font-weight-bold">{{ log.action|replace({'_': ' '})|capitalize }}</span>
+                                    <span class="text-muted font-size-12">{{ log.timestamp|date('d-M-Y H:i') }}</span>
                                 </div>
-                                <p class="mb-1 text-secondary font-size-13">{{ log.details }}</p>
-                                <small class="text-primary font-weight-bold"><i class="fas fa-user me-1"></i>{{ log.user }}</small>
+                                <p class="mb-1 text-secondary font-size-13">{{ log.description }}</p>
+                                <small class="text-primary font-weight-bold"><i class="fas fa-user me-1"></i>{{ log.username ?: 'system' }}</small>
                             </div>
+                            {% else %}
+                            <div class="list-group-item bg-transparent px-0 py-3 text-muted">No finance activity recorded yet. Vouchers, postings, period locks and other finance changes are listed here as they happen.</div>
                             {% endfor %}
                         </div>
                     </div>
@@ -227,21 +251,25 @@
                                 <thead>
                                     <tr class="text-muted font-size-12">
                                         <th>Period</th>
-                                        <th>Start Date</th>
+                                        <th>From</th>
+                                        <th>To</th>
                                         <th>Status</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {% for fy in fiscalYears %}
                                     <tr>
-                                        <td><strong>{{ fy.year_label }}</strong></td>
-                                        <td>{{ fy.start_date }}</td>
+                                        <td><strong>{{ fy.year_label }}</strong>{% if fy.is_current %} <span class="badge bg-info text-dark">current</span>{% endif %}</td>
+                                        <td>{{ fy.start_date|date('d-M-Y') }}</td>
+                                        <td>{{ fy.end_date|date('d-M-Y') }}</td>
                                         <td>
-                                            <span class="badge {% if fy.status == 'Active' %}bg-success{% else %}bg-secondary{% endif %}">
-                                                {{ fy.status }}
+                                            <span class="badge {% if fy.status == 'locked' %}bg-secondary{% else %}bg-success{% endif %}" {% if fy.status == 'locked' and fy.locked_at %}title="Locked {{ fy.locked_at }}{{ fy.locked_by_name ? ' by ' ~ fy.locked_by_name }}"{% endif %}>
+                                                {{ fy.status == 'locked' ? 'Locked' : 'Open' }}
                                             </span>
                                         </td>
                                     </tr>
+                                    {% else %}
+                                    <tr><td colspan="4" class="text-muted">No fiscal years defined.</td></tr>
                                     {% endfor %}
                                 </tbody>
                             </table>
@@ -300,7 +328,7 @@
             <input type="hidden" name="account_id" id="openingAccountId">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title font-weight-bold">Set Opening Balance</h5>
+                    <h5 class="modal-title font-weight-bold">Opening Balance</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
@@ -309,20 +337,28 @@
                         <input type="text" class="form-control bg-light" id="openingAccountName" readonly>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label font-weight-bold">Amount ($)</label>
-                        <input type="number" step="0.01" class="form-control" name="amount" required>
+                        <label class="form-label font-weight-bold">Cut-over date</label>
+                        <input type="date" class="form-control" name="as_of_date" value="{{ openingDate }}" {{ openingSummary.as_of_date ? 'readonly' }} required>
+                        <div class="form-text">{{ openingSummary.as_of_date ? 'Every account opens on this date.' : 'The date the books start in this system; every account opens on it.' }}</div>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label font-weight-bold">Balance Nature</label>
-                        <select class="form-select" name="balance_type">
-                            <option value="debit">Debit Balance (Asset / Expense)</option>
-                            <option value="credit">Credit Balance (Liability / Equity / Income)</option>
-                        </select>
+                    <div class="row g-2 mb-3">
+                        <div class="col-7">
+                            <label class="form-label font-weight-bold">Balance</label>
+                            <input type="number" step="0.01" min="0" class="form-control" name="amount" id="openingAmount" required>
+                        </div>
+                        <div class="col-5">
+                            <label class="form-label font-weight-bold">Side</label>
+                            <select class="form-select" name="balance_type" id="openingSide">
+                                <option value="debit">Debit</option>
+                                <option value="credit">Credit</option>
+                            </select>
+                        </div>
                     </div>
+                    <p class="small text-muted mb-0">Posts a journal against 3900 Opening Balance Equity. Changing it posts only the difference; 0 clears it.</p>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-4">Save Balance</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4">Post opening balance</button>
                 </div>
             </div>
         </form>
@@ -331,25 +367,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
-function openOpeningModal(id, name) {
-    document.getElementById('openingAccountId').value = id;
-    document.getElementById('openingAccountName').value = name;
-    var modal = new bootstrap.Modal(document.getElementById('openingBalanceModal'));
-    modal.show();
-}
-
-// Local search filtering for daybook table
-document.getElementById('daybookSearch').addEventListener('keyup', function() {
-    var val = this.value.toLowerCase();
-    var rows = document.querySelectorAll('#daybook-pane tbody tr');
-    rows.forEach(function(row) {
-        if(row.innerText.toLowerCase().indexOf(val) > -1) {
-            row.style.display = '';
-        } else {
-            row.style.display = 'none';
-        }
-    });
-});
-</script>
+<script src="{{ asset('js/pages/finance/accounts.js') }}"></script>
+<script src="{{ asset('js/shared/confirm-submit.js') }}"></script>
+<script src="{{ asset('js/shared/tab-from-hash.js') }}"></script>
 {% endblock %}

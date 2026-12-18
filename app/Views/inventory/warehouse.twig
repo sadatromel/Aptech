@@ -3,32 +3,7 @@
 {% block title %}Warehouse Master & Mapping{% endblock %}
 
 {% block styles %}
-<style>
-    .premium-glass-card {
-        background: rgba(255, 255, 255, 0.85);
-        backdrop-filter: blur(15px);
-        -webkit-backdrop-filter: blur(15px);
-        border: 1px solid rgba(255, 255, 255, 0.4);
-        box-shadow: 0 8px 32px rgba(31, 38, 135, 0.05);
-        border-radius: var(--border-radius);
-    }
-    [data-theme="dark"] .premium-glass-card {
-        background: rgba(30, 41, 59, 0.85);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    }
-    .nav-tabs .nav-link {
-        border: none;
-        color: #718096;
-        font-weight: 600;
-        padding: 12px 20px;
-    }
-    .nav-tabs .nav-link.active {
-        background: transparent;
-        color: var(--primary);
-        border-bottom: 3px solid var(--primary);
-    }
-</style>
+<link rel="stylesheet" href="{{ asset('css/shared/inventory.css') }}">
 {% endblock %}
 
 {% block content %}
@@ -95,7 +70,7 @@
                                 <tr>
                                     <th>Code</th>
                                     <th>Warehouse Name</th>
-                                    <th>Factory/Company Mapping</th>
+                                    <th>Stores</th>
                                     <th>Location/Address</th>
                                     <th>Status</th>
                                 </tr>
@@ -105,8 +80,8 @@
                                 <tr>
                                     <td class="font-weight-bold text-primary">{{ wh.warehouse_code }}</td>
                                     <td class="font-weight-bold">{{ wh.warehouse_name }}</td>
-                                    <td>{{ wh.factory_name|default('Consolidated') }}</td>
-                                    <td>{{ wh.location|default('Main Campus') }}</td>
+                                    <td>{{ wh.store_names|default('No store yet') }}</td>
+                                    <td>{{ wh.location|default('—') }}</td>
                                     <td>
                                         {% if wh.status == 'active' %}
                                             <span class="badge bg-success rounded-pill">Active</span>
@@ -177,54 +152,70 @@
 
                 <!-- Tab 3: Warehouse Capacity -->
                 <div class="tab-pane fade" id="capacityContent" role="tabpanel">
-                    <h5 class="font-weight-bold mb-4">Storage Volume Capacity Indicators</h5>
+                    <h5 class="font-weight-bold mb-1">Storage Capacity</h5>
+                    <p class="text-muted small mb-4">Stock on hand in each warehouse's stores against the capacity set for it (in stock units).</p>
                     <div class="row g-4">
                         {% for cap in warehouseCapacities %}
                         <div class="col-md-6 col-lg-4">
                             <div class="card border-0 bg-light p-4 rounded h-100">
                                 <h6 class="font-weight-bold mb-1">{{ cap.warehouse_name }}</h6>
                                 <small class="text-muted mb-3 d-block">Code: {{ cap.warehouse_code }}</small>
-                                
                                 <div class="d-flex justify-content-between font-size-14 mb-2">
-                                    <span>Used Volume</span>
-                                    <span class="font-weight-bold">{{ cap.used_volume|number_format }} / {{ cap.max_capacity|number_format }} Items</span>
+                                    <span>In stock</span>
+                                    <span class="font-weight-bold">{{ cap.used_volume|number_format }}{% if cap.max_capacity %} / {{ cap.max_capacity|number_format }}{% endif %} units</span>
                                 </div>
-                                <div class="progress mb-3" style="height: 12px; border-radius: 6px;">
-                                    <div class="progress-bar {% if cap.percentage > 85 %}bg-danger{% elseif cap.percentage > 60 %}bg-warning{% else %}bg-success{% endif %}" role="progressbar" style="width: {{ cap.percentage }}%;" aria-valuenow="{{ cap.percentage }}" aria-valuemin="0" aria-valuemax="100"></div>
+                                {% if cap.percentage is not null %}
+                                <div class="progress mb-2" style="height: 12px; border-radius: 6px;">
+                                    <div class="progress-bar {% if cap.percentage > 85 %}bg-danger{% elseif cap.percentage > 60 %}bg-warning{% else %}bg-success{% endif %}" role="progressbar" style="width: {{ min(cap.percentage, 100) }}%;" aria-valuenow="{{ cap.percentage }}" aria-valuemin="0" aria-valuemax="100"></div>
                                 </div>
-                                <div class="text-end">
-                                    <span class="badge {% if cap.percentage > 85 %}bg-danger-light text-danger{% else %}bg-success-light text-success{% endif %} font-weight-bold">{{ cap.percentage }}% Mapped</span>
-                                </div>
+                                <div class="text-end mb-3"><span class="badge {% if cap.percentage > 85 %}bg-danger{% else %}bg-success{% endif %}">{{ cap.percentage }}% used</span></div>
+                                {% else %}
+                                <p class="small text-muted mb-3">No capacity set.</p>
+                                {% endif %}
+                                <form action="{{ BASE_URL }}/inventory/warehouses/{{ cap.warehouse_id }}/capacity" method="POST" class="input-group input-group-sm mt-auto">
+                                    {{ csrf_field()|raw }}
+                                    <input type="number" step="1" min="1" class="form-control" name="capacity_units" value="{{ cap.max_capacity }}" placeholder="Capacity in units" aria-label="Capacity of {{ cap.warehouse_name }}">
+                                    <button type="submit" class="btn btn-outline-primary">Save</button>
+                                </form>
                             </div>
                         </div>
+                        {% else %}
+                        <p class="text-muted">No warehouses yet.</p>
                         {% endfor %}
                     </div>
                 </div>
 
                 <!-- Tab 4: Warehouse Users -->
                 <div class="tab-pane fade" id="usersContent" role="tabpanel">
-                    <h5 class="font-weight-bold mb-3">Warehouse Personnel Assignments</h5>
+                    <h5 class="font-weight-bold mb-1">Warehouse Access</h5>
+                    <p class="text-muted small mb-3">Only admins can change this. A user with no warehouses ticked may work in all of them. Ticking some limits the user's receipts, issues, transfers, adjustments and requisitions to those warehouses (admins are never limited).</p>
                     <table class="table align-middle">
                         <thead>
                             <tr>
                                 <th>Name</th>
                                 <th>Email</th>
                                 <th>Role</th>
-                                <th>Allowed Warehouses</th>
-                                <th class="text-center">Action</th>
+                                <th>Warehouses</th>
                             </tr>
                         </thead>
                         <tbody>
                             {% for user in users %}
                             <tr>
                                 <td class="font-weight-bold">{{ user.name }}</td>
-                                <td>{{ user.email }}</td>
+                                <td>{{ user.email ?: '-' }}</td>
                                 <td><span class="badge bg-primary rounded-pill">{{ user.role }}</span></td>
                                 <td>
-                                    <span class="badge bg-secondary">All Warehouses</span>
-                                </td>
-                                <td class="text-center">
-                                    <button class="btn btn-sm btn-outline-primary rounded-pill px-3">Modify Access</button>
+                                    <form action="{{ BASE_URL }}/inventory/warehouses/users/{{ user.id }}" method="POST" class="d-flex flex-wrap gap-2 align-items-center">
+                                        {{ csrf_field()|raw }}
+                                        {% for wh in warehouses %}
+                                        <label class="form-check form-check-inline mb-0">
+                                            <input class="form-check-input" type="checkbox" name="warehouse_ids[]" value="{{ wh.warehouse_id }}" {% if wh.warehouse_id in user.warehouse_ids %}checked{% endif %}>
+                                            <span class="form-check-label small">{{ wh.warehouse_code }}</span>
+                                        </label>
+                                        {% endfor %}
+                                        {% if user.warehouse_ids is empty %}<span class="badge bg-secondary">All warehouses</span>{% endif %}
+                                        <button type="submit" class="btn btn-sm btn-outline-primary rounded-pill px-3">Save</button>
+                                    </form>
                                 </td>
                             </tr>
                             {% endfor %}
@@ -267,6 +258,10 @@
                     <div class="mb-3">
                         <label class="form-label font-weight-bold">Address/Location</label>
                         <input type="text" class="form-control" name="location" placeholder="Building B, Floor 1">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label font-weight-bold">Storage Capacity (units, optional)</label>
+                        <input type="number" step="1" min="1" class="form-control" name="capacity_units" placeholder="e.g. 50000">
                     </div>
                 </div>
                 <div class="modal-footer border-0">
@@ -343,4 +338,8 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('js/shared/tab-from-hash.js') }}"></script>
 {% endblock %}

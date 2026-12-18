@@ -21,6 +21,7 @@ class SizeRangeController extends BaseController
 
     public function index(): void
     {
+        $this->requirePermission('view_size_ranges');
         $this->requireAuth();
 
         $filters = [
@@ -29,7 +30,7 @@ class SizeRangeController extends BaseController
             'direction' => $this->request->get('direction', ''),
         ];
 
-        $this->view('master_library/size-ranges/index', [
+        $this->view('master_library/size_ranges/index', [
             'ranges' => $this->service->listRanges($filters),
             'filters' => $filters,
             'dropdowns' => $this->service->getDropdownData(),
@@ -38,12 +39,14 @@ class SizeRangeController extends BaseController
     
     public function create(): void
     {
+        $this->requirePermission('create_size_ranges');
         $this->requireAuth();
-        $this->view('master_library/size-ranges/create');
+        $this->view('master_library/size_ranges/create');
     }
 
     public function store(): void
     {
+        $this->requirePermission('create_size_ranges');
         $this->verifyCsrf();
         $this->requireAuth();
 
@@ -55,7 +58,7 @@ class SizeRangeController extends BaseController
         ], $data);
 
         if ($errors) {
-            $_SESSION['error_message'] = implode(', ', $errors);
+            $_SESSION['error_message'] = implode(', ', array_merge(...array_values($errors)));
             $this->redirect('master_library/size-ranges/create');
             return;
         }
@@ -74,13 +77,14 @@ class SizeRangeController extends BaseController
             $_SESSION['success_message'] = "Size range created successfully";
             $this->redirect('master_library/size-ranges');
         } catch (\Throwable $e) {
-            $_SESSION['error_message'] = $e->getMessage();
+            $_SESSION['error_message'] = $this->dbErrorMessage($e);
             $this->redirect('master_library/size-ranges/create');
         }
     }
     
     public function edit(int $rangeId): void
     {
+        $this->requirePermission('edit_size_ranges');
         $this->requireAuth();
         
         $range = $this->service->getRange($rangeId);
@@ -90,13 +94,14 @@ class SizeRangeController extends BaseController
             return;
         }
         
-        $this->view('master_library/size-ranges/edit', [
+        $this->view('master_library/size_ranges/edit', [
             'range' => $range
         ]);
     }
 
     public function update(int $rangeId): void
     {
+        $this->requirePermission('edit_size_ranges');
         $this->verifyCsrf();
         $this->requireAuth();
 
@@ -108,7 +113,7 @@ class SizeRangeController extends BaseController
         ], $data);
 
         if ($errors) {
-            $_SESSION['error_message'] = implode(', ', $errors);
+            $_SESSION['error_message'] = implode(', ', array_merge(...array_values($errors)));
             $this->redirect("master_library/size-ranges/edit/$rangeId");
             return;
         }
@@ -134,8 +139,12 @@ class SizeRangeController extends BaseController
 
     public function destroy(int $rangeId): void
     {
+        $this->requirePermission('delete_size_ranges');
         $this->verifyCsrf();
         $this->requireAuth();
+        if ($this->refuseDeleteInUse(['production orders' => ['production_orders', 'size_range_id']], $rangeId, 'master_library/size-ranges')) {
+            return;
+        }
 
         if ($this->service->deleteRange($rangeId)) {
             $_SESSION['success_message'] = "Size range deleted successfully";

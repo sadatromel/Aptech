@@ -24,7 +24,6 @@ class SamplePlanningController extends BaseController
     public function index(): void
     {
         $this->requireAuth();
-        $this->requireRole('merchandising_manager');
         
         $styleId = $this->request->get('style_id');
         $filters = ['style_id' => $styleId];

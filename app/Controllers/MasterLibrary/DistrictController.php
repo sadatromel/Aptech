@@ -23,6 +23,7 @@ class DistrictController extends BaseController
 
     public function index(): void
     {
+        $this->requirePermission('view_districts');
         $districts = $this->districtModel->getAllWithCountry(); 
 
         $flash_success = null;
@@ -40,6 +41,7 @@ class DistrictController extends BaseController
 
     public function create(): void
     {
+        $this->requirePermission('create_districts');
         $this->view('master_library/district/create', [
             'countries' => $this->countryModel->all(),
             'BASE_URL' => defined('BASE_URL') ? BASE_URL : ''
@@ -48,6 +50,7 @@ class DistrictController extends BaseController
 
     public function store(): void
     {
+        $this->requirePermission('create_districts');
         $this->verifyCsrf();
         $data = $this->request->all();
         $this->districtModel->create($data);
@@ -57,6 +60,7 @@ class DistrictController extends BaseController
 
     public function edit(int $id): void
     {
+        $this->requirePermission('edit_districts');
         $district = $this->districtModel->find($id);
         $this->view('master_library/district/edit', [
             'district' => $district,
@@ -67,6 +71,7 @@ class DistrictController extends BaseController
 
     public function update(int $id): void
     {
+        $this->requirePermission('edit_districts');
         $this->verifyCsrf();
         $data = $this->request->all();
         $this->districtModel->update($id, $data);
@@ -76,7 +81,14 @@ class DistrictController extends BaseController
 
     public function destroy(int $id): void
     {
+        $this->requirePermission('delete_districts');
         $this->verifyCsrf();
+        if ($this->refuseDeleteInUse([
+            // its sub-districts would be deleted with it (ON DELETE CASCADE)
+            'sub-districts' => ['sub_districts', 'district_id'],
+        ], $id, 'master_library/districts')) {
+            return;
+        }
         $this->districtModel->delete($id);
         $_SESSION['flash_success'] = 'District deleted successfully.';
         $this->redirect((defined('BASE_URL') ? BASE_URL : '') . '/master_library/districts');

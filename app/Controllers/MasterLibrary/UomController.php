@@ -121,6 +121,11 @@ class UomController extends BaseController
         
         // For deleting, we can either receive the ID as an argument or from $_POST['id']
         $targetId = (int)($id ?? $_POST['id'] ?? 0);
+        // Items name their unit by code (items.unit_of_measure)
+        $uom = $targetId > 0 ? $this->model->find($targetId) : null;
+        if ($this->refuseDeleteInUse(['items' => ['items', 'unit_of_measure']], $uom['uom_code'] ?? null, 'master_library/uoms')) {
+            return;
+        }
         
         if ($targetId > 0) {
             $this->model->delete($targetId);

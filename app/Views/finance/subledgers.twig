@@ -48,11 +48,10 @@
         <!-- ACCOUNTS RECEIVABLE (CUSTOMER) -->
         <div class="tab-pane fade show active" id="receivable-pane" role="tabpanel">
             <div class="row g-4">
-                <!-- AR Outstanding list -->
                 <div class="col-lg-8">
                     <div class="card border-0 shadow-sm p-4">
                         <div class="d-flex justify-content-between align-items-center mb-3">
-                            <h5 class="mb-0 font-weight-bold">Outstanding Customer Receivables</h5>
+                            <h5 class="mb-0 font-weight-bold">Customer Receivables</h5>
                             <button class="btn btn-primary btn-sm rounded-pill" data-bs-toggle="modal" data-bs-target="#invoiceModal">
                                 <i class="fas fa-plus me-1"></i> New Sales Invoice
                             </button>
@@ -63,33 +62,37 @@
                                     <tr class="text-muted font-size-12">
                                         <th>Invoice #</th>
                                         <th>Customer</th>
-                                        <th>Bill Date</th>
-                                        <th>Due Date</th>
-                                        <th class="text-end">Total Amount</th>
-                                        <th class="text-end">Paid</th>
+                                        <th>Date</th>
+                                        <th>Due</th>
+                                        <th class="text-end">Total</th>
+                                        <th class="text-end">Received</th>
                                         <th class="text-end">Due Balance</th>
                                         <th>Status</th>
+                                        <th></th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {% for r in receivables %}
+                                    {% set overdue = r.due_amount > 0 and r.due_date and r.due_date < today %}
                                     <tr>
                                         <td class="font-weight-bold text-primary">{{ r.invoice_number }}</td>
-                                        <td>
-                                            <span class="font-weight-bold">{{ r.buyer_name }}</span><br>
-                                            <small class="text-muted">{{ r.buyer_code }}</small>
-                                        </td>
-                                        <td>{{ r.invoice_date }}</td>
-                                        <td>{{ r.due_date }}</td>
-                                        <td class="text-end font-weight-bold text-dark">${{ r.amount|number_format(2) }}</td>
-                                        <td class="text-end font-weight-bold text-success">${{ r.paid_amount|number_format(2) }}</td>
-                                        <td class="text-end font-weight-bold text-danger">${{ r.due_amount|number_format(2) }}</td>
-                                        <td>
-                                            <span class="badge {% if r.status == 'paid' %}bg-success{% elseif r.status == 'partial' %}bg-warning text-dark{% else %}bg-danger{% endif %}">
-                                                {{ r.status|upper }}
-                                            </span>
+                                        <td><span class="font-weight-bold">{{ r.buyer_name }}</span><br><small class="text-muted">{{ r.buyer_code }}</small></td>
+                                        <td>{{ r.invoice_date ? r.invoice_date|date('d-M-Y') : '-' }}</td>
+                                        <td class="{{ overdue ? 'text-danger fw-bold' }}">{{ r.due_date ? r.due_date|date('d-M-Y') : '-' }}</td>
+                                        <td class="text-end font-weight-bold text-dark">{{ r.total_amount|number_format(2) }}</td>
+                                        <td class="text-end text-success">{{ r.paid_amount|number_format(2) }}</td>
+                                        <td class="text-end font-weight-bold text-danger">{{ r.due_amount|number_format(2) }}</td>
+                                        <td><span class="badge {% if r.status == 'paid' %}bg-success{% elseif r.status == 'partial' %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ overdue ? 'OVERDUE' : r.status|upper }}</span></td>
+                                        <td class="text-end">
+                                            {% if r.due_amount > 0 %}
+                                            <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#settleModal"
+                                                data-action="{{ BASE_URL }}/finance/subledgers/receivable/{{ r.receivable_id }}/receive"
+                                                data-title="Receive payment: {{ r.invoice_number }}" data-outstanding="{{ r.due_amount }}" data-label="Received into">Receive</button>
+                                            {% endif %}
                                         </td>
                                     </tr>
+                                    {% else %}
+                                    <tr><td colspan="9" class="text-center text-muted py-4">No sales invoices recorded yet.</td></tr>
                                     {% endfor %}
                                 </tbody>
                             </table>
@@ -97,21 +100,25 @@
                     </div>
                 </div>
 
-                <!-- Customer Statement Generator -->
                 <div class="col-lg-4">
                     <div class="card border-0 shadow-sm p-4">
                         <h5 class="mb-3 font-weight-bold"><i class="fas fa-print me-1 text-primary"></i>Customer Statement</h5>
-                        <p class="text-muted font-size-13">Generate buyer-wise outstanding ledgers, collections registers and aging schedules.</p>
-                        <form onsubmit="alert('Generating buyer statement...'); return false;">
+                        <p class="text-muted font-size-13">A buyer's invoices, receipts and aging of what is due, ready to print or save as PDF.</p>
+                        <form action="{{ BASE_URL }}/finance/subledgers/statement" method="GET" target="_blank">
+                            <input type="hidden" name="type" value="buyer">
                             <div class="mb-3">
-                                <label class="form-label font-weight-bold">Select Customer</label>
-                                <select class="form-select" required>
+                                <label class="form-label font-weight-bold">Customer</label>
+                                <select class="form-select" name="id" required>
                                     {% for buyer in buyers %}
                                     <option value="{{ buyer.buyer_id }}">{{ buyer.buyer_name }}</option>
                                     {% endfor %}
                                 </select>
                             </div>
-                            <button type="submit" class="btn btn-outline-primary w-100 rounded-pill"><i class="fas fa-file-pdf me-1"></i>Generate PDF Statement</button>
+                            <div class="mb-3">
+                                <label class="form-label font-weight-bold">As of</label>
+                                <input type="date" class="form-control" name="as_of" value="{{ today }}">
+                            </div>
+                            <button type="submit" class="btn btn-outline-primary w-100 rounded-pill" {% if buyers is empty %}disabled{% endif %}><i class="fas fa-file-alt me-1"></i>Open Statement</button>
                         </form>
                     </div>
                 </div>
@@ -121,11 +128,10 @@
         <!-- ACCOUNTS PAYABLE (SUPPLIER) -->
         <div class="tab-pane fade" id="payable-pane" role="tabpanel">
             <div class="row g-4">
-                <!-- AP Outstanding list -->
                 <div class="col-lg-8">
                     <div class="card border-0 shadow-sm p-4">
                         <div class="d-flex justify-content-between align-items-center mb-3">
-                            <h5 class="mb-0 font-weight-bold">Outstanding Supplier Payables</h5>
+                            <h5 class="mb-0 font-weight-bold">Supplier Payables</h5>
                             <button class="btn btn-primary btn-sm rounded-pill" data-bs-toggle="modal" data-bs-target="#billModal">
                                 <i class="fas fa-plus me-1"></i> New Supplier Bill
                             </button>
@@ -135,34 +141,41 @@
                                 <thead>
                                     <tr class="text-muted font-size-12">
                                         <th>Bill #</th>
-                                        <th>Supplier Name</th>
-                                        <th>Bill Date</th>
-                                        <th>Due Date</th>
+                                        <th>Supplier</th>
+                                        <th>Date</th>
+                                        <th>Due</th>
                                         <th class="text-end">Bill Amount</th>
-                                        <th class="text-end">Paid Amount</th>
+                                        <th class="text-end">Paid</th>
                                         <th class="text-end">Due Balance</th>
                                         <th>Status</th>
+                                        <th></th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {% for p in payables %}
+                                    {% set overdue = p.due_amount > 0 and p.due_date and p.due_date < today %}
                                     <tr>
                                         <td class="font-weight-bold text-primary">{{ p.bill_number }}</td>
-                                        <td>
-                                            <span class="font-weight-bold">{{ p.vendor_name }}</span><br>
-                                            <small class="text-muted">{{ p.vendor_code }}</small>
-                                        </td>
-                                        <td>{{ p.bill_date }}</td>
-                                        <td>{{ p.due_date }}</td>
-                                        <td class="text-end font-weight-bold text-dark">${{ p.total_amount|number_format(2) }}</td>
-                                        <td class="text-end font-weight-bold text-success">${{ p.paid_amount|number_format(2) }}</td>
-                                        <td class="text-end font-weight-bold text-danger">${{ p.due_amount|number_format(2) }}</td>
-                                        <td>
-                                            <span class="badge {% if p.status == 'paid' %}bg-success{% elseif p.status == 'partial' %}bg-warning text-dark{% else %}bg-danger{% endif %}">
-                                                {{ p.status|upper }}
-                                            </span>
+                                        <td><span class="font-weight-bold">{{ p.vendor_name }}</span><br><small class="text-muted">{{ p.vendor_code }}</small></td>
+                                        <td>{{ p.bill_date ? p.bill_date|date('d-M-Y') : '-' }}</td>
+                                        <td class="{{ overdue ? 'text-danger fw-bold' }}">{{ p.due_date ? p.due_date|date('d-M-Y') : '-' }}</td>
+                                        <td class="text-end font-weight-bold text-dark">{{ p.total_amount|number_format(2) }}</td>
+                                        <td class="text-end text-success">{{ p.paid_amount|number_format(2) }}</td>
+                                        {% set fx = fxBills[p.payable_id] ?? null %}
+                                        <td class="text-end font-weight-bold text-danger">{{ p.due_amount|number_format(2) }}{% if fx %}<div class="small fw-normal text-muted">{{ fx.currency }} {{ fx.outstanding|number_format(2) }} on {{ fx.lc_number }}</div>{% endif %}</td>
+                                        <td><span class="badge {% if p.status == 'paid' %}bg-success{% elseif p.status == 'partial' %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ overdue ? 'OVERDUE' : p.status|upper }}</span></td>
+                                        <td class="text-end">
+                                            {% if p.due_amount > 0 and fx %}
+                                            <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#fxPay{{ p.payable_id }}">Pay in {{ fx.currency }}</button>
+                                            {% elseif p.due_amount > 0 %}
+                                            <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#settleModal"
+                                                data-action="{{ BASE_URL }}/finance/subledgers/payable/{{ p.payable_id }}/pay"
+                                                data-title="Pay supplier: {{ p.bill_number }}" data-outstanding="{{ p.due_amount }}" data-label="Paid from">Pay</button>
+                                            {% endif %}
                                         </td>
                                     </tr>
+                                    {% else %}
+                                    <tr><td colspan="9" class="text-center text-muted py-4">No supplier bills recorded yet.</td></tr>
                                     {% endfor %}
                                 </tbody>
                             </table>
@@ -170,21 +183,25 @@
                     </div>
                 </div>
 
-                <!-- Supplier Statement Generator -->
                 <div class="col-lg-4">
                     <div class="card border-0 shadow-sm p-4">
                         <h5 class="mb-3 font-weight-bold"><i class="fas fa-print me-1 text-primary"></i>Supplier Statement</h5>
-                        <p class="text-muted font-size-13">Generate supplier aging schedules, ledger balances and payment summaries.</p>
-                        <form onsubmit="alert('Generating supplier statement...'); return false;">
+                        <p class="text-muted font-size-13">A supplier's bills, payments and aging of what is due, ready to print or save as PDF.</p>
+                        <form action="{{ BASE_URL }}/finance/subledgers/statement" method="GET" target="_blank">
+                            <input type="hidden" name="type" value="vendor">
                             <div class="mb-3">
-                                <label class="form-label font-weight-bold">Select Supplier</label>
-                                <select class="form-select" required>
+                                <label class="form-label font-weight-bold">Supplier</label>
+                                <select class="form-select" name="id" required>
                                     {% for vendor in vendors %}
                                     <option value="{{ vendor.vendor_id }}">{{ vendor.vendor_name }}</option>
                                     {% endfor %}
                                 </select>
                             </div>
-                            <button type="submit" class="btn btn-outline-primary w-100 rounded-pill"><i class="fas fa-file-pdf me-1"></i>Generate PDF Statement</button>
+                            <div class="mb-3">
+                                <label class="form-label font-weight-bold">As of</label>
+                                <input type="date" class="form-control" name="as_of" value="{{ today }}">
+                            </div>
+                            <button type="submit" class="btn btn-outline-primary w-100 rounded-pill" {% if vendors is empty %}disabled{% endif %}><i class="fas fa-file-alt me-1"></i>Open Statement</button>
                         </form>
                     </div>
                 </div>
@@ -194,11 +211,10 @@
         <!-- COST & PROFIT CENTERS -->
         <div class="tab-pane fade" id="centers-pane" role="tabpanel">
             <div class="row g-4">
-                <!-- Cost Centers -->
-                <div class="col-lg-6">
+                <div class="col-lg-7">
                     <div class="card border-0 shadow-sm p-4 h-100">
                         <div class="d-flex justify-content-between align-items-center mb-3">
-                            <h5 class="mb-0 font-weight-bold">Cost Center Masters</h5>
+                            <h5 class="mb-0 font-weight-bold">Cost Centers</h5>
                             <button class="btn btn-outline-primary btn-sm rounded-pill" data-bs-toggle="modal" data-bs-target="#costCenterModal">
                                 <i class="fas fa-plus me-1"></i> Add Cost Center
                             </button>
@@ -208,8 +224,8 @@
                                 <thead>
                                     <tr class="text-muted">
                                         <th>Code</th>
-                                        <th>Cost Center Name</th>
-                                        <th>Status</th>
+                                        <th>Cost Center</th>
+                                        <th>Profit Center & Status</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -217,8 +233,25 @@
                                     <tr>
                                         <td class="font-weight-bold text-primary">{{ cc.cost_center_code }}</td>
                                         <td>{{ cc.cost_center_name }}</td>
-                                        <td><span class="badge bg-success">ACTIVE</span></td>
+                                        <td>
+                                            <form action="{{ BASE_URL }}/finance/subledgers/cost-center/{{ cc.cost_center_id }}" method="POST" class="d-flex gap-1">
+                                                {{ csrf_field() | raw }}
+                                                <select name="profit_center_id" class="form-select form-select-sm" aria-label="Profit center">
+                                                    <option value="">None</option>
+                                                    {% for pc in profitCenters %}
+                                                    <option value="{{ pc.profit_center_id }}" {% if pc.profit_center_id == cc.profit_center_id %}selected{% endif %}>{{ pc.profit_center_code }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                                <select name="status" class="form-select form-select-sm" style="width: 7rem" aria-label="Status">
+                                                    <option value="active" {% if cc.status == 'active' %}selected{% endif %}>Active</option>
+                                                    <option value="inactive" {% if cc.status == 'inactive' %}selected{% endif %}>Inactive</option>
+                                                </select>
+                                                <button type="submit" class="btn btn-sm btn-outline-primary" title="Save"><i class="fas fa-save"></i></button>
+                                            </form>
+                                        </td>
                                     </tr>
+                                    {% else %}
+                                    <tr><td colspan="3" class="text-center text-muted py-3">No cost centers yet.</td></tr>
                                     {% endfor %}
                                 </tbody>
                             </table>
@@ -226,26 +259,38 @@
                     </div>
                 </div>
 
-                <!-- Profit Centers -->
-                <div class="col-lg-6">
+                <div class="col-lg-5">
                     <div class="card border-0 shadow-sm p-4 h-100">
-                        <h5 class="mb-4 font-weight-bold">Profit Centers (Company Divisions)</h5>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <h5 class="mb-0 font-weight-bold">Profit Centers</h5>
+                            <button class="btn btn-outline-success btn-sm rounded-pill" data-bs-toggle="modal" data-bs-target="#profitCenterModal">
+                                <i class="fas fa-plus me-1"></i> Add Profit Center
+                            </button>
+                        </div>
+                        <p class="text-muted font-size-13 mb-3">{{ profitPeriod }} results from vouchers posted with one of the profit center's cost centers.</p>
                         <div class="table-responsive">
                             <table class="table table-sm align-middle">
                                 <thead>
                                     <tr class="text-muted">
                                         <th>Code</th>
-                                        <th>Profit Center Name</th>
-                                        <th>Status</th>
+                                        <th>Profit Center</th>
+                                        <th class="text-end">Income</th>
+                                        <th class="text-end">Expense</th>
+                                        <th class="text-end">Result</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {% for pc in profitCenters %}
+                                    {% set net = pc.income - pc.expense %}
                                     <tr>
                                         <td class="font-weight-bold text-success">{{ pc.profit_center_code }}</td>
-                                        <td>{{ pc.profit_center_name }}</td>
-                                        <td><span class="badge bg-success">ACTIVE</span></td>
+                                        <td>{{ pc.profit_center_name }}<div class="small text-muted">{{ pc.cost_center_count }} cost center(s)</div></td>
+                                        <td class="text-end">{{ pc.income|number_format(2) }}</td>
+                                        <td class="text-end">{{ pc.expense|number_format(2) }}</td>
+                                        <td class="text-end fw-bold {{ net < 0 ? 'text-danger' : 'text-success' }}">{{ net|number_format(2) }}</td>
                                     </tr>
+                                    {% else %}
+                                    <tr><td colspan="5" class="text-center text-muted py-3">No profit centers yet.</td></tr>
                                     {% endfor %}
                                 </tbody>
                             </table>
@@ -268,12 +313,13 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
+                    <p class="small text-muted">Posted as a Journal voucher: Dr Accounts Receivable, Cr the revenue account.</p>
                     <div class="mb-3">
                         <label class="form-label font-weight-bold">Invoice Number</label>
-                        <input type="text" class="form-control" name="invoice_number" placeholder="e.g. INV-2026-904" required>
+                        <input type="text" class="form-control" name="invoice_number" maxlength="50" placeholder="e.g. INV-2026-904" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label font-weight-bold">Select Customer</label>
+                        <label class="form-label font-weight-bold">Customer</label>
                         <select class="form-select" name="buyer_id" required>
                             <option value="">-- Choose Buyer --</option>
                             {% for b in buyers %}
@@ -281,9 +327,25 @@
                             {% endfor %}
                         </select>
                     </div>
+                    <div class="row g-2">
+                        <div class="col-6 mb-3"><label class="form-label font-weight-bold">Invoice Date</label><input type="date" class="form-control" name="invoice_date" value="{{ today }}" required></div>
+                        <div class="col-6 mb-3"><label class="form-label font-weight-bold">Due Date</label><input type="date" class="form-control" name="due_date" value="{{ today|date_modify('+30 days')|date('Y-m-d') }}" required></div>
+                    </div>
                     <div class="mb-3">
-                        <label class="form-label font-weight-bold">Amount ($)</label>
-                        <input type="number" step="0.01" class="form-control" name="amount" required>
+                        <label class="form-label font-weight-bold">Revenue Account</label>
+                        <select class="form-select" name="revenue_account_id" required>
+                            {% for acc in revenueAccounts %}
+                            <option value="{{ acc.account_id }}">{{ acc.account_code }} {{ acc.account_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label font-weight-bold">Amount</label>
+                        <input type="number" step="0.01" min="0.01" class="form-control" name="amount" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label font-weight-bold">Description</label>
+                        <input type="text" class="form-control" name="description">
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -306,12 +368,13 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
+                    <p class="small text-muted">Posted as a Journal voucher: Dr the expense or stock account, Cr Accounts Payable.</p>
                     <div class="mb-3">
                         <label class="form-label font-weight-bold">Bill Reference Number</label>
-                        <input type="text" class="form-control" name="bill_number" placeholder="e.g. BIL-YRN-0049" required>
+                        <input type="text" class="form-control" name="bill_number" maxlength="50" placeholder="e.g. BIL-YRN-0049" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label font-weight-bold">Select Supplier</label>
+                        <label class="form-label font-weight-bold">Supplier</label>
                         <select class="form-select" name="vendor_id" required>
                             <option value="">-- Choose Vendor --</option>
                             {% for v in vendors %}
@@ -319,14 +382,98 @@
                             {% endfor %}
                         </select>
                     </div>
+                    <div class="row g-2">
+                        <div class="col-6 mb-3"><label class="form-label font-weight-bold">Bill Date</label><input type="date" class="form-control" name="bill_date" value="{{ today }}" required></div>
+                        <div class="col-6 mb-3"><label class="form-label font-weight-bold">Due Date</label><input type="date" class="form-control" name="due_date" value="{{ today|date_modify('+30 days')|date('Y-m-d') }}" required></div>
+                    </div>
                     <div class="mb-3">
-                        <label class="form-label font-weight-bold">Amount ($)</label>
-                        <input type="number" step="0.01" class="form-control" name="amount" required>
+                        <label class="form-label font-weight-bold">Charged To</label>
+                        <select class="form-select" name="expense_account_id" required>
+                            {% for acc in billAccounts %}
+                            <option value="{{ acc.account_id }}">{{ acc.account_code }} {{ acc.account_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label font-weight-bold">Amount</label>
+                        <input type="number" step="0.01" min="0.01" class="form-control" name="amount" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label font-weight-bold">Notes</label>
+                        <input type="text" class="form-control" name="notes">
                     </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-primary rounded-pill px-4">Register Bill</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Receive / Pay against an invoice or bill -->
+{# Back-to-back bills in another currency: paid in that currency at the bank's rate #}
+{% for pid, fx in fxBills|filter(fx => fx.outstanding > 0) %}
+<div class="modal fade" id="fxPay{{ pid }}" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ BASE_URL }}/finance/subledgers/payable/{{ pid }}/pay" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title font-weight-bold">Pay {{ fx.bill_no }} ({{ fx.currency }})</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="small text-muted mb-3">Back-to-back L/C {{ fx.lc_number }}: {{ fx.currency }} {{ fx.outstanding|number_format(2) }} outstanding, accepted at {{ fx.rate + 0 }}. The difference from that rate posts to 4400 Exchange Gain / Loss.</p>
+                <div class="row g-2">
+                    <div class="col-6"><label class="form-label small">Amount ({{ fx.currency }})</label><input type="number" step="0.01" min="0.01" max="{{ fx.outstanding|number_format(2, '.', '') }}" name="fx_amount" class="form-control" value="{{ fx.outstanding|number_format(2, '.', '') }}" required></div>
+                    <div class="col-6"><label class="form-label small">Bank's rate: 1 {{ fx.currency }} = ? {{ baseCurrency }}</label><input type="number" step="0.000001" min="0.000001" name="rate" class="form-control" value="{{ fx.table_rate }}" required></div>
+                    <div class="col-6"><label class="form-label small">Date</label><input type="date" name="payment_date" class="form-control" value="{{ today }}" min="{{ fx.acceptance_date }}" required></div>
+                    <div class="col-6"><label class="form-label small">Paid from</label>
+                        <select class="form-select" name="bank_account_id" required>
+                            {% for acc in cashBankAccounts %}<option value="{{ acc.account_id }}" {% if 'Main Operating' in acc.account_name %}selected{% endif %}>{{ acc.account_name }}</option>{% endfor %}
+                        </select></div>
+                    <div class="col-12"><label class="form-label small">Reference (TT no.)</label><input type="text" name="reference" class="form-control" maxlength="50"></div>
+                </div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-danger">Record payment</button></div>
+        </form>
+    </div>
+</div>
+{% endfor %}
+
+<div class="modal fade" id="settleModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="POST" id="settleForm">
+            {{ csrf_field() | raw }}
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold" id="settleTitle">Payment</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-3">Outstanding: <strong id="settleOutstanding"></strong></p>
+                    <div class="mb-3">
+                        <label class="form-label font-weight-bold">Amount</label>
+                        <input type="number" step="0.01" min="0.01" class="form-control" name="amount" id="settleAmount" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label font-weight-bold">Date</label>
+                        <input type="date" class="form-control" name="payment_date" value="{{ today }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label font-weight-bold" id="settleAccountLabel">Account</label>
+                        <select class="form-select" name="bank_account_id" required>
+                            {% for acc in cashBankAccounts %}
+                            <option value="{{ acc.account_id }}" {% if 'Main Operating' in acc.account_name %}selected{% endif %}>{{ acc.account_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label font-weight-bold">Reference (cheque / TT no.)</label>
+                        <input type="text" class="form-control" name="reference" maxlength="50">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4">Post</button>
                 </div>
             </div>
         </form>
@@ -340,25 +487,68 @@
             {{ csrf_field() | raw }}
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title font-weight-bold">Create Cost Center Master</h5>
+                    <h5 class="modal-title font-weight-bold">Create Cost Center</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label font-weight-bold">Cost Center Code</label>
-                        <input type="text" class="form-control" name="cost_center_code" placeholder="e.g. CC-SEW-01" required>
+                        <input type="text" class="form-control" name="cost_center_code" placeholder="e.g. CC-SEW-01" maxlength="20" required>
                     </div>
                     <div class="mb-3">
                         <label class="form-label font-weight-bold">Cost Center Name</label>
-                        <input type="text" class="form-control" name="cost_center_name" placeholder="e.g. Sewing Machine Overhead" required>
+                        <input type="text" class="form-control" name="cost_center_name" placeholder="e.g. Sewing Machine Overhead" maxlength="100" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label font-weight-bold">Profit Center</label>
+                        <select class="form-select" name="profit_center_id">
+                            <option value="">None</option>
+                            {% for pc in profitCenters %}
+                            <option value="{{ pc.profit_center_id }}">{{ pc.profit_center_code }} {{ pc.profit_center_name }}</option>
+                            {% endfor %}
+                        </select>
                     </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-4">Create Center</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4">Create Cost Center</button>
                 </div>
             </div>
         </form>
     </div>
 </div>
+
+<!-- Modal: New Profit Center -->
+<div class="modal fade" id="profitCenterModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form action="{{ BASE_URL }}/finance/subledgers/profit-center" method="POST">
+            {{ csrf_field() | raw }}
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold">Create Profit Center</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label font-weight-bold">Profit Center Code</label>
+                        <input type="text" class="form-control" name="profit_center_code" placeholder="e.g. PC-WOVEN" maxlength="20" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label font-weight-bold">Profit Center Name</label>
+                        <input type="text" class="form-control" name="profit_center_name" placeholder="e.g. Woven Division" maxlength="100" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success rounded-pill px-4">Create Profit Center</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('js/pages/finance/subledgers.js') }}"></script>
+<script src="{{ asset('js/shared/tab-from-hash.js') }}"></script>
 {% endblock %}

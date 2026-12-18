@@ -18,7 +18,7 @@ class MaintenanceSchedule extends Model
         'scheduled_date',
         'cost',
         'status',
-        'notes',
+        'completed_date',
         'created_by',
         'created_at',
         'updated_at'
@@ -95,9 +95,13 @@ class MaintenanceSchedule extends Model
      */
     public function updateStatus(int $maintenanceId, string $newStatus): bool
     {
-        $sql = "UPDATE {$this->table} SET status = ?, updated_at = NOW() WHERE {$this->primaryKey} = ?";
+        // Completing records the day; any other status clears it
+        $sql = "UPDATE {$this->table}
+                   SET status = ?, completed_date = IF(? = 'completed', CURDATE(), NULL), updated_at = NOW()
+                 WHERE {$this->primaryKey} = ?";
         $stmt = $this->db->prepare($sql);
-        return $stmt->execute([$newStatus, $maintenanceId]);
+        $stmt->execute([$newStatus, $newStatus, $maintenanceId]);
+        return $stmt->rowCount() > 0;
     }
 
     /**

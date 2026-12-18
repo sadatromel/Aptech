@@ -8,7 +8,28 @@
         <div>
              <a href="{{ BASE_URL }}/commercial/quotations" class="btn btn-secondary">Back</a>
              <a href="#" class="btn btn-primary" onclick="window.print()">Print</a>
+             {% if quotation.status == 'draft' and canEdit('commercial', 'edit_quotations') %}<a href="{{ BASE_URL }}/commercial/quotations/{{ quotation.quotation_id }}/edit" class="btn btn-outline-primary">Edit</a>{% endif %}
         </div>
+    </div>
+
+    {# Workflow: draft -> sent -> accepted / rejected; an accepted quotation becomes a sales order #}
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <span class="badge {{ {draft: 'bg-secondary', sent: 'bg-info text-dark', accepted: 'bg-success', rejected: 'bg-danger'}[quotation.status]|default('bg-secondary') }} fs-6">{{ quotation.status|capitalize }}</span>
+        {% if mayEdit %}
+            {% set moves = {draft: [['send', 'Mark as sent', 'btn-outline-primary']], sent: [['accept', 'Customer accepted', 'btn-outline-success'], ['reject', 'Customer rejected', 'btn-outline-danger']], accepted: (salesOrder ? [] : [['reject', 'Customer rejected', 'btn-outline-danger']]), rejected: [['reopen', 'Reopen as draft', 'btn-outline-secondary']]}[quotation.status]|default([]) %}
+            {% for m in moves %}
+            <form method="POST" action="{{ BASE_URL }}/commercial/quotations/{{ quotation.quotation_id }}/status" class="d-inline" data-confirm="{{ m[1] }}: {{ quotation.quotation_no }}?">
+                {{ csrf_field() | raw }}
+                <input type="hidden" name="status_action" value="{{ m[0] }}">
+                <button class="btn btn-sm {{ m[2] }}">{{ m[1] }}</button>
+            </form>
+            {% endfor %}
+        {% endif %}
+        {% if salesOrder %}
+            <span class="ms-2">On sales order <a href="{{ BASE_URL }}/commercial/sales-orders/{{ salesOrder.so_id }}">{{ salesOrder.so_no }}</a> ({{ salesOrder.status|replace({'_': ' '}) }})</span>
+        {% elseif quotation.status == 'accepted' and mayOrder %}
+            <a href="{{ BASE_URL }}/commercial/sales-orders/create?quotation_id={{ quotation.quotation_id }}" class="btn btn-sm btn-success"><i class="fas fa-file-contract me-1"></i>Make sales order</a>
+        {% endif %}
     </div>
 
     <div class="card mb-4">
@@ -25,7 +46,7 @@
                 <div class="col-md-6 text-end">
                     <p>
                         <strong>Date:</strong> {{ quotation.quotation_date|date('Y-m-d') }}<br>
-                        <strong>Valid Until:</strong> {{ quotation.valid_date ? quotation.valid_date|date('Y-m-d') : 'N/A' }}<br>
+                        <strong>Valid Until:</strong> {{ quotation.valid_until ? quotation.valid_until|date('Y-m-d') : 'N/A' }}<br>
                         <strong>Status:</strong> {{ quotation.status|capitalize }}
                     </p>
                 </div>
@@ -74,4 +95,8 @@
     </div>
     {% endif %}
 
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('js/shared/confirm-submit.js') }}"></script>
 {% endblock %}

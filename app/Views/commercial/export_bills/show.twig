@@ -1,0 +1,218 @@
+{% extends "layouts/app.twig" %}
+{% import 'commercial/export_bills/_macros.twig' as m %}
+
+{% block title %}Export Bill {{ bill.bill_no }}{% endblock %}
+
+{% block content %}
+{% set b = bill %}
+{% set open = b.state in ['submitted', 'accepted', 'partially_realized'] %}
+{% set foreign = b.currency != base %}
+<div class="container-fluid px-4 py-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom">
+        <div>
+            <h1 class="h3 fw-bold mb-1">{{ b.bill_no }} {{ m.state(b.state) }}</h1>
+            <ol class="breadcrumb mb-0 small">
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/commercial/export-bills">Export Bills</a></li>
+                <li class="breadcrumb-item active">{{ b.bill_no }}</li>
+            </ol>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% if can.edit and b.state == 'submitted' and b.payment_terms != 'sight' %}
+            <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#acceptModal"><i class="fas fa-stamp me-1"></i>Record acceptance</button>
+            {% endif %}
+            {% if can.edit and open %}
+            <button class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#realizeModal"><i class="fas fa-hand-holding-usd me-1"></i>Record realization</button>
+            {% endif %}
+            {% if can.edit and b.state in ['submitted', 'accepted'] %}
+            <button class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#cancelModal"><i class="fas fa-ban me-1"></i>Cancel</button>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if b.state == 'cancelled' %}
+    <div class="alert alert-danger small"><i class="fas fa-ban me-1"></i>Cancelled {{ b.cancelled_at ? b.cancelled_at|date('d-M-Y') }}: {{ b.cancel_reason }}</div>
+    {% elseif open and b.maturity_date and b.maturity_date < today %}
+    <div class="alert alert-warning small"><i class="fas fa-exclamation-triangle me-1"></i>Matured on {{ b.maturity_date|date('d-M-Y') }} and not yet fully realized.</div>
+    {% endif %}
+
+    <div class="row g-3 mb-4">
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body small">
+                <div class="text-muted">Buyer</div>
+                <div class="fw-bold fs-6">{{ b.buyer_name }}</div>
+                <div class="mt-2"><span class="text-muted">Export L/C:</span> <a href="{{ BASE_URL }}/commercial/letters-of-credit/{{ b.lc_id }}" class="text-decoration-none">{{ b.lc_number }}</a></div>
+                <div><span class="text-muted">Negotiating bank:</span> {{ b.negotiating_bank ?: '-' }}</div>
+                <div><span class="text-muted">Bank reference:</span> {{ b.bank_ref ?: '-' }}</div>
+            </div></div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body small">
+                <div class="d-flex justify-content-between"><span class="text-muted">Submitted</span><span>{{ b.submission_date|date('d-M-Y') }} by {{ b.created_by_name ?: '-' }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Accepted</span><span>{{ b.acceptance_date ? b.acceptance_date|date('d-M-Y') : (b.payment_terms == 'sight' ? 'At sight' : '-') }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Matures</span><span class="{{ open and b.maturity_date and b.maturity_date < today ? 'text-danger fw-bold' }}">{{ b.maturity_date ? b.maturity_date|date('d-M-Y') : '-' }}</span></div>
+                {% if foreign %}<div class="d-flex justify-content-between"><span class="text-muted">Booked at</span><span>1 {{ b.currency }} = {{ b.base_rate + 0 }} {{ base }}</span></div>{% endif %}
+                <div class="d-flex justify-content-between"><span class="text-muted">Receivable</span><span>{{ b.ar_number ?: '-' }}</span></div>
+            </div></div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body small">
+                <div class="d-flex justify-content-between"><span class="text-muted">Bill amount</span><span class="fw-bold fs-6">{{ b.currency }} {{ b.bill_amount|number_format(2) }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Realized here</span><span class="text-success">{{ b.realized_amount|number_format(2) }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Short realization written off</span><span>{{ b.short_amount|number_format(2) }}</span></div>
+                <div class="d-flex justify-content-between fw-bold mt-1"><span>Outstanding</span><span class="{{ b.outstanding > 0 ? 'text-danger' }}">{{ b.currency }} {{ b.outstanding|number_format(2) }}</span></div>
+                {% if b.state != 'cancelled' and (b.ar_paid - (b.realized_amount + b.short_amount) * b.base_rate)|abs > 0.01 %}
+                <div class="text-muted mt-1">Includes money received against {{ b.ar_number }} in Finance.</div>
+                {% endif %}
+            </div></div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-header bg-white"><h6 class="mb-0">Export invoices</h6></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light small text-muted"><tr><th class="ps-3">Invoice</th><th>Document</th><th>Shipped</th><th>Order / Style</th><th>Vessel / Destination</th><th class="text-end pe-3">Value</th></tr></thead>
+                <tbody>
+                {% for d in b.documents %}
+                    <tr>
+                        <td class="ps-3 fw-bold">{{ d.invoice_number }}</td>
+                        <td><a href="{{ BASE_URL }}/commercial/export-documents/{{ d.document_id }}" class="text-decoration-none">{{ d.document_number }}</a></td>
+                        <td>{{ d.export_date|date('d-M-Y') }}</td>
+                        <td>{{ d.po_number }} · {{ d.style_code }}</td>
+                        <td class="small">{{ d.vessel_name }}{{ d.port_of_discharge ? ' → ' ~ d.port_of_discharge }}</td>
+                        <td class="text-end pe-3">{{ d.currency ?: b.currency }} {{ d.invoice_value|number_format(2) }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 mb-5">
+        <div class="card-header bg-white"><h6 class="mb-0">Realizations <small class="text-muted">({{ b.currency }})</small></h6></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light small text-muted">
+                    <tr><th class="ps-3">Date</th><th>Bank ref</th><th class="text-end">Realized</th><th class="text-end">Net (account)</th><th class="text-end">ERQ</th><th class="text-end">BTB margin</th><th class="text-end">Loan</th><th class="text-end">Charges</th><th class="text-end">Tax</th><th class="text-end">Written off</th>{% if foreign %}<th class="text-end">Rate</th><th class="text-end">Exchange ({{ base }})</th>{% endif %}<th>By</th></tr>
+                </thead>
+                <tbody>
+                {% for r in b.realizations %}
+                    <tr class="small">
+                        <td class="ps-3">{{ r.realization_date|date('d-M-Y') }}</td>
+                        <td>{{ r.bank_ref ?: '-' }}</td>
+                        <td class="text-end fw-bold">{{ r.realized_amount|number_format(2) }}</td>
+                        <td class="text-end">{{ r.net_amount|number_format(2) }}{% if r.net_code %}<div class="text-muted">{{ r.net_code }}</div>{% endif %}</td>
+                        <td class="text-end">{{ r.erq_amount|number_format(2) }}</td>
+                        <td class="text-end">{{ r.btb_margin_amount|number_format(2) }}</td>
+                        <td class="text-end">{{ r.loan_amount|number_format(2) }}</td>
+                        <td class="text-end">{{ r.charges_amount|number_format(2) }}</td>
+                        <td class="text-end">{{ r.tax_amount|number_format(2) }}</td>
+                        <td class="text-end">{{ r.short_amount|number_format(2) }}</td>
+                        {% if foreign %}<td class="text-end">{{ r.rate + 0 }}</td><td class="text-end {{ r.fx_amount < 0 ? 'text-danger' : 'text-success' }}">{{ r.fx_amount|number_format(2) }}</td>{% endif %}
+                        <td>{{ r.by_name }}</td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="{{ foreign ? 13 : 11 }}" class="text-center text-muted small py-4">Nothing realized yet.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% if can.edit and b.state == 'submitted' and b.payment_terms != 'sight' %}
+<div class="modal fade" id="acceptModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ BASE_URL }}/commercial/export-bills/{{ b.bill_id }}/accept" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Acceptance of {{ b.bill_no }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body row g-2">
+                <div class="col-6"><label class="form-label small">Accepted by the buyer's bank on</label><input type="date" name="acceptance_date" class="form-control form-control-sm" value="{{ today }}" min="{{ b.submission_date }}" required></div>
+                <div class="col-6"><label class="form-label small">Matures on</label><input type="date" name="maturity_date" class="form-control form-control-sm">
+                    <div class="form-text">Blank: acceptance + {{ b.tenure_days }} days.</div></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-primary">Record acceptance</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if can.edit and open %}
+<div class="modal fade" id="realizeModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <form method="POST" action="{{ BASE_URL }}/commercial/export-bills/{{ b.bill_id }}/realize" class="modal-content" id="realizeForm" data-outstanding="{{ b.outstanding }}">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Realization of {{ b.bill_no }} <small class="text-muted">({{ b.currency }} {{ b.outstanding|number_format(2) }} outstanding)</small></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4"><label class="form-label small">Realized on</label><input type="date" name="realization_date" class="form-control form-control-sm" value="{{ today }}" min="{{ b.submission_date }}" required></div>
+                    <div class="col-md-4"><label class="form-label small">Bank reference</label><input type="text" name="bank_ref" class="form-control form-control-sm" maxlength="60"></div>
+                    {% if foreign %}
+                    <div class="col-md-4"><label class="form-label small">Rate: 1 {{ b.currency }} = ? {{ base }}</label><input type="number" step="0.000001" min="0.000001" name="rate" class="form-control form-control-sm" value="{{ b.base_rate + 0 }}" required></div>
+                    {% endif %}
+                </div>
+                <p class="small text-muted mb-2">How the bank distributed the proceeds, in {{ b.currency }}:</p>
+                <div class="row g-2">
+                    <div class="col-md-4"><label class="form-label small">Net credited</label><input type="number" step="0.01" min="0" name="net_amount" class="form-control form-control-sm part"></div>
+                    <div class="col-md-8"><label class="form-label small">to</label>
+                        <select name="net_account_id" class="form-select form-select-sm">
+                            {% for a in bank_accounts %}<option value="{{ a.account_id }}" {{ a.account_code == '1020' ? 'selected' }}>{{ a.account_code }} {{ a.account_name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    {% for field, p in parts %}
+                    <div class="col-md-4"><label class="form-label small">{{ p[1]|capitalize }} <span class="text-muted">({{ p[0] }})</span></label><input type="number" step="0.01" min="0" name="{{ field }}" class="form-control form-control-sm part"></div>
+                    {% endfor %}
+                </div>
+                <div class="d-flex justify-content-between align-items-center mt-3 p-2 bg-light rounded small">
+                    <span>Realized: <strong id="realizedTotal">0.00</strong> · left: <strong id="leftOver">{{ b.outstanding|number_format(2) }}</strong></span>
+                    <div class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox" name="final" value="1" id="finalRealization">
+                        <label class="form-check-label" for="finalRealization">Final: write off what is left as short realization (against 4000 export sales)</label>
+                    </div>
+                </div>
+                <label class="form-label small mt-2">Remarks</label>
+                <input type="text" name="remarks" class="form-control form-control-sm" maxlength="255">
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-success">Post realization</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if can.edit and b.state in ['submitted', 'accepted'] %}
+<div class="modal fade" id="cancelModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ BASE_URL }}/commercial/export-bills/{{ b.bill_id }}/cancel" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Cancel {{ b.bill_no }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="small text-muted">A credit note reverses the sale, the L/C is undrawn by {{ b.currency }} {{ b.bill_amount|number_format(2) }} and its invoices can go on another bill.</p>
+                <label class="form-label small">Reason</label>
+                <input type="text" name="cancel_reason" class="form-control" maxlength="255" required>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Keep it</button><button class="btn btn-danger">Cancel bill</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const form = document.getElementById('realizeForm');
+    if (!form) return;
+    const outstanding = parseFloat(form.dataset.outstanding) || 0;
+    const fmt = n => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    form.addEventListener('input', () => {
+        let sum = 0;
+        form.querySelectorAll('.part').forEach(i => sum += parseFloat(i.value) || 0);
+        document.getElementById('realizedTotal').textContent = fmt(sum);
+        const left = outstanding - sum;
+        const el = document.getElementById('leftOver');
+        el.textContent = fmt(left);
+        el.classList.toggle('text-danger', left < -0.005);
+    });
+})();
+</script>
+{% endblock %}

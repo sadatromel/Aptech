@@ -64,29 +64,5 @@
         <button type="submit" class="btn btn-primary">Create Plan</button>
     </form>
 
-<script>
-document.getElementById('createPlanForm').addEventListener('submit', async function(e) {
-    e.preventDefault();
-    const formData = new FormData(this);
-    const data = Object.fromEntries(formData.entries());
-    
-    try {
-        const response = await fetch('{{ BASE_URL }}/production/planning/store', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(data)
-        });
-        const result = await response.json();
-        
-        if (result.success) {
-            window.location.href = '{{ BASE_URL }}/production/planning';
-        } else {
-            alert('Error: ' + (result.message || 'Unknown error'));
-        }
-    } catch(err) {
-        console.error(err);
-        alert('System error occurred');
-    }
-});
-</script>
+<script src="{{ asset('js/pages/production/planning/create.js') }}"></script>
 {% endblock %}

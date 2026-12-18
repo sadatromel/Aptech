@@ -39,7 +39,6 @@ class BomController extends BaseController
     public function create(): void
     {
         $this->requireAuth();
-        $this->requireRole('merchandising_manager');
         
         $this->view('merchandising/bom/create', [
             'styles' => $this->service->getStyles()
@@ -50,7 +49,6 @@ class BomController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('merchandising_manager');
         $data = $this->request->all();
 
         $errors = $this->validate([
@@ -59,7 +57,7 @@ class BomController extends BaseController
         ], $data);
 
         if ($errors) {
-            $_SESSION['error_message'] = implode(', ', $errors);
+            $_SESSION['error_message'] = implode(', ', array_merge(...array_values($errors)));
             $this->redirect('merchandising/bom/create');
             return;
         }
@@ -101,7 +99,6 @@ class BomController extends BaseController
     public function edit(int $bomId): void
     {
         $this->requireAuth();
-        $this->requireRole('merchandising_manager');
         
         $bom = $this->service->getBom($bomId);
         if (!$bom) {
@@ -119,7 +116,6 @@ class BomController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('merchandising_manager');
         
         $data = $this->request->all();
         
@@ -136,7 +132,6 @@ class BomController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('merchandising_manager');
         
         // Ensure standard REST check or POST override
         $method = $_SERVER['REQUEST_METHOD'];
@@ -174,8 +169,20 @@ class BomController extends BaseController
             $this->service->createComponent($data);
             $this->json(['success' => true]);
         } catch (\Throwable $e) {
-            $this->json(['error' => $e->getMessage()], 400);
+            $this->json(['success' => false, 'message' => $e->getMessage(), 'error' => $e->getMessage()], 400);
         }
+    }
+
+    /** GET /merchandising/bom/components/{id}: one component, for the BOM page's edit dialog */
+    public function showComponent(int $componentId): void
+    {
+        $this->requireAuth();
+        $component = $this->service->getComponent($componentId);
+        if (!$component) {
+            $this->json(['success' => false, 'message' => 'Component not found.'], 404);
+            return;
+        }
+        $this->json(['success' => true, 'data' => $component]);
     }
 
     public function updateComponent(int $componentId): void
@@ -188,7 +195,7 @@ class BomController extends BaseController
             $this->service->updateComponent($componentId, $data);
             $this->json(['success' => true]);
         } catch (\Throwable $e) {
-            $this->json(['error' => $e->getMessage()], 400);
+            $this->json(['success' => false, 'message' => $e->getMessage(), 'error' => $e->getMessage()], 400);
         }
     }
 
@@ -200,7 +207,7 @@ class BomController extends BaseController
             $this->service->deleteComponent($componentId);
             $this->json(['success' => true]);
         } catch (\Throwable $e) {
-             $this->json(['error' => $e->getMessage()], 400);
+             $this->json(['success' => false, 'message' => $e->getMessage(), 'error' => $e->getMessage()], 400);
         }
     }
 }

@@ -1,0 +1,116 @@
+{% extends 'layouts/app.twig' %}
+
+{% macro money(v) %}{{ v < 0 ? '-' }}{{ (v < 0 ? -v : v)|number_format(2) }}{% endmacro %}
+{% macro margin(p) %}{% if p is null %}<span class="text-muted">-</span>{% else %}<span class="fw-bold {{ p < 0 ? 'text-danger' : (p < 5 ? 'text-warning' : 'text-success') }}">{{ p }}%</span>{% endif %}{% endmacro %}
+
+{% block title %}Order Profitability{% endblock %}
+
+{% block content %}
+{% import _self as f %}
+<div class="container-fluid px-4">
+    <div class="mt-4 mb-4">
+        <h1 class="h3 mb-2">Order profitability</h1>
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item"><a href="{{ BASE_URL }}/merchandising">Merchandising</a></li>
+            <li class="breadcrumb-item active">Order Profitability</li>
+        </ol>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Budgeted profit ({{ base }})</div>
+                <div class="h4 mb-0">{{ f.money(totals.budget_profit) }}</div>
+                <div class="small text-muted">on revenue {{ f.money(totals.budget_revenue) }}</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Profit as now known ({{ base }})</div>
+                <div class="h4 mb-0 {{ totals.current_profit < totals.budget_profit ? 'text-danger' : 'text-success' }}">{{ f.money(totals.current_profit) }}</div>
+                <div class="small text-muted">{{ totals.current_profit - totals.budget_profit >= 0 ? '+' : '' }}{{ f.money(totals.current_profit - totals.budget_profit) }} against budget</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Earned by shipments ({{ base }}, net)</div>
+                <div class="h4 mb-0">{{ f.money(totals.earned) }}</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Orders over their cost budget</div>
+                <div class="h4 mb-0 {{ totals.over_budget ? 'text-danger' }}"><a href="?margin=over" class="text-reset text-decoration-none">{{ totals.over_budget }}</a></div>
+            </div></div>
+        </div>
+    </div>
+
+    {% if totals.uncosted %}<div class="alert alert-warning small"><i class="fas fa-exclamation-triangle me-1"></i>{{ totals.uncosted }} order{{ totals.uncosted == 1 ? '' : 's' }} below {{ totals.uncosted == 1 ? 'has' : 'have' }} no bulk costing and {{ totals.uncosted == 1 ? 'is' : 'are' }} left out of these totals: without a budget, not all of an order's costs are known.</div>{% endif %}
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <form method="GET" class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small">Buyer</label>
+                    <select name="buyer_id" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        {% for b in buyers %}<option value="{{ b.buyer_id }}" {{ filters.buyer_id == b.buyer_id ~ '' ? 'selected' }}>{{ b.buyer_name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small">Show</label>
+                    <select name="margin" class="form-select form-select-sm">
+                        <option value="">All orders</option>
+                        <option value="over" {{ filters.margin == 'over' ? 'selected' }}>Over cost budget</option>
+                        <option value="loss" {{ filters.margin == 'loss' ? 'selected' }}>Loss-making</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small">Search</label>
+                    <div class="input-group input-group-sm">
+                        <input type="text" name="q" value="{{ filters.q }}" class="form-control" placeholder="Order or style">
+                        <button class="btn btn-primary"><i class="fas fa-search"></i></button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-5">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light small text-muted">
+                    <tr>
+                        <th class="ps-3">Order</th><th>Buyer</th><th class="text-end">Pcs ordered / shipped</th>
+                        <th class="text-end">Budget revenue</th><th class="text-end">Budget cost</th><th class="text-end">Budget margin</th>
+                        <th class="text-end">Forecast cost</th><th class="text-end">Variance</th>
+                        <th class="text-end">Revenue</th><th class="text-end pe-3">Margin now</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr>
+                        <td class="ps-3"><a href="{{ BASE_URL }}/merchandising/profitability/{{ r.po_id }}" class="fw-bold text-decoration-none">{{ r.po_number }}</a>
+                            <div class="small text-muted">{{ r.style_code }}{% if not r.costing %} · <span class="text-warning">no costing</span>{% endif %}{% if r.status|lower == 'closed' %} · closed{% endif %}</div></td>
+                        <td class="small">{{ r.buyer_name }}</td>
+                        <td class="text-end">{{ r.order_qty|number_format }} / {{ r.shipped_qty|number_format }}</td>
+                        <td class="text-end">{{ f.money(r.budget_revenue) }}</td>
+                        <td class="text-end">{{ f.money(r.budget_cost) }}</td>
+                        <td class="text-end">{{ f.margin(r.budget_margin) }}</td>
+                        <td class="text-end">{{ f.money(r.expected_cost) }}</td>
+                        <td class="text-end {{ r.cost_variance > 0.005 ? 'text-danger fw-bold' : (r.cost_variance < -0.005 ? 'text-success' : '') }}">{{ r.cost_variance > 0.005 ? '+' }}{{ f.money(r.cost_variance) }}</td>
+                        <td class="text-end">{{ f.money(r.current_revenue) }}<div class="small text-muted">{{ r.revenue_basis == 'shipped' ? 'shipped' : 'budget (still shipping)' }}</div></td>
+                        <td class="text-end pe-3">{{ f.margin(r.current_margin) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="10" class="text-center text-muted py-5">No orders with a costing, bookings, subcontract work or shipments{{ filters|filter(v => v != '')|length ? ' match these filters' }}.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="card-footer bg-white small text-muted">
+            All amounts in {{ base }} at the currency table's rates. Budget: the order's share of its newest bulk costing. Forecast cost: for each cost group the larger of what is placed with suppliers and subcontractors and what has been received, and while the order is open never less than its budget (savings show once the order is closed). CM, overheads and other costs count at budget (not tracked per order). Revenue is net of the costing's commissions.
+        </div>
+    </div>
+</div>
+{% endblock %}

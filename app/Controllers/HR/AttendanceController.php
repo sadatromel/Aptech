@@ -54,7 +54,6 @@ class AttendanceController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('hr_manager');
 
         $data = $this->request->all();
         

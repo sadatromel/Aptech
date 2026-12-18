@@ -1,0 +1,348 @@
+{% extends 'layouts/app.twig' %}
+{% import 'production/subcontract/_macros.twig' as m %}
+
+{% block title %}{{ wo.wo_no }}{% endblock %}
+
+{% block content %}
+{% set w = wo %}
+{% set can_issue = w.status in ['approved', 'in_process'] and w.issued_qty < w.order_qty %}
+{% set can_receive = w.status == 'in_process' and w.at_vendor > 0 %}
+{% set over_allowance = w.reject_pct > w.reject_allowance_pct and w.reject_qty > 0 %}
+<div class="container-fluid px-4">
+    <div class="d-flex justify-content-between flex-wrap align-items-center mt-4 mb-4">
+        <div>
+            <h1 class="h3 mb-2">{{ w.wo_no }} {{ m.process(w.process, process_label) }} {{ m.status(w.status) }}</h1>
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/production/dashboard">Production</a></li>
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/production/subcontract">Subcontracting</a></li>
+                <li class="breadcrumb-item active">{{ w.wo_no }}</li>
+            </ol>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-3 mt-md-0">
+            {% if w.status == 'draft' and can.edit %}
+            <a href="{{ BASE_URL }}/production/subcontract/{{ w.wo_id }}/edit" class="btn btn-outline-primary"><i class="fas fa-edit me-1"></i>Edit</a>
+            {% endif %}
+            {% if w.status == 'draft' and can.approve %}
+            <form method="POST" action="{{ BASE_URL }}/production/subcontract/{{ w.wo_id }}/approve" data-confirm="Approve {{ w.wo_no }} for {{ w.vendor_name }}? It can no longer be edited.">
+                {{ csrf_field() | raw }}
+                <button class="btn btn-success"><i class="fas fa-check me-1"></i>Approve</button>
+            </form>
+            {% endif %}
+            {% if can_issue and can.create %}
+            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#issueModal"><i class="fas fa-truck me-1"></i>Issue to subcontractor</button>
+            {% endif %}
+            {% if can_receive and can.create %}
+            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#receiveModal"><i class="fas fa-truck-loading me-1"></i>Receive back</button>
+            {% endif %}
+            {% if unbilled is not empty and can.create %}
+            <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#billModal"><i class="fas fa-file-invoice-dollar me-1"></i>Record bill</button>
+            {% endif %}
+            {% if w.status in ['approved', 'in_process'] and w.issued_qty > 0 and w.at_vendor == 0 and can.edit %}
+            <button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#closeModal"><i class="fas fa-flag-checkered me-1"></i>Close short</button>
+            {% endif %}
+            {% if w.status in ['draft', 'approved'] and w.issued_qty == 0 and can.edit %}
+            <button class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelModal"><i class="fas fa-ban me-1"></i>Cancel</button>
+            {% endif %}
+            {% if w.status == 'draft' and can.delete %}
+            <form method="POST" action="{{ BASE_URL }}/production/subcontract/{{ w.wo_id }}/delete" data-confirm="Delete draft {{ w.wo_no }}?">
+                {{ csrf_field() | raw }}
+                <button class="btn btn-outline-danger"><i class="fas fa-trash me-1"></i>Delete</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if print_challan %}
+    <div class="alert alert-success"><i class="fas fa-print me-1"></i>Delivery challan ready:
+        <a href="{{ BASE_URL }}/production/subcontract/{{ w.wo_id }}/challans/{{ print_challan }}/print" target="_blank" class="alert-link">print it</a> to go with the goods (it serves as the gate pass).</div>
+    {% endif %}
+    {% if w.status == 'cancelled' %}
+    <div class="alert alert-danger"><i class="fas fa-ban me-1"></i>Cancelled {{ w.cancelled_at|date('d-M-Y H:i') }}: {{ w.cancel_reason }}</div>
+    {% elseif w.status == 'draft' %}
+    <div class="alert alert-secondary small"><i class="fas fa-info-circle me-1"></i>A draft holds its pieces against the order but nothing can be issued until it is approved.</div>
+    {% elseif w.close_note %}
+    <div class="alert alert-secondary small"><i class="fas fa-flag-checkered me-1"></i>Closed short {{ w.closed_at|date('d-M-Y') }}: {{ w.close_note }}</div>
+    {% endif %}
+    {% if over_allowance %}
+    <div class="alert alert-warning small"><i class="fas fa-exclamation-triangle me-1"></i>Rejects are {{ w.reject_pct }}% of the pieces returned, above the {{ w.reject_allowance_pct + 0 }}% allowed. Raise it with {{ w.vendor_name }} before paying their bill.</div>
+    {% endif %}
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Order</div>
+                <div class="fw-bold">{{ w.po_number }} · {{ w.po_qty|number_format }} pcs</div>
+                <div class="small">{{ w.style_code }} {{ w.style_name }}</div>
+                <div class="small text-muted">{{ w.buyer_name }}{{ w.ex_factory_date ? ' · ex-factory ' ~ w.ex_factory_date|date('d-M-Y') }}</div>
+                {% if w.process_details %}<div class="small mt-2"><span class="text-muted">Process:</span> {{ w.process_details }}</div>{% endif %}
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Subcontractor</div>
+                <div class="fw-bold">{{ w.vendor_name }}</div>
+                <div class="small text-muted">{{ w.vendor_contact }}{{ w.vendor_phone ? ' · ' ~ w.vendor_phone }}</div>
+                <div class="small text-muted">{{ w.vendor_address }}</div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body small">
+                <div class="d-flex justify-content-between"><span class="text-muted">Dated</span><span>{{ w.wo_date|date('d-M-Y') }} by {{ w.created_by_name ?: '-' }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Return by</span>
+                    <span class="{{ w.status == 'in_process' and w.return_by and w.return_by < today and w.at_vendor > 0 ? 'text-danger fw-bold' }}">{{ w.return_by ? w.return_by|date('d-M-Y') : '-' }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Approved</span><span>{{ w.approved_at ? w.approved_at|date('d-M-Y') ~ ' by ' ~ (w.approved_by_name ?: '-') : '-' }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Rate</span><span>{{ w.currency }} {{ w.rate + 0 }} / pc · reject allowance {{ w.reject_allowance_pct + 0 }}%</span></div>
+                <div class="d-flex justify-content-between fw-bold mt-1"><span>Value ({{ w.order_qty|number_format }} pcs)</span><span>{{ w.currency }} {{ w.amount|number_format(2) }}</span></div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white"><h6 class="mb-0">Pieces</h6></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light small text-muted">
+                    <tr><th class="ps-3">Colour</th><th>Size</th><th class="text-end">Work order</th><th class="text-end">Issued</th><th class="text-end">To issue</th><th class="text-end">Returned good</th><th class="text-end">Rejected</th><th class="text-end pe-3">At subcontractor</th></tr>
+                </thead>
+                <tbody>
+                    {% for l in w.lines %}
+                    {% set out = l.issued_qty - l.good_qty - l.reject_qty %}
+                    <tr>
+                        <td class="ps-3">{{ l.color ?: 'All' }}</td>
+                        <td>{{ l.size ?: 'All' }}</td>
+                        <td class="text-end">{{ l.qty|number_format }}</td>
+                        <td class="text-end">{{ l.issued_qty|number_format }}</td>
+                        <td class="text-end text-muted">{{ (l.qty - l.issued_qty)|number_format }}</td>
+                        <td class="text-end text-success">{{ l.good_qty|number_format }}</td>
+                        <td class="text-end {{ l.reject_qty > 0 ? 'text-danger' }}">{{ l.reject_qty|number_format }}</td>
+                        <td class="text-end pe-3 fw-bold">{{ out|number_format }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="fw-bold">
+                    <tr><td class="ps-3" colspan="2">Total</td><td class="text-end">{{ w.order_qty|number_format }}</td><td class="text-end">{{ w.issued_qty|number_format }}</td>
+                        <td class="text-end">{{ (w.order_qty - w.issued_qty)|number_format }}</td><td class="text-end text-success">{{ w.good_qty|number_format }}</td>
+                        <td class="text-end {{ over_allowance ? 'text-danger' }}">{{ w.reject_qty|number_format }}{{ w.reject_qty ? ' (' ~ w.reject_pct ~ '%)' }}</td><td class="text-end pe-3">{{ w.at_vendor|number_format }}</td></tr>
+                </tfoot>
+            </table>
+        </div>
+        {% if w.remarks %}<div class="card-body border-top small"><span class="text-muted">Remarks:</span> {{ w.remarks|nl2br }}</div>{% endif %}
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white"><h6 class="mb-0">Challans</h6></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light small text-muted"><tr><th class="ps-3">Date</th><th>Direction</th><th>Challan</th><th class="text-end">Pieces</th><th class="text-end">Rejected</th><th>Vehicle</th><th>Billed</th><th>By</th><th>Remarks</th><th class="pe-3"></th></tr></thead>
+                <tbody>
+                    {% for c in w.challans %}
+                    <tr>
+                        <td class="ps-3">{{ c.challan_date|date('d-M-Y') }}</td>
+                        <td>{% if c.direction == 'issue' %}<span class="badge bg-primary">Out</span>{% else %}<span class="badge bg-success">Back</span>{% endif %}</td>
+                        <td>{{ c.challan_no ?: '-' }}</td>
+                        <td class="text-end">{{ c.qty|number_format }}</td>
+                        <td class="text-end {{ c.reject_qty > 0 ? 'text-danger' }}">{{ c.direction == 'receive' ? c.reject_qty|number_format : '' }}</td>
+                        <td class="small">{{ c.vehicle_no }}{{ c.carrier ? ' · ' ~ c.carrier }}</td>
+                        <td class="small">{{ c.direction == 'receive' ? (c.bill_no ?: '-') : '' }}</td>
+                        <td class="small">{{ c.created_by_name }}</td>
+                        <td class="small">{{ c.remarks }}</td>
+                        <td class="pe-3 text-end"><a href="{{ BASE_URL }}/production/subcontract/{{ w.wo_id }}/challans/{{ c.challan_id }}/print" target="_blank" class="btn btn-sm btn-outline-secondary"><i class="fas fa-print"></i></a></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="10" class="text-center text-muted py-4">Nothing issued yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {% if bills is not empty %}
+    <div class="card border-0 shadow-sm mb-5">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <h6 class="mb-0">Subcontractor bills</h6>
+            <a href="{{ BASE_URL }}/finance/subledgers#payable-pane" class="small text-decoration-none">Pay in Finance › Subledgers</a>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light small text-muted"><tr><th class="ps-3">Invoice</th><th>Date</th><th>Due</th><th class="text-end">Good pcs</th><th class="text-end">Amount</th><th>Booked to</th><th class="text-end">Paid ({{ base }})</th><th>Status</th><th class="pe-3"></th></tr></thead>
+                <tbody>
+                {% for x in bills %}
+                    <tr class="{{ x.state == 'cancelled' ? 'text-muted' }}">
+                        <td class="ps-3 fw-bold">{{ x.bill_no }}{% if x.remarks %}<div class="small text-muted fw-normal">{{ x.remarks }}</div>{% endif %}</td>
+                        <td>{{ x.bill_date|date('d-M-Y') }}</td>
+                        <td class="{{ x.state in ['unpaid', 'part paid'] and x.due_date < today ? 'text-danger fw-bold' }}">{{ x.due_date|date('d-M-Y') }}</td>
+                        <td class="text-end">{{ x.good_qty|number_format }}</td>
+                        <td class="text-end">{{ w.currency }} {{ x.amount|number_format(2) }}{% if x.rate != 1 %}<div class="small text-muted">{{ base }} {{ x.base_amount|number_format(2) }} at {{ x.rate + 0 }}</div>{% endif %}</td>
+                        <td class="small">{{ x.account_code ? x.account_code ~ ' ' ~ x.account_name : '-' }}</td>
+                        <td class="text-end">{{ x.paid_amount|number_format(2) }}</td>
+                        <td><span class="badge bg-{{ {paid: 'success', 'part paid': 'warning text-dark', unpaid: 'secondary', cancelled: 'danger'}[x.state] }}">{{ x.state|capitalize }}</span>{% if x.cancel_reason %}<div class="small">{{ x.cancel_reason }}</div>{% endif %}</td>
+                        <td class="pe-3 text-end">{% if x.state == 'unpaid' and can.edit %}<button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelBill{{ x.bill_id }}">Cancel</button>{% endif %}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+{# ---------------- Modals ---------------- #}
+
+{% if can_issue and can.create %}
+<div class="modal fade" id="issueModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <form method="POST" action="{{ BASE_URL }}/production/subcontract/{{ w.wo_id }}/issue" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Issue to {{ w.vendor_name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="row g-2 mb-3">
+                    <div class="col-md-3"><label class="form-label small">Date</label><input type="date" name="challan_date" class="form-control form-control-sm" value="{{ today }}" max="{{ today }}" required></div>
+                    <div class="col-md-3"><label class="form-label small">Vehicle no.</label><input type="text" name="vehicle_no" class="form-control form-control-sm" maxlength="30"></div>
+                    <div class="col-md-6"><label class="form-label small">Carried by</label><input type="text" name="carrier" class="form-control form-control-sm" maxlength="100" placeholder="Driver / courier"></div>
+                </div>
+                <table class="table table-sm align-middle">
+                    <thead class="small text-muted"><tr><th>Colour</th><th>Size</th><th class="text-end">To issue</th><th class="text-end" style="width:140px">Sending now</th></tr></thead>
+                    <tbody>
+                    {% for l in w.lines|filter(l => l.qty > l.issued_qty) %}
+                        <tr>
+                            <td>{{ l.color ?: 'All' }}</td><td>{{ l.size ?: 'All' }}</td>
+                            <td class="text-end">{{ (l.qty - l.issued_qty)|number_format }}</td>
+                            <td><input type="number" name="qty[{{ l.line_id }}]" class="form-control form-control-sm text-end" min="0" max="{{ l.qty - l.issued_qty }}" step="1" value="{{ l.qty - l.issued_qty }}"></td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                <label class="form-label small">Remarks</label>
+                <input type="text" name="remarks" class="form-control form-control-sm" maxlength="255">
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-primary">Issue and make challan</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if can_receive and can.create %}
+<div class="modal fade" id="receiveModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <form method="POST" action="{{ BASE_URL }}/production/subcontract/{{ w.wo_id }}/receive" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Receive back from {{ w.vendor_name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="row g-2 mb-3">
+                    <div class="col-md-3"><label class="form-label small">Date</label><input type="date" name="challan_date" class="form-control form-control-sm" value="{{ today }}" max="{{ today }}" required></div>
+                    <div class="col-md-4"><label class="form-label small">Their challan no.</label><input type="text" name="challan_no" class="form-control form-control-sm" maxlength="60"></div>
+                    <div class="col-md-3"><label class="form-label small">Vehicle no.</label><input type="text" name="vehicle_no" class="form-control form-control-sm" maxlength="30"></div>
+                </div>
+                <table class="table table-sm align-middle">
+                    <thead class="small text-muted"><tr><th>Colour</th><th>Size</th><th class="text-end">At subcontractor</th><th class="text-end" style="width:120px">Good</th><th class="text-end" style="width:120px">Rejected</th></tr></thead>
+                    <tbody>
+                    {% for l in w.lines|filter(l => l.issued_qty > l.good_qty + l.reject_qty) %}
+                        {% set out = l.issued_qty - l.good_qty - l.reject_qty %}
+                        <tr>
+                            <td>{{ l.color ?: 'All' }}</td><td>{{ l.size ?: 'All' }}</td>
+                            <td class="text-end">{{ out|number_format }}</td>
+                            <td><input type="number" name="good[{{ l.line_id }}]" class="form-control form-control-sm text-end" min="0" max="{{ out }}" step="1" value="0"></td>
+                            <td><input type="number" name="reject[{{ l.line_id }}]" class="form-control form-control-sm text-end" min="0" max="{{ out }}" step="1" value="0"></td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                <label class="form-label small">Remarks</label>
+                <input type="text" name="remarks" class="form-control form-control-sm" maxlength="255" placeholder="e.g. reject reasons">
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-primary">Receive</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if unbilled is not empty and can.create %}
+<div class="modal fade" id="billModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <form method="POST" action="{{ BASE_URL }}/production/subcontract/{{ w.wo_id }}/bills" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Bill from {{ w.vendor_name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="small text-muted">Good pieces × {{ w.currency }} {{ w.rate + 0 }}. Posted Dr 5200 Subcontract &amp; Embellishment Charges, Cr supplier payables.</p>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4"><label class="form-label small">Their invoice no.</label><input type="text" name="bill_no" class="form-control form-control-sm" maxlength="50" required></div>
+                    <div class="col-md-3"><label class="form-label small">Invoice date</label><input type="date" name="bill_date" class="form-control form-control-sm" value="{{ today }}" max="{{ today }}" required></div>
+                    <div class="col-md-3"><label class="form-label small">Due</label><input type="date" name="due_date" class="form-control form-control-sm"><div class="form-text">Blank: 30 days.</div></div>
+                    {% if w.currency != base %}
+                    <div class="col-md-2"><label class="form-label small">1 {{ w.currency }} = ? {{ base }}</label><input type="number" step="0.000001" min="0.000001" name="rate" class="form-control form-control-sm" value="{{ bill_rate }}" required></div>
+                    {% endif %}
+                </div>
+                <table class="table table-sm align-middle">
+                    <thead class="small text-muted"><tr><th style="width:30px"></th><th>Received</th><th>Their challan</th><th class="text-end">Good</th><th class="text-end">Rejected</th><th class="text-end">Value</th></tr></thead>
+                    <tbody>
+                    {% for c in unbilled %}
+                        <tr>
+                            <td><input type="checkbox" class="form-check-input" name="challan_ids[]" value="{{ c.challan_id }}" checked></td>
+                            <td>{{ c.challan_date|date('d-M-Y') }}</td>
+                            <td>{{ c.challan_no ?: '-' }}</td>
+                            <td class="text-end">{{ c.good_qty|number_format }}</td>
+                            <td class="text-end">{{ c.reject_qty|number_format }}</td>
+                            <td class="text-end">{{ w.currency }} {{ c.value|number_format(2) }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                <label class="form-label small">Remarks</label>
+                <input type="text" name="remarks" class="form-control form-control-sm" maxlength="255">
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-primary">Record bill</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if can.edit %}
+<div class="modal fade" id="closeModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ BASE_URL }}/production/subcontract/{{ w.wo_id }}/close" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Close {{ w.wo_no }} short</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="small text-muted">{{ (w.order_qty - w.issued_qty)|number_format }} pcs were never sent. Closing frees them for another work order.</p>
+                <label class="form-label small">Why</label>
+                <input type="text" name="close_note" class="form-control" maxlength="255" required>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Keep open</button><button class="btn btn-secondary">Close work order</button></div>
+        </form>
+    </div>
+</div>
+<div class="modal fade" id="cancelModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ BASE_URL }}/production/subcontract/{{ w.wo_id }}/cancel" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Cancel {{ w.wo_no }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <label class="form-label small">Reason</label>
+                <input type="text" name="cancel_reason" class="form-control" maxlength="255" required>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Keep it</button><button class="btn btn-danger">Cancel work order</button></div>
+        </form>
+    </div>
+</div>
+{% for x in bills|filter(x => x.state == 'unpaid') %}
+<div class="modal fade" id="cancelBill{{ x.bill_id }}" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ BASE_URL }}/production/subcontract/bills/{{ x.bill_id }}/cancel" class="modal-content">
+            {{ csrf_field() | raw }}
+            <div class="modal-header"><h5 class="modal-title">Cancel bill {{ x.bill_no }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="small text-muted">A debit note reverses the payable, and its challans can be billed again.</p>
+                <label class="form-label small">Reason</label>
+                <input type="text" name="cancel_reason" class="form-control" maxlength="255" required>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Keep it</button><button class="btn btn-danger">Cancel bill</button></div>
+        </form>
+    </div>
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('js/shared/confirm-submit.js') }}"></script>
+{% endblock %}

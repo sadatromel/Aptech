@@ -1,0 +1,45 @@
+/* Styles for app/Views/inventory/dashboard.twig */
+
+.premium-glass-card {
+    background: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    box-shadow: 0 8px 32px rgba(31, 38, 135, 0.05);
+    border-radius: var(--border-radius);
+}
+[data-theme="dark"] .premium-glass-card {
+    background: rgba(30, 41, 59, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+}
+
+.metric-card {
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+.metric-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.1);
+}
+
+.gradient-purple-blue {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+}
+.gradient-green-teal {
+    background: linear-gradient(135deg, #13f1fc 0%, #0470dc 100%);
+    color: white;
+}
+.gradient-orange-red {
+    background: linear-gradient(135deg, #ff9966 0%, #ff5e62 100%);
+    color: white;
+}
+.gradient-yellow-orange {
+    background: linear-gradient(135deg, #f12711 0%, #f5af19 100%);
+    color: white;
+}
+
+.recent-transaction-row:hover {
+    background-color: var(--primary-light);
+    transition: background-color 0.2s ease;
+}

@@ -41,7 +41,7 @@ class ProductionOrderController extends BaseController
             'approve' => canApprove('merchandising', 'production_orders'),
         ];
 
-        $this->view('merchandising/production-orders/index', [
+        $this->view('merchandising/production_orders/index', [
             'production_orders' => $this->service->getOrdersWithFilters($filters),
             'stats' => $this->service->getStats(),
             'filters' => $filters,
@@ -110,7 +110,11 @@ class ProductionOrderController extends BaseController
         ], $data);
 
         if (!empty($errors)) {
-            $this->json(['errors' => $errors], 422);
+            $this->invalid($errors);
+            return;
+        }
+        if (($problem = $this->orderProblem($data)) !== null) {
+            $this->invalid(['order' => [$problem]]);
             return;
         }
 
@@ -150,6 +154,10 @@ class ProductionOrderController extends BaseController
             $this->json(['success' => false, 'message' => 'Permission denied: Edit Production Order'], 403);
             return;
         }
+        if (strtolower((string) $this->db->query('SELECT status FROM production_orders WHERE po_id = ?', [$poId])->fetchColumn()) === 'closed') {
+            $this->json(['success' => false, 'message' => 'This order was closed at ex-factory and can no longer be edited. Reopen it from Packing & Shipment › Ex-Factory & Order Closing first.'], 422);
+            return;
+        }
 
         $data = $this->request->json();
         if (empty($data)) {
@@ -169,7 +177,11 @@ class ProductionOrderController extends BaseController
         ], $data);
 
         if (!empty($errors)) {
-            $this->json(['errors' => $errors], 422);
+            $this->invalid($errors);
+            return;
+        }
+        if (($problem = $this->orderProblem($data)) !== null) {
+            $this->invalid(['order' => [$problem]]);
             return;
         }
 
@@ -201,8 +213,17 @@ class ProductionOrderController extends BaseController
             'status' => 'required',
         ], $data);
 
+        if (empty($errors) && !in_array(strtolower(trim((string) $data['status'])), self::STATUSES, true)) {
+            $errors['status'] = ['Status must be one of: ' . implode(', ', self::STATUSES) . '.'];
+        }
         if (!empty($errors)) {
-            $this->json(['errors' => $errors], 422);
+            $this->invalid($errors);
+            return;
+        }
+        // An order closed at ex-factory keeps its closing record: it is reopened there
+        $current = (string) $this->db->query('SELECT status FROM production_orders WHERE po_id = ?', [$poId])->fetchColumn();
+        if (strtolower($current) === 'closed') {
+            $this->json(['success' => false, 'message' => 'This order was closed at ex-factory. Reopen it from Packing & Shipment › Ex-Factory & Order Closing.'], 422);
             return;
         }
 
@@ -237,5 +258,42 @@ class ProductionOrderController extends BaseController
             error_log("ProductionOrder Delete Error: " . $e->getMessage());
             $this->json(['success' => false, 'message' => $e->getMessage()], 500);
         }
+    }
+    /** The statuses the order form and the status form offer */
+    private const STATUSES = ['draft', 'pending', 'confirmed', 'approved', 'in_production', 'completed', 'cancelled'];
+
+    /** A 422 the page can show: it reads `message` */
+    private function invalid(array $errors): void
+    {
+        $first = reset($errors);
+        $this->json([
+            'success' => false,
+            'message' => is_array($first) ? (string) reset($first) : (string) $first,
+            'errors' => $errors,
+        ], 422);
+    }
+
+    /** Why the order cannot be saved as sent (no quantities, dates out of order), or null */
+    private function orderProblem(array $data): ?string
+    {
+        $qty = 0.0;
+        foreach ((array) ($data['line_items'] ?? []) as $item) {
+            if (trim((string) ($item['size'] ?? '')) !== '') {
+                $qty += max(0, (float) ($item['quantity'] ?? 0));
+            }
+        }
+        if ($qty <= 0 && (float) ($data['quantity'] ?? 0) <= 0) {
+            return 'Enter a quantity for at least one size. Nothing was saved.';
+        }
+        $order = (string) $data['order_date'];
+        $ship = (string) $data['required_date'];
+        $exFactory = (string) ($data['ex_factory_date'] ?? '');
+        if ($ship < $order) {
+            return 'The shipment date cannot be before the order date. Nothing was saved.';
+        }
+        if ($exFactory !== '' && ($exFactory < $order || $exFactory > $ship)) {
+            return 'The ex-factory date must be between the order date and the shipment date. Nothing was saved.';
+        }
+        return null;
     }
 }

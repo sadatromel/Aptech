@@ -1,0 +1,93 @@
+{% extends 'layouts/app.twig' %}
+
+{% block title %}{{ g.grn_number }}{% endblock %}
+
+{% block content %}
+{% set badge = {approved: ['success', 'In stock'], pending_qc: ['warning text-dark', 'Waiting for QC'], rejected: ['danger', 'Rejected'], draft: ['secondary', 'Draft']}[g.status] ?? ['secondary', g.status] %}
+<div class="container-fluid px-4">
+    <div class="d-flex justify-content-between flex-wrap align-items-center mt-4 mb-4">
+        <div>
+            <h1 class="h3 mb-2">{{ g.grn_number }} <span class="badge bg-{{ badge[0] }}">{{ badge[1] }}</span></h1>
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/inventory/dashboard">Store &amp; Inventory</a></li>
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/inventory/transactions">Transactions &amp; GRN</a></li>
+                <li class="breadcrumb-item active">{{ g.grn_number }}</li>
+            </ol>
+        </div>
+    </div>
+
+    {% if g.status == 'pending_qc' %}
+    <div class="alert alert-warning small"><i class="fas fa-search me-1"></i>These goods are waiting for QC: nothing is in stock or posted until they are inspected.</div>
+    {% endif %}
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Supplier</div>
+                <div class="fw-bold">{{ g.vendor_name ?: '-' }}</div>
+                <div class="small">{{ g.po_number ? 'Against purchase order ' ~ g.po_number : 'Received without a purchase order' }}</div>
+                {% if g.remarks %}<div class="small text-muted">Challan / ref: {{ g.remarks }}</div>{% endif %}
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body small">
+                <div class="d-flex justify-content-between"><span class="text-muted">Received</span><span>{{ g.received_date|date('d-M-Y') }} by {{ g.received_by_name ?: '-' }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Warehouse</span><span>{{ g.warehouse_name ?: '-' }}</span></div>
+                {% if g.comments %}<div class="mt-1"><span class="text-muted">QC notes:</span> {{ g.comments }}</div>{% endif %}
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body small">
+                <div class="d-flex justify-content-between"><span class="text-muted">Accepted value</span><span class="fw-bold">{{ g.total_amount|number_format(2) }}</span></div>
+                <div class="d-flex justify-content-between"><span class="text-muted">Posted (Dr inventory, Cr 2050 GRNI)</span><span>{{ g.posted_value is null ? '-' : g.posted_value|number_format(2) }}</span></div>
+                {% if g.returned_value > 0 %}<div class="d-flex justify-content-between"><span class="text-muted">Returned to supplier</span><span class="text-danger">{{ g.returned_value|number_format(2) }}</span></div>{% endif %}
+                <div class="d-flex justify-content-between"><span class="text-muted">Supplier bill</span>
+                    <span>{% if g.bill_no %}{{ g.bill_no }}{% elseif g.posted_value > 0 %}<span class="text-warning">not billed yet</span>{% else %}-{% endif %}</span></div>
+            </div></div>
+        </div>
+    </div>
+
+    {% if g.status == 'pending_qc' and can_inspect %}
+    <form method="POST" action="{{ BASE_URL }}/inventory/grn/{{ g.grn_id }}/inspect" class="mb-5">
+        {{ csrf_field() | raw }}
+    {% endif %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white"><h6 class="mb-0">{{ g.status == 'pending_qc' and can_inspect ? 'Inspect: accepted goods go into stock, rejected go back to the supplier' : 'Lines' }}</h6></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light small text-muted">
+                    <tr><th class="ps-3">Item</th><th class="text-end">Received</th><th class="text-end">Accepted</th><th class="text-end">Rejected</th><th class="text-end">Returned</th><th class="text-end">Unit cost</th><th class="text-end">Accepted value</th><th class="pe-3">Posted to</th></tr>
+                </thead>
+                <tbody>
+                {% for l in g.lines %}
+                    <tr>
+                        <td class="ps-3"><div class="fw-bold small">{{ l.item_code }} {{ l.item_name }}</div><div class="small text-muted">{{ l.item_type }}{{ l.unit_of_measure ? ' · ' ~ l.unit_of_measure }}</div></td>
+                        <td class="text-end">{{ l.quantity_received + 0 }}</td>
+                        {% if g.status == 'pending_qc' and can_inspect %}
+                        <td class="text-end" style="width:130px"><input type="number" name="accepted[{{ l.grn_line_id }}]" class="form-control form-control-sm text-end" min="0" max="{{ l.quantity_received + 0 }}" step="0.01" value="{{ l.quantity_received + 0 }}"></td>
+                        <td class="text-end" style="width:130px"><input type="number" name="rejected[{{ l.grn_line_id }}]" class="form-control form-control-sm text-end" min="0" max="{{ l.quantity_received + 0 }}" step="0.01" value="0"></td>
+                        {% else %}
+                        <td class="text-end text-success">{{ l.quantity_accepted + 0 }}</td>
+                        <td class="text-end {{ l.quantity_rejected > 0 ? 'text-danger' }}">{{ l.quantity_rejected + 0 }}</td>
+                        {% endif %}
+                        <td class="text-end {{ l.quantity_returned > 0 ? 'text-danger' }}">{{ l.quantity_returned + 0 }}</td>
+                        <td class="text-end">{{ l.unit_price|number_format(2) }}</td>
+                        <td class="text-end">{{ (l.quantity_accepted * l.unit_price)|number_format(2) }}</td>
+                        <td class="pe-3 small">{{ l.account_code ? l.account_code ~ ' ' ~ l.account_name : '-' }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if g.status == 'pending_qc' and can_inspect %}
+        <div class="card-body border-top">
+            <label class="form-label small">Inspection notes</label>
+            <input type="text" name="inspection_notes" class="form-control mb-3" maxlength="1000" placeholder="e.g. shade variation on 2 rolls">
+            <button class="btn btn-primary"><i class="fas fa-check-double me-1"></i>Record inspection</button>
+            <span class="small text-muted ms-2">Accepted and rejected must add up to the quantity received on each line.</span>
+        </div>
+        {% endif %}
+    </div>
+    {% if g.status == 'pending_qc' and can_inspect %}</form>{% endif %}
+</div>
+{% endblock %}

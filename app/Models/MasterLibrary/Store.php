@@ -15,6 +15,8 @@ class Store extends Model
         'location_name',
         'location_code',
         'factory_id',
+        'warehouse_id',
+        'description',
         'company_id',
         'address',
         'city',
@@ -33,9 +35,10 @@ class Store extends Model
 
     public function getAllWithFactory(): array
     {
-        $sql = "SELECT s.*, f.factory_name 
+        $sql = "SELECT s.*, f.factory_name, w.warehouse_name 
                 FROM {$this->table} s 
-                LEFT JOIN factories f ON s.factory_id = f.factory_id";
+                LEFT JOIN factories f ON s.factory_id = f.factory_id
+                LEFT JOIN warehouses w ON s.warehouse_id = w.warehouse_id";
         $stmt = $this->db->prepare($sql);
         $stmt->execute();
         return $stmt->fetchAll(\PDO::FETCH_ASSOC);

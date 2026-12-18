@@ -60,7 +60,7 @@ class TrimsCostingTemplateController extends BaseController
             $_SESSION['success_message'] = 'Template created successfully';
             $this->redirect('master_library/trims_costing_template');
         } catch (\Exception $e) {
-            $_SESSION['error_message'] = 'Error creating template: ' . $e->getMessage();
+            $_SESSION['error_message'] = 'Error creating template: ' . $this->dbErrorMessage($e);
             $this->redirect('master_library/trims_costing_template/create');
         }
     }
@@ -103,7 +103,7 @@ class TrimsCostingTemplateController extends BaseController
             }
             $this->redirect('master_library/trims_costing_template');
         } catch (\Exception $e) {
-            $_SESSION['error_message'] = 'Error updating template: ' . $e->getMessage();
+            $_SESSION['error_message'] = 'Error updating template: ' . $this->dbErrorMessage($e);
             $this->redirect("master_library/trims_costing_template/edit/{$id}");
         }
     }
@@ -122,7 +122,7 @@ class TrimsCostingTemplateController extends BaseController
                 $_SESSION['error_message'] = 'Failed to delete template';
             }
         } catch (\Exception $e) {
-            $_SESSION['error_message'] = 'Error deleting template: ' . $e->getMessage();
+            $_SESSION['error_message'] = 'Error deleting template: ' . $this->dbErrorMessage($e);
         }
         
         $this->redirect('master_library/trims_costing_template');
@@ -189,6 +189,7 @@ class TrimsCostingTemplateController extends BaseController
 
     public function copyTemplate(): void
     {
+        $this->verifyCsrf();
         $this->requirePermission('copy_trims_costing_template');
         
         header('Content-Type: application/json');

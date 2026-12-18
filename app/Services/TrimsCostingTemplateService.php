@@ -126,7 +126,7 @@ class TrimsCostingTemplateService
                     $item['created_at'] = date('Y-m-d H:i:s');
                     $item['updated_at'] = date('Y-m-d H:i:s');
                     
-                    $this->itemModel->create($item);
+                    $this->itemModel->create($this->normalizeItem($item));
                 }
             }
 
@@ -170,7 +170,7 @@ class TrimsCostingTemplateService
                     $item['created_at'] = date('Y-m-d H:i:s');
                     $item['updated_at'] = date('Y-m-d H:i:s');
                     
-                    $this->itemModel->create($item);
+                    $this->itemModel->create($this->normalizeItem($item));
                 }
             }
 
@@ -227,7 +227,7 @@ class TrimsCostingTemplateService
                 $item['created_at'] = date('Y-m-d H:i:s');
                 $item['updated_at'] = date('Y-m-d H:i:s');
                 
-                $this->itemModel->create($item);
+                $this->itemModel->create($this->normalizeItem($item));
             }
 
             $this->db->commit();
@@ -250,5 +250,20 @@ class TrimsCostingTemplateService
             'active_templates' => $activeTemplates,
             'total_items' => $totalItems
         ];
+    }
+    /**
+     * A row as the table takes it: blank numbers are 0 (strict SQL refuses ''
+     * for a decimal), and the total consumption and amount are worked out
+     * here, as the page's script does, rather than taken from hidden fields
+     * the script fills (blank when it has not run).
+     */
+    private function normalizeItem(array $item): array
+    {
+        foreach (['consumption_per_garment', 'excess_percentage', 'purchase_rate'] as $k) {
+            $item[$k] = is_numeric($item[$k] ?? null) ? (float) $item[$k] : 0.0;
+        }
+        $item['total_consumption'] = round($item['consumption_per_garment'] * (1 + $item['excess_percentage'] / 100), 4);
+        $item['amount'] = round($item['purchase_rate'] * $item['total_consumption'], 4);
+        return $item;
     }
 }

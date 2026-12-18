@@ -1,0 +1,15 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set range = range|default({}) %}
+{% set entity = 'Size Range' %}
+{% set list_page = {label: 'Size Ranges', url: BASE_URL ~ '/master_library/size-ranges'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/update/' ~ range.size_range_id : list_page.url ~ '/create' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('range_name', 'Range Name', range.range_name, {required: true, autofocus: mode != 'edit'}) }}
+    {{ form.input('sizes', 'Sizes', mode == 'edit' ? range.sizes_array|join(', ') : null, {required: true}) }}
+    {{ form.textarea('description', 'Description', range.description, {col: 'col-md-12'}) }}
+</div>
+{% endblock %}

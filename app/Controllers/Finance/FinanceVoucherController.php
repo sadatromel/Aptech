@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Controllers\Finance;
 
 use App\Controllers\BaseController;
+use App\Services\AuditLog;
+use App\Services\Finance\FinanceException;
+use App\Services\Finance\PostingService;
 
 class FinanceVoucherController extends BaseController
 {
@@ -68,7 +71,10 @@ class FinanceVoucherController extends BaseController
             ORDER BY account_code ASC
         ")->fetchAll(\PDO::FETCH_ASSOC);
 
+        $costCenters = $this->db->query("SELECT cost_center_id, cost_center_code, cost_center_name FROM cost_centers WHERE status = 'active' ORDER BY cost_center_code")->fetchAll(\PDO::FETCH_ASSOC);
+
         $this->view('finance/vouchers', [
+            'costCenters' => $costCenters,
             'pageTitle' => 'Vouchers & Approvals',
             'activeModule' => 'finance',
             'activeSubModule' => 'vouchers',
@@ -83,86 +89,25 @@ class FinanceVoucherController extends BaseController
         $this->verifyCsrf();
         $this->requireAuth();
 
-        $date = $_POST['transaction_date'] ?? date('Y-m-d');
-        $voucherType = $_POST['voucher_type'] ?? 'Journal';
-        $desc = $_POST['description'] ?? 'Voucher transaction';
-        $status = $_POST['status'] ?? 'posted';
-        
-        $debitAccount = (int)($_POST['debit_account'] ?? 0);
-        $creditAccount = (int)($_POST['credit_account'] ?? 0);
-        $amount = (float)($_POST['amount'] ?? 0.00);
-
-        if ($debitAccount <= 0 || $creditAccount <= 0 || $amount <= 0) {
-            $_SESSION['error_message'] = 'Debit account, credit account, and positive amount are required';
-            $this->redirect('finance/vouchers');
-            return;
-        }
-
+        $status = (string) ($_POST['status'] ?? 'posted');
         try {
-            $this->db->beginTransaction();
-
-            $prefix = match($voucherType) {
-                'Payment' => 'PV',
-                'Receipt' => 'RV',
-                'Contra' => 'CV',
-                'Debit Note' => 'DN',
-                'Credit Note' => 'CN',
-                default => 'JV'
-            };
-            $refNum = $prefix . '-' . date('Y') . '-' . rand(1000, 9999);
-            $isPosted = ($status === 'posted') ? 1 : 0;
-
-            // Insert into `vouchers` table
-            $this->db->insert('vouchers', [
-                'voucher_number' => $refNum,
-                'voucher_type' => $voucherType,
-                'transaction_date' => $date,
-                'debit_account_id' => $debitAccount,
-                'credit_account_id' => $creditAccount,
-                'amount' => $amount,
-                'description' => $desc,
+            $voucher = $this->posting()->createVoucher([
+                'type' => (string) ($_POST['voucher_type'] ?? 'Journal'),
+                'date' => (string) ($_POST['transaction_date'] ?? date('Y-m-d')),
+                'debit_account_id' => (int) ($_POST['debit_account'] ?? 0),
+                'credit_account_id' => (int) ($_POST['credit_account'] ?? 0),
+                'cost_center_id' => (int) ($_POST['cost_center_id'] ?? 0),
+                'amount' => (float) ($_POST['amount'] ?? 0),
+                'description' => (string) ($_POST['description'] ?? ''),
                 'status' => $status,
-                'posted_to_gl' => $isPosted,
-                'created_by' => $_SESSION['user_id'] ?? 1
-            ]);
-
-            // If posted immediately, insert Debit & Credit entries into `general_ledger`
-            if ($isPosted) {
-                $refId = (int)filter_var($refNum, FILTER_SANITIZE_NUMBER_INT);
-                if ($refId <= 0) $refId = rand(1000, 9999);
-
-                // Post Debit side
-                $this->db->insert('general_ledger', [
-                    'transaction_date' => $date,
-                    'account_id' => $debitAccount,
-                    'debit_amount' => $amount,
-                    'credit_amount' => 0.00,
-                    'description' => $desc,
-                    'reference_type' => $voucherType,
-                    'reference_id' => $refId,
-                    'created_by' => $_SESSION['user_id'] ?? 1
-                ]);
-
-                // Post Credit side
-                $this->db->insert('general_ledger', [
-                    'transaction_date' => $date,
-                    'account_id' => $creditAccount,
-                    'debit_amount' => 0.00,
-                    'credit_amount' => $amount,
-                    'description' => $desc,
-                    'reference_type' => $voucherType,
-                    'reference_id' => $refId,
-                    'created_by' => $_SESSION['user_id'] ?? 1
-                ]);
-            }
-
-            $this->db->commit();
-            $_SESSION['success_message'] = $voucherType . ' Voucher ' . $refNum . ' created successfully (' . ucfirst(str_replace('_', ' ', $status)) . ')';
-        } catch (\Exception $e) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            $_SESSION['error_message'] = 'Error: ' . $e->getMessage();
+            ], (int) ($_SESSION['user_id'] ?? 0));
+            $_SESSION['success_message'] = ($_POST['voucher_type'] ?? 'Journal') . ' voucher ' . $voucher['number'] . ' created ('
+                . ($status === 'posted' ? 'posted to the general ledger' : str_replace('_', ' ', $status)) . ').';
+        } catch (FinanceException $e) {
+            $_SESSION['error_message'] = $e->getMessage() . ' Nothing was saved.';
+        } catch (\Throwable $e) {
+            error_log('[vouchers] ' . $e->getMessage());
+            $_SESSION['error_message'] = 'The voucher could not be saved: ' . $e->getMessage();
         }
 
         $this->redirect('finance/vouchers');
@@ -173,74 +118,41 @@ class FinanceVoucherController extends BaseController
         $this->verifyCsrf();
         $this->requireAuth();
 
-        $id = (int)($_POST['id'] ?? 0);
-        $action = $_POST['action'] ?? 'approve';
-
-        if ($id <= 0) {
-            $_SESSION['error_message'] = 'Invalid voucher ID';
+        $id = (int) ($_POST['id'] ?? 0);
+        $action = (string) ($_POST['action'] ?? 'approve');
+        $voucher = $id > 0 ? $this->db->query('SELECT * FROM vouchers WHERE id = ?', [$id])->fetch(\PDO::FETCH_ASSOC) : false;
+        if (!$voucher) {
+            $_SESSION['error_message'] = 'Voucher not found.';
+            $this->redirect('finance/vouchers');
+            return;
+        }
+        if (!in_array($voucher['status'], ['pending_approval', 'pending_release'], true)) {
+            $_SESSION['error_message'] = 'Voucher ' . $voucher['voucher_number'] . ' is ' . str_replace('_', ' ', $voucher['status']) . ': only pending vouchers can be approved or rejected.';
             $this->redirect('finance/vouchers');
             return;
         }
 
         try {
-            $voucher = $this->db->query("SELECT * FROM vouchers WHERE id = {$id}")->fetch(\PDO::FETCH_ASSOC);
-
-            if (!$voucher) {
-                $_SESSION['error_message'] = 'Voucher record not found';
-                $this->redirect('finance/vouchers');
-                return;
-            }
-
             if ($action === 'approve') {
-                $this->db->beginTransaction();
-
-                // Update voucher status to posted
-                $this->db->query("UPDATE vouchers SET status = 'posted', posted_to_gl = 1, updated_at = NOW() WHERE id = {$id}");
-
-                // Post entries to General Ledger if not posted yet
-                if (!$voucher['posted_to_gl']) {
-                    $refId = (int)filter_var($voucher['voucher_number'], FILTER_SANITIZE_NUMBER_INT);
-                    if ($refId <= 0) $refId = $id;
-
-                    // Debit Entry
-                    $this->db->insert('general_ledger', [
-                        'transaction_date' => $voucher['transaction_date'],
-                        'account_id' => $voucher['debit_account_id'],
-                        'debit_amount' => $voucher['amount'],
-                        'credit_amount' => 0.00,
-                        'description' => $voucher['description'],
-                        'reference_type' => $voucher['voucher_type'],
-                        'reference_id' => $refId,
-                        'created_by' => $_SESSION['user_id'] ?? 1
-                    ]);
-
-                    // Credit Entry
-                    $this->db->insert('general_ledger', [
-                        'transaction_date' => $voucher['transaction_date'],
-                        'account_id' => $voucher['credit_account_id'],
-                        'debit_amount' => 0.00,
-                        'credit_amount' => $voucher['amount'],
-                        'description' => $voucher['description'],
-                        'reference_type' => $voucher['voucher_type'],
-                        'reference_id' => $refId,
-                        'created_by' => $_SESSION['user_id'] ?? 1
-                    ]);
-                }
-
-                $this->db->commit();
-                $_SESSION['success_message'] = 'Voucher ' . $voucher['voucher_number'] . ' released and posted to General Ledger successfully!';
+                $this->posting()->postVoucher($id, (int) ($_SESSION['user_id'] ?? 0));
+                $_SESSION['success_message'] = 'Voucher ' . $voucher['voucher_number'] . ' approved and posted to the general ledger.';
             } else {
-                // Reject
-                $this->db->query("UPDATE vouchers SET status = 'rejected', updated_at = NOW() WHERE id = {$id}");
-                $_SESSION['success_message'] = 'Voucher ' . $voucher['voucher_number'] . ' rejected successfully.';
+                $this->db->query("UPDATE vouchers SET status = 'rejected' WHERE id = ?", [$id]);
+                AuditLog::record('reject_voucher', 'voucher', $id, $voucher['voucher_number'] . ' rejected');
+                $_SESSION['success_message'] = 'Voucher ' . $voucher['voucher_number'] . ' rejected.';
             }
-        } catch (\Exception $e) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            $_SESSION['error_message'] = 'Error processing approval: ' . $e->getMessage();
+        } catch (FinanceException $e) {
+            $_SESSION['error_message'] = $e->getMessage();
+        } catch (\Throwable $e) {
+            error_log('[vouchers] ' . $e->getMessage());
+            $_SESSION['error_message'] = 'The voucher could not be processed: ' . $e->getMessage();
         }
 
         $this->redirect('finance/vouchers');
+    }
+
+    private function posting(): PostingService
+    {
+        return \Core\Container::get(PostingService::class);
     }
 }

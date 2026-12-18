@@ -34,6 +34,7 @@ class StoreRackController extends BaseController
 
     public function index(): void
     {
+        $this->requirePermission('view_store_racks');
         $this->view('master_library/store_rack/index', [
             'racks' => $this->rackModel->getAllWithDetails()
         ]);
@@ -41,6 +42,7 @@ class StoreRackController extends BaseController
 
     public function create(): void
     {
+        $this->requirePermission('create_store_racks');
         $this->view('master_library/store_rack/create', [
             'factories' => $this->factoryModel->all()
         ]);
@@ -48,6 +50,7 @@ class StoreRackController extends BaseController
 
     public function store(): void
     {
+        $this->requirePermission('create_store_racks');
         $this->verifyCsrf();
         $data = $this->request->all();
         
@@ -69,7 +72,7 @@ class StoreRackController extends BaseController
                 if ($e->getCode() === '23000') {
                     $_SESSION['error_message'] = 'A rack with this code already exists in the selected room.';
                 } else {
-                    $_SESSION['error_message'] = 'Failed to create rack: ' . $e->getMessage();
+                    $_SESSION['error_message'] = 'Failed to create rack: ' . $this->dbErrorMessage($e);
                 }
                 $this->redirect('master_library/store_racks/create');
                 return;
@@ -84,6 +87,7 @@ class StoreRackController extends BaseController
 
     public function edit(int $id): void
     {
+        $this->requirePermission('edit_store_racks');
         $rack = $this->rackModel->find($id);
         
         // Trace the hierarchy to get active pre-selections
@@ -117,6 +121,7 @@ class StoreRackController extends BaseController
 
     public function update(int $id): void
     {
+        $this->requirePermission('edit_store_racks');
         $this->verifyCsrf();
         $data = $this->request->all();
         
@@ -133,7 +138,7 @@ class StoreRackController extends BaseController
             if ($e->getCode() === '23000') {
                 $_SESSION['error_message'] = 'A rack with this code already exists in the selected room.';
             } else {
-                $_SESSION['error_message'] = 'Failed to update rack: ' . $e->getMessage();
+                $_SESSION['error_message'] = 'Failed to update rack: ' . $this->dbErrorMessage($e);
             }
             $this->redirect("master_library/store_racks/edit/{$id}");
             return;
@@ -143,6 +148,7 @@ class StoreRackController extends BaseController
 
     public function destroy(int $id): void
     {
+        $this->requirePermission('delete_store_racks');
         $this->verifyCsrf();
         $this->rackModel->delete($id);
         $this->redirect('master_library/store_racks');

@@ -694,9 +694,15 @@ class LeaveController extends BaseController
                     mkdir($uploadDir, 0777, true);
                 }
                 $fileTmp = $_FILES['attachment_file']['tmp_name'];
-                $fileName = time() . '_' . preg_replace('/[^a-zA-Z0-9_\.-]/', '_', $_FILES['attachment_file']['name']);
+                // Documents and images only (the name kept its own extension, .php included)
+                $ext = \App\Http\UploadCheck::extension($_FILES['attachment_file'], \App\Http\UploadCheck::DOCUMENTS);
+                if ($ext === null) {
+                    throw new \Exception('the attachment must be a PDF, Word document or image');
+                }
+                $base = preg_replace('/[^a-zA-Z0-9_-]/', '_', pathinfo($_FILES['attachment_file']['name'], PATHINFO_FILENAME));
+                $fileName = time() . '_' . $base . '.' . $ext;
                 $targetFile = $uploadDir . $fileName;
-                if (move_uploaded_file($fileTmp, $targetFile)) {
+                if ($ext !== null && move_uploaded_file($fileTmp, $targetFile)) {
                     $attachmentPath = 'uploads/leave_documents/' . $fileName;
                 }
             }

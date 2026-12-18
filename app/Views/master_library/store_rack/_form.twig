@@ -1,0 +1,34 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set rack = rack|default({}) %}
+{% set entity = 'Rack' %}
+{% set list_page = {label: 'Racks', url: BASE_URL ~ '/master_library/store_racks'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/edit/' ~ rack.rack_id : list_page.url ~ '/create' %}
+{% set lookup = BASE_URL ~ '/master_library' %}
+
+{# On edit, show the options that belong to the saved parents; on create the
+   dependent lists start empty and chained-select.js fills them. #}
+{% set is_edit = mode == 'edit' %}
+{% set store_options = is_edit ? stores|filter(s => s.factory_id == current_floor.factory_id)|map(s => {value: s.location_id, label: s.location_name}) : [] %}
+{% set location_options = is_edit ? locations|filter(l => l.warehouse_id == current_store.location_id)|map(l => {value: l.rack_id, label: l.rack_name}) : [] %}
+{% set floor_options = is_edit ? floors|filter(f => f.rack_id == current_location.rack_id)|map(f => {value: f.floor_id, label: f.floor_name}) : [] %}
+{% set room_options = is_edit ? rooms|filter(r => r.floor_id == current_floor.floor_id)|map(r => {value: r.room_id, label: r.room_name}) : [] %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.input('rack_code', 'Rack Code', rack.rack_code, {required: true}) }}
+    {{ form.input('rack_name', 'Rack Name', rack.rack_name, {required: true}) }}
+    {{ form.select('factory_id', 'Factory', factories|map(f => {value: f.factory_id, label: f.factory_name}), current_room.factory_id ?? current_floor.factory_id ?? null, {required: true, placeholder: 'Select Factory'}) }}
+    {{ form.select('store_id', 'Store', store_options, current_store.location_id ?? null, {required: true, placeholder: 'Select Store', disabled: not is_edit,
+        attrs: {'data-chain-parent': '#factory_id', 'data-chain-url': lookup ~ '/store_locations/get-stores?factory_id=', 'data-chain-value': 'location_id', 'data-chain-label': 'location_name'}}) }}
+    {{ form.select('rack_location_id', 'Store Location', location_options, current_location.rack_id ?? null, {required: true, placeholder: 'Select Store Location', disabled: not is_edit,
+        attrs: {'data-chain-parent': '#store_id', 'data-chain-url': lookup ~ '/store_locations/get-locations?store_id=', 'data-chain-value': 'rack_id', 'data-chain-label': 'rack_name'}}) }}
+    {{ form.select('floor_id', 'Floor Name', floor_options, current_room.floor_id ?? null, {required: true, placeholder: 'Select Floor Name', disabled: not is_edit,
+        attrs: {'data-chain-parent': '#rack_location_id', 'data-chain-url': lookup ~ '/production_floors/get-floors?rack_id=', 'data-chain-value': 'floor_id', 'data-chain-label': 'floor_name'}}) }}
+    {{ form.select('room_id', 'Room Name', room_options, rack.room_id, {required: true, placeholder: 'Select Room Name', disabled: not is_edit,
+        attrs: {'data-chain-parent': '#floor_id', 'data-chain-url': lookup ~ '/store_rooms/get-rooms?floor_id=', 'data-chain-value': 'room_id', 'data-chain-label': 'room_name'}}) }}
+    {{ form.status(rack.status) }}
+    {{ form.textarea('description', 'Description', rack.description, {col: 'col-md-12'}) }}
+</div>
+{% endblock %}

@@ -1,0 +1,163 @@
+{% extends "layouts/app.twig" %}
+
+{% block title %}Open Back-to-Back L/C{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-3">
+    <div class="mb-4 pb-2 border-bottom">
+        <h1 class="h3 fw-bold mb-1"><i class="fas fa-link text-primary me-2"></i>Open a back-to-back L/C</h1>
+        <ol class="breadcrumb mb-0 small">
+            <li class="breadcrumb-item"><a href="{{ BASE_URL }}/commercial/letters-of-credit">Letters of Credit</a></li>
+            {% if master %}<li class="breadcrumb-item"><a href="{{ BASE_URL }}/commercial/letters-of-credit/{{ master.lc_id }}">{{ master.lc_number }}</a></li>{% endif %}
+            <li class="breadcrumb-item active">Back-to-back</li>
+        </ol>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-body">
+            <form method="GET" class="row g-3 align-items-end">
+                <div class="col-md-7">
+                    <label class="form-label small fw-semibold">Against export L/C</label>
+                    <select name="master_id" class="form-select" onchange="this.form.submit()">
+                        <option value="">Choose the export L/C</option>
+                        {% for x in masters %}
+                        <option value="{{ x.lc_id }}" {{ master and master.lc_id == x.lc_id ? 'selected' }} {{ x.headroom <= 0 ? 'disabled' }}>
+                            {{ x.lc_number }} · {{ x.buyer_name ?: 'no buyer' }} · {{ x.currency }} {{ x.headroom|number_format(2) }} left of {{ (x.btb_limit_pct ?? 0) + 0 }}%
+                        </option>
+                        {% endfor %}
+                    </select>
+                    {% if masters is empty %}<div class="form-text text-danger">No live export L/C. Record the buyer's L/C first.</div>{% endif %}
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label small fw-semibold">Supplier</label>
+                    <select name="vendor_id" class="form-select" onchange="this.form.submit()">
+                        <option value="">Choose the supplier</option>
+                        {% for v in vendors %}<option value="{{ v.vendor_id }}" {{ vendor_id == v.vendor_id ? 'selected' }}>{{ v.vendor_name }}{{ v.vendor_type ? ' (' ~ v.vendor_type ~ ')' }}</option>{% endfor %}
+                    </select>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {% if master and vendor_id %}
+    <form method="POST" action="{{ BASE_URL }}/commercial/letters-of-credit/btb" data-json-form data-id-key="lc_id" data-redirect="{{ BASE_URL }}/commercial/letters-of-credit/{id}" id="btbForm">
+        {{ csrf_field() | raw }}
+        <input type="hidden" name="master_lc_id" value="{{ master.lc_id }}">
+        <input type="hidden" name="vendor_id" value="{{ vendor_id }}">
+
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h6 class="mb-0">Bookings it pays for</h6>
+                <span class="small text-muted">Confirmed bookings with this supplier, in {{ master.currency }}, that no other live L/C pays for and that have no supplier bill of their own</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light small text-muted"><tr><th class="ps-3" style="width:30px"></th><th>Booking</th><th>Type</th><th>Order / Style</th><th>Buyer</th><th>Booked</th><th class="text-end pe-3">Value</th></tr></thead>
+                    <tbody>
+                    {% for b in bookings %}
+                        {% set other = master.buyer_id and b.buyer_id and b.buyer_id != master.buyer_id %}
+                        <tr class="{{ other ? 'text-muted' }}">
+                            <td class="ps-3"><input type="checkbox" class="form-check-input pick" name="booking_ids[]" value="{{ b.booking_id }}" data-amount="{{ b.total_amount }}" {{ other ? 'disabled title="For another buyer"' }}></td>
+                            <td><a href="{{ BASE_URL }}/merchandising/bookings/{{ b.booking_id }}" target="_blank" class="text-decoration-none fw-bold">{{ b.booking_no }}</a></td>
+                            <td>{{ b.booking_type == 'fabric' ? 'Fabric' : 'Trims' }}</td>
+                            <td>{{ b.po_number }} · {{ b.style_code }}</td>
+                            <td class="small">{{ b.buyer_name }}{{ other ? ' (not this L/C\'s buyer)' }}</td>
+                            <td>{{ b.booking_date|date('d-M-Y') }}</td>
+                            <td class="text-end pe-3">{{ b.currency }} {{ b.total_amount|number_format(2) }}</td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="7" class="text-center text-muted small py-3">None: the L/C can still be opened without linking bookings.</td></tr>
+                    {% endfor %}
+                    </tbody>
+                    {% if bookings is not empty %}
+                    <tfoot><tr class="fw-bold"><td colspan="6" class="text-end">Ticked</td><td class="text-end pe-3">{{ master.currency }} <span id="pickedTotal">0.00</span></td></tr></tfoot>
+                    {% endif %}
+                </table>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">L/C number</label>
+                        <input type="text" name="lc_number" class="form-control" maxlength="100" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Supplier's proforma invoice</label>
+                        <input type="text" name="pi_number" class="form-control" maxlength="100">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Amount ({{ master.currency }})</label>
+                        <input type="number" step="0.01" min="0.01" max="{{ master.btb_headroom|number_format(2, '.', '') }}" name="lc_amount" id="lcAmount" class="form-control" placeholder="Total of the ticked bookings">
+                        <div class="form-text">Up to {{ master.btb_headroom|number_format(2) }} left of {{ master.lc_number }}'s entitlement.</div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Opening bank (ours)</label>
+                        <input type="text" name="opening_bank" class="form-control" maxlength="150" list="ourBanks" value="{{ master.advising_bank }}">
+                        <datalist id="ourBanks">{% for b in banks %}<option value="{{ b.bank_name }}{{ b.branch_name ? ', ' ~ b.branch_name }}">{% endfor %}</datalist>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Supplier's bank</label>
+                        <input type="text" name="advising_bank" class="form-control" maxlength="150">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Payment</label>
+                        <select name="payment_terms" id="terms" class="form-select">
+                            {% for k, label in terms %}<option value="{{ k }}" {{ k == 'deferred' ? 'selected' }}>{{ label }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold">Tenor (days)</label>
+                        <input type="number" min="0" max="360" name="tenure_days" id="tenor" class="form-control" value="120">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold">Issue date</label>
+                        <input type="date" name="issue_date" class="form-control" value="{{ today }}" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold">Last shipment</label>
+                        <input type="date" name="shipment_date" class="form-control">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold">Expiry</label>
+                        <input type="date" name="expiry_date" class="form-control" required>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">Notes</label>
+                        <input type="text" name="notes" class="form-control">
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="d-flex gap-2 mb-5">
+            <button class="btn btn-primary px-4">Open back-to-back L/C</button>
+            <a href="{{ BASE_URL }}/commercial/letters-of-credit/{{ master.lc_id }}" class="btn btn-light">Cancel</a>
+        </div>
+    </form>
+    {% elseif master is null and masters is not empty %}
+    <div class="text-center text-muted py-5"><i class="fas fa-hand-point-up fa-2x mb-3 d-block"></i>Choose the export L/C and the supplier.</div>
+    {% elseif master %}
+    <div class="text-center text-muted py-5"><i class="fas fa-truck fa-2x mb-3 d-block"></i>Choose the supplier.</div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('js/shared/json-form.js') }}"></script>
+<script>
+(function () {
+    const total = document.getElementById('pickedTotal');
+    const amount = document.getElementById('lcAmount');
+    document.querySelectorAll('.pick').forEach(cb => cb.addEventListener('change', () => {
+        let sum = 0;
+        document.querySelectorAll('.pick:checked').forEach(c => sum += parseFloat(c.dataset.amount) || 0);
+        if (total) total.textContent = sum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (amount) amount.placeholder = sum ? sum.toFixed(2) + ' (ticked bookings)' : 'Total of the ticked bookings';
+    }));
+    // At sight: no tenor
+    const terms = document.getElementById('terms'), tenor = document.getElementById('tenor');
+    if (terms && tenor) terms.addEventListener('change', () => { tenor.disabled = terms.value === 'sight'; if (terms.value === 'sight') tenor.value = 0; });
+})();
+</script>
+{% endblock %}

@@ -69,9 +69,15 @@ class CartonBookingController extends BaseController
             
             if ($action === 'update_status') {
                 $id = (int)$this->request->input('booking_id', 0);
-                $status = $this->request->input('status', 'pending');
-                $this->service->updateStatus($id, $status);
-                $_SESSION['success_message'] = "Booking status updated to " . strtoupper($status);
+                $status = (string) $this->request->input('status', 'pending');
+                $valid = array_column($this->service->getDropdownData()['statuses'], 'value');
+                if (!in_array($status, $valid, true)) {
+                    $_SESSION['error_message'] = 'Unknown booking status.';
+                } elseif ($this->service->updateStatus($id, $status)) {
+                    $_SESSION['success_message'] = "Booking status updated to " . strtoupper($status);
+                } else {
+                    $_SESSION['error_message'] = 'That booking no longer exists.';
+                }
                 $this->redirect('procurement/carton-booking');
                 return;
             }
@@ -105,7 +111,7 @@ class CartonBookingController extends BaseController
             error_log("CartonBooking buyers load fail: " . $e->getMessage());
         }
 
-        $this->view('procurement/carton-booking/index', [
+        $this->view('procurement/carton_booking/index', [
             'bookings'  => $this->service->listBookings($filters),
             'stats'     => $this->service->getStats(),
             'filters'   => $filters,

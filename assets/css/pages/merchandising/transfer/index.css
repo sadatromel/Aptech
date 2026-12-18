@@ -1,0 +1,127 @@
+/* Styles for app/Views/merchandising/transfer/index.twig */
+
+/* Premium UI Specifics that don't override standard bootstrap variables */
+.transfer-container {
+    background: transparent;
+}
+
+.transfer-header {
+    background: transparent;
+    color: inherit;
+    padding: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+}
+
+.transfer-body {
+    padding: 0;
+}
+
+.po-selector {
+    background: var(--bs-light);
+    border-radius: var(--bs-border-radius-lg);
+    padding: 1.5rem;
+    margin-bottom: 2rem;
+    border: 1px solid var(--bs-border-color);
+}
+
+
+
+.split-view {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+    margin-top: 2rem;
+}
+
+.po-panel {
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg);
+    overflow: hidden;
+    background: #fff;
+}
+
+.po-panel-header {
+    padding: 1rem;
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.source-panel .po-panel-header {
+    background: #fff3cd;
+    color: #856404;
+}
+
+.target-panel .po-panel-header {
+    background: #d1ecf1;
+    color: #0c5460;
+}
+
+.po-panel-body {
+    padding: 1rem;
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.sku-grid {
+    font-size: 0.9em;
+}
+
+.sku-grid th {
+    background: var(--bs-light);
+    color: inherit;
+    font-weight: 600;
+    padding: 0.5rem;
+    text-align: center;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.sku-grid td {
+    padding: 0.5rem;
+    text-align: center;
+    border-bottom: 1px solid #dee2e6;
+}
+
+.transfer-input {
+    width: 80px;
+    text-align: center;
+}
+
+.transfer-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2rem;
+    color: var(--bs-primary);
+}
+
+.summary-card {
+    background: var(--bs-light);
+    border-radius: var(--bs-border-radius-lg);
+    padding: 1.5rem;
+    margin-top: 2rem;
+    border: 1px solid var(--bs-border-color);
+}
+
+
+
+.quantity-info {
+    font-size: 0.85em;
+    color: #6c757d;
+}
+
+@media (max-width: 992px) {
+    .split-view {
+        grid-template-columns: 1fr;
+    }
+
+    .transfer-arrow {
+        margin: 1rem 0;
+}

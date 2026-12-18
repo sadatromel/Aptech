@@ -23,6 +23,7 @@ class CityController extends BaseController
 
     public function index(): void
     {
+        $this->requirePermission('view_cities');
         // Join with countries to get country names
         $cities = $this->cityModel->getAllWithCountry(); 
 
@@ -42,6 +43,7 @@ class CityController extends BaseController
 
     public function create(): void
     {
+        $this->requirePermission('create_cities');
         $this->view('master_library/city/create', [
             'countries' => $this->countryModel->all()
         ]);
@@ -49,6 +51,7 @@ class CityController extends BaseController
 
     public function store(): void
     {
+        $this->requirePermission('create_cities');
         $this->verifyCsrf();
         $data = $this->request->all();
         $this->cityModel->create($data);
@@ -58,6 +61,7 @@ class CityController extends BaseController
 
     public function edit(int $id): void
     {
+        $this->requirePermission('edit_cities');
         $city = $this->cityModel->find($id);
         $this->view('master_library/city/edit', [
             'city' => $city,
@@ -68,6 +72,7 @@ class CityController extends BaseController
 
     public function update(int $id): void
     {
+        $this->requirePermission('edit_cities');
         $this->verifyCsrf();
         $data = $this->request->all();
         $this->cityModel->update($id, $data);
@@ -77,7 +82,11 @@ class CityController extends BaseController
 
     public function destroy(int $id): void
     {
+        $this->requirePermission('delete_cities');
         $this->verifyCsrf();
+        if ($this->refuseDeleteInUse(['production orders' => ['production_orders', 'city_id']], $id, 'master_library/cities')) {
+            return;
+        }
         $this->cityModel->delete($id);
         $_SESSION['flash_success'] = 'City deleted successfully.';
         $this->redirect((defined('BASE_URL') ? BASE_URL : '') . '/master_library/cities');

@@ -151,17 +151,6 @@
     </div>
 </div>
 
-<style>
-.table-danger-subtle {
-    background-color: rgba(231, 76, 60, 0.05) !important;
-}
-</style>
-<script>
-document.addEventListener("DOMContentLoaded", function() {
-    var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
-    var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
-        return new bootstrap.Tooltip(tooltipTriggerEl);
-    });
-});
-</script>
+<link rel="stylesheet" href="{{ asset('css/pages/hr/compliance/wage_compliance.css') }}">
+<script src="{{ asset('js/shared/hr-compliance.js') }}"></script>
 {% endblock %}

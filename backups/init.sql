@@ -96,6 +96,8 @@ CREATE TABLE `accounts_payable` (
   `payable_id` int NOT NULL AUTO_INCREMENT,
   `vendor_id` int DEFAULT NULL,
   `po_id` int DEFAULT NULL,
+  `voucher_id` int DEFAULT NULL,
+  `control_account_id` int DEFAULT NULL COMMENT 'liability account; null = supplier payables',
   `bill_number` varchar(50) NOT NULL,
   `bill_date` date DEFAULT NULL,
   `due_date` date DEFAULT NULL,
@@ -113,7 +115,7 @@ CREATE TABLE `accounts_payable` (
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`payable_id`),
   UNIQUE KEY `bill_number` (`bill_number`)
-) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -136,6 +138,7 @@ DROP TABLE IF EXISTS `accounts_receivable`;
 CREATE TABLE `accounts_receivable` (
   `receivable_id` int NOT NULL AUTO_INCREMENT,
   `buyer_id` int DEFAULT NULL,
+  `customer_id` int DEFAULT NULL,
   `invoice_number` varchar(50) NOT NULL,
   `invoice_date` date DEFAULT NULL,
   `due_date` date DEFAULT NULL,
@@ -165,7 +168,7 @@ CREATE TABLE `accounts_receivable` (
   UNIQUE KEY `invoice_number` (`invoice_number`),
   KEY `buyer_id` (`buyer_id`),
   CONSTRAINT `accounts_receivable_ibfk_1` FOREIGN KEY (`buyer_id`) REFERENCES `buyers` (`buyer_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -235,7 +238,7 @@ CREATE TABLE `attendance_records` (
   PRIMARY KEY (`attendance_id`),
   UNIQUE KEY `unique_attendance` (`employee_id`,`attendance_date`),
   CONSTRAINT `attendance_records_ibfk_1` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`employee_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -263,7 +266,7 @@ CREATE TABLE `attendance_transfers` (
   `transferred_by` int DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`transfer_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -297,7 +300,7 @@ CREATE TABLE `audit_logs` (
   KEY `idx_timestamp` (`timestamp`),
   KEY `idx_entity` (`entity_type`,`entity_id`),
   CONSTRAINT `audit_logs_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -364,7 +367,7 @@ CREATE TABLE `bom` (
   UNIQUE KEY `bom_code` (`bom_code`),
   KEY `style_id` (`style_id`),
   CONSTRAINT `bom_ibfk_1` FOREIGN KEY (`style_id`) REFERENCES `styles` (`style_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -401,8 +404,8 @@ CREATE TABLE `bom_components` (
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`component_id`),
   KEY `bom_id` (`bom_id`),
-  CONSTRAINT `bom_components_ibfk_1` FOREIGN KEY (`bom_id`) REFERENCES `bom` (`bom_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+  CONSTRAINT `bom_components_boms_fk` FOREIGN KEY (`bom_id`) REFERENCES `boms` (`bom_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -413,6 +416,56 @@ LOCK TABLES `bom_components` WRITE;
 /*!40000 ALTER TABLE `bom_components` DISABLE KEYS */;
 /*!40000 ALTER TABLE `bom_components` ENABLE KEYS */;
 UNLOCK TABLES;
+
+--
+-- Table structure for table `btb_lc_bills`
+--
+
+DROP TABLE IF EXISTS `btb_lc_bills`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `btb_lc_bills` (
+  `bill_id` int NOT NULL AUTO_INCREMENT,
+  `lc_id` int NOT NULL,
+  `bill_no` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'supplier invoice / bank bill reference; the payable''s bill number',
+  `bill_amount` decimal(15,2) NOT NULL,
+  `rate` decimal(15,6) NOT NULL DEFAULT '1.000000' COMMENT 'base currency per unit of the L/C currency, at acceptance',
+  `base_amount` decimal(15,2) DEFAULT NULL COMMENT 'bill_amount x rate: the payable',
+  `fx_difference` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'exchange loss (+) / gain (-) on its payments',
+  `docs_received_date` date NOT NULL,
+  `status` enum('received','accepted','refused') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'received',
+  `acceptance_date` date DEFAULT NULL,
+  `maturity_date` date DEFAULT NULL,
+  `debit_account_id` int DEFAULT NULL COMMENT 'inventory or expense account the bill is booked to',
+  `payable_id` int DEFAULT NULL COMMENT 'accounts_payable row posted on acceptance',
+  `refuse_reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `remarks` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `accepted_by` int DEFAULT NULL,
+  PRIMARY KEY (`bill_id`),
+  UNIQUE KEY `uq_btb_bill_no` (`bill_no`),
+  KEY `idx_btb_bill_lc` (`lc_id`),
+  KEY `idx_btb_bill_maturity` (`status`,`maturity_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `btb_lc_bookings`
+--
+
+DROP TABLE IF EXISTS `btb_lc_bookings`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `btb_lc_bookings` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `lc_id` int NOT NULL,
+  `booking_id` int NOT NULL COMMENT 'material_bookings.booking_id',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_btb_booking` (`lc_id`,`booking_id`),
+  KEY `idx_btb_booking` (`booking_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `boms`
@@ -434,7 +487,7 @@ CREATE TABLE `boms` (
   UNIQUE KEY `bom_code` (`bom_code`),
   KEY `style_id` (`style_id`),
   CONSTRAINT `boms_ibfk_1` FOREIGN KEY (`style_id`) REFERENCES `styles` (`style_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -472,7 +525,7 @@ CREATE TABLE `bundle_generation` (
   `created_by` int DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`bundle_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -498,7 +551,7 @@ CREATE TABLE `bundle_pieces` (
   `piece_status` enum('cut','sewing','finished') DEFAULT 'cut',
   PRIMARY KEY (`piece_id`),
   KEY `bundle_id` (`bundle_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -533,7 +586,7 @@ CREATE TABLE `bundles` (
   PRIMARY KEY (`bundle_id`),
   KEY `idx_plan_id` (`plan_id`),
   KEY `idx_bundle_number` (`bundle_number`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -597,7 +650,7 @@ CREATE TABLE `buyers` (
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`buyer_id`),
   UNIQUE KEY `buyer_code` (`buyer_code`)
-) ENGINE=InnoDB AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -660,11 +713,13 @@ DROP TABLE IF EXISTS `cartons`;
 CREATE TABLE `cartons` (
   `carton_id` int NOT NULL AUTO_INCREMENT,
   `carton_number` varchar(50) NOT NULL,
+  `style_code` varchar(50) DEFAULT NULL,
+  `order_no` varchar(50) DEFAULT NULL,
   `packing_plan_id` int DEFAULT NULL,
-  `order_id` int NOT NULL,
-  `style_id` int NOT NULL,
-  `size_name` varchar(20) NOT NULL,
-  `quantity` int NOT NULL,
+  `order_id` int DEFAULT NULL,
+  `style_id` int DEFAULT NULL,
+  `size_name` varchar(20) DEFAULT NULL,
+  `quantity` int DEFAULT NULL,
   `net_weight` decimal(10,2) DEFAULT NULL,
   `gross_weight` decimal(10,2) DEFAULT NULL,
   `length` decimal(10,2) DEFAULT NULL,
@@ -677,8 +732,10 @@ CREATE TABLE `cartons` (
   `created_by` int DEFAULT NULL,
   `status` enum('active','shipped') DEFAULT 'active',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `verification_status` varchar(30) DEFAULT 'passed',
+  `scanned_date` date DEFAULT NULL,
   PRIMARY KEY (`carton_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -783,7 +840,7 @@ CREATE TABLE `commercial_invoices` (
   KEY `so_id` (`order_id`),
   CONSTRAINT `commercial_invoices_ibfk_1` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`customer_id`),
   CONSTRAINT `commercial_invoices_ibfk_2` FOREIGN KEY (`order_id`) REFERENCES `sales_orders` (`so_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -845,6 +902,7 @@ CREATE TABLE `cost_centers` (
   `cost_center_id` int NOT NULL AUTO_INCREMENT,
   `cost_center_name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
   `cost_center_code` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `profit_center_id` int DEFAULT NULL,
   `status` enum('active','inactive') COLLATE utf8mb4_unicode_ci DEFAULT 'active',
   PRIMARY KEY (`cost_center_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -856,7 +914,7 @@ CREATE TABLE `cost_centers` (
 
 LOCK TABLES `cost_centers` WRITE;
 /*!40000 ALTER TABLE `cost_centers` DISABLE KEYS */;
-INSERT INTO `cost_centers` VALUES (1,'Main Factory','CC-001','active'),(2,'Head Office','CC-002','active');
+INSERT INTO `cost_centers` (`cost_center_id`, `cost_center_name`, `cost_center_code`, `status`) VALUES (1,'Main Factory','CC-001','active'),(2,'Head Office','CC-002','active');
 /*!40000 ALTER TABLE `cost_centers` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -883,7 +941,7 @@ CREATE TABLE `cost_reports` (
   KEY `created_by` (`created_by`),
   CONSTRAINT `cost_reports_ibfk_1` FOREIGN KEY (`vehicle_id`) REFERENCES `vehicles` (`vehicle_id`) ON DELETE CASCADE,
   CONSTRAINT `cost_reports_ibfk_2` FOREIGN KEY (`created_by`) REFERENCES `users` (`user_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -976,6 +1034,11 @@ CREATE TABLE `costing_sheets` (
   `valid_from` date DEFAULT NULL,
   `valid_to` date DEFAULT NULL,
   `status` enum('draft','approved','rejected') DEFAULT 'draft',
+  `approved_by` int DEFAULT NULL,
+  `approved_at` datetime DEFAULT NULL,
+  `rejected_by` int DEFAULT NULL,
+  `rejected_at` datetime DEFAULT NULL,
+  `rejection_reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `notes` text,
   `created_by` int DEFAULT NULL,
   `updated_by` int DEFAULT NULL,
@@ -987,7 +1050,7 @@ CREATE TABLE `costing_sheets` (
   KEY `buyer_id` (`buyer_id`),
   CONSTRAINT `costing_sheets_ibfk_1` FOREIGN KEY (`style_id`) REFERENCES `styles` (`style_id`),
   CONSTRAINT `costing_sheets_ibfk_2` FOREIGN KEY (`buyer_id`) REFERENCES `buyers` (`buyer_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -996,7 +1059,7 @@ CREATE TABLE `costing_sheets` (
 
 LOCK TABLES `costing_sheets` WRITE;
 /*!40000 ALTER TABLE `costing_sheets` DISABLE KEYS */;
-INSERT INTO `costing_sheets` VALUES (1,1,'Chino Shorts Summer 2026 Bulk Costing',NULL,17,3,'03/2026','SC-2026-KB003','JOB-2026-044',NULL,'2026-03-14',2.00,3.00,1.00,25500.00,21935.00,3565.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,'USD',NULL,NULL,'draft',NULL,1,NULL,'2026-10-30 09:26:49','2026-10-30 09:26:49');
+INSERT INTO `costing_sheets` (`costing_id`, `factory_id`, `costing_name`, `costing_number`, `style_id`, `buyer_id`, `allocation_no`, `sc_no`, `job_no`, `version`, `costing_date`, `local_commission_pct`, `foreign_commission_pct`, `early_payment_cost_pct`, `order_value`, `total_costing_value`, `profit_amount`, `fabric_cost`, `trim_cost`, `embellishment_cost`, `labor_cost`, `overhead_cost`, `total_cost`, `profit_margin`, `target_price`, `selling_price`, `currency`, `valid_from`, `valid_to`, `status`, `notes`, `created_by`, `updated_by`, `created_at`, `updated_at`) VALUES (1,1,'Chino Shorts Summer 2026 Bulk Costing',NULL,17,3,'03/2026','SC-2026-KB003','JOB-2026-044',NULL,'2026-03-14',2.00,3.00,1.00,25500.00,21935.00,3565.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,'USD',NULL,NULL,'draft',NULL,1,NULL,'2026-10-30 09:26:49','2026-10-30 09:26:49');
 /*!40000 ALTER TABLE `costing_sheets` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -1118,7 +1181,7 @@ CREATE TABLE `customers` (
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`customer_id`),
   UNIQUE KEY `customer_code` (`customer_code`)
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1147,7 +1210,7 @@ CREATE TABLE `cutting_plan_sizes` (
   PRIMARY KEY (`plan_size_id`),
   KEY `plan_id` (`plan_id`),
   CONSTRAINT `fk_cutting_plan_sizes_plan` FOREIGN KEY (`plan_id`) REFERENCES `cutting_plans` (`plan_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1184,7 +1247,7 @@ CREATE TABLE `cutting_plans` (
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`plan_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1208,7 +1271,7 @@ CREATE TABLE `cutting_rooms` (
   `cutting_room_name` varchar(100) NOT NULL,
   `status` enum('active','inactive') DEFAULT 'active',
   PRIMARY KEY (`cutting_room_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1238,7 +1301,7 @@ CREATE TABLE `defects` (
   PRIMARY KEY (`defect_id`),
   KEY `qc_check_id` (`qc_check_id`),
   CONSTRAINT `defects_ibfk_1` FOREIGN KEY (`qc_check_id`) REFERENCES `qc_checks` (`check_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1417,7 +1480,7 @@ CREATE TABLE `employee_health_records` (
   `insurance_no` varchar(100) DEFAULT NULL,
   `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1549,7 +1612,7 @@ CREATE TABLE `employee_movements` (
   `status` enum('approved','pending','rejected') DEFAULT 'approved',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`movement_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1579,7 +1642,7 @@ CREATE TABLE `employee_policy_tags` (
   `remarks` text,
   `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1678,7 +1741,7 @@ CREATE TABLE `employee_submitted_documents` (
   `remarks` text,
   `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1710,7 +1773,7 @@ CREATE TABLE `employee_tax_certificates` (
   `submission_date` date DEFAULT NULL,
   `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1722,6 +1785,24 @@ LOCK TABLES `employee_tax_certificates` WRITE;
 INSERT INTO `employee_tax_certificates` VALUES (1,1,'123456789012','Circle-54','Zone-3 Gazipur','2025-2026',0.00,0.00,'Submitted','2026-09-30','2026-10-30 16:17:24'),(2,1,'123456789012','Circle-54','Zone-3 Gazipur','2025-2026',0.00,0.00,'Submitted','2026-09-30','2026-10-30 16:19:40'),(3,1,'123456789012','Circle-54','Zone-3 Gazipur','2025-2026',0.00,0.00,'Submitted','2026-09-30','2026-10-30 16:30:33'),(4,1,'123456789012','Circle-54','Zone-3 Gazipur','2025-2026',0.00,0.00,'Submitted','2026-09-30','2026-10-30 16:31:06');
 /*!40000 ALTER TABLE `employee_tax_certificates` ENABLE KEYS */;
 UNLOCK TABLES;
+
+--
+-- Table structure for table `ex_factory_lines`
+--
+
+DROP TABLE IF EXISTS `ex_factory_lines`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `ex_factory_lines` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `shipment_id` int NOT NULL,
+  `color` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `size` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `qty` int NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`),
+  KEY `idx_exfl_shipment` (`shipment_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `employee_vaccinations`
@@ -1741,7 +1822,7 @@ CREATE TABLE `employee_vaccinations` (
   `center_name` varchar(200) DEFAULT NULL,
   `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1753,6 +1834,50 @@ LOCK TABLES `employee_vaccinations` WRITE;
 INSERT INTO `employee_vaccinations` VALUES (1,1,'COVID-19 Booster','3rd Dose','2026-02-10','VAC-998877','Fully Vaccinated','Gazipur Sadar Hospital','2026-10-30 16:17:24'),(2,1,'COVID-19 Booster','3rd Dose','2026-02-10','VAC-998877','Fully Vaccinated','Gazipur Sadar Hospital','2026-10-30 16:19:39'),(3,1,'COVID-19 Booster','3rd Dose','2026-02-10','VAC-998877','Fully Vaccinated','Gazipur Sadar Hospital','2026-10-30 16:30:33'),(4,1,'COVID-19 Booster','3rd Dose','2026-02-10','VAC-998877','Fully Vaccinated','Gazipur Sadar Hospital','2026-10-30 16:31:06');
 /*!40000 ALTER TABLE `employee_vaccinations` ENABLE KEYS */;
 UNLOCK TABLES;
+
+--
+-- Table structure for table `ex_factory_shipments`
+--
+
+DROP TABLE IF EXISTS `ex_factory_shipments`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `ex_factory_shipments` (
+  `shipment_id` int NOT NULL AUTO_INCREMENT,
+  `shipment_no` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `po_id` int NOT NULL COMMENT 'production_orders.po_id',
+  `style_id` int DEFAULT NULL,
+  `buyer_id` int DEFAULT NULL,
+  `ship_date` date NOT NULL,
+  `ship_mode` enum('sea','air','road','courier') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'sea',
+  `destination` varchar(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `export_document_id` int DEFAULT NULL COMMENT 'export_documents: the commercial invoice it ships under',
+  `invoice_no` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `vehicle_no` varchar(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `driver_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `driver_phone` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `container_no` varchar(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `seal_no` varchar(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `cartons` int NOT NULL DEFAULT '0',
+  `total_qty` int NOT NULL DEFAULT '0',
+  `gross_weight` decimal(10,2) DEFAULT NULL,
+  `cbm` decimal(10,3) DEFAULT NULL,
+  `currency` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'USD',
+  `unit_price` decimal(12,4) NOT NULL DEFAULT '0.0000' COMMENT 'the order price when shipped',
+  `value` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `remarks` text COLLATE utf8mb4_unicode_ci,
+  `status` enum('shipped','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'shipped',
+  `cancel_reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `cancelled_by` int DEFAULT NULL,
+  `cancelled_at` datetime DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`shipment_id`),
+  UNIQUE KEY `uq_exf_no` (`shipment_no`),
+  KEY `idx_exf_order` (`po_id`,`status`),
+  KEY `idx_exf_date` (`ship_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `employee_weekends`
@@ -1769,7 +1894,7 @@ CREATE TABLE `employee_weekends` (
   `status` varchar(50) NOT NULL DEFAULT 'active',
   `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1780,6 +1905,59 @@ LOCK TABLES `employee_weekends` WRITE;
 /*!40000 ALTER TABLE `employee_weekends` DISABLE KEYS */;
 /*!40000 ALTER TABLE `employee_weekends` ENABLE KEYS */;
 UNLOCK TABLES;
+
+--
+-- Table structure for table `export_bill_documents`
+--
+
+DROP TABLE IF EXISTS `export_bill_documents`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `export_bill_documents` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `bill_id` int NOT NULL,
+  `document_id` int NOT NULL COMMENT 'export_documents.document_id',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_bill_document` (`bill_id`,`document_id`),
+  KEY `idx_bill_document` (`document_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `export_bills`
+--
+
+DROP TABLE IF EXISTS `export_bills`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `export_bills` (
+  `bill_id` int NOT NULL AUTO_INCREMENT,
+  `bill_no` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `lc_id` int NOT NULL COMMENT 'export L/C or sales contract (letters_of_credit)',
+  `buyer_id` int DEFAULT NULL,
+  `currency` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'USD',
+  `bill_amount` decimal(15,2) NOT NULL,
+  `base_rate` decimal(15,6) NOT NULL DEFAULT '1.000000' COMMENT 'base currency per unit of the bill currency at submission',
+  `submission_date` date NOT NULL,
+  `bank_ref` varchar(60) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'the bank''s bill reference (FDBC / FDBP no.)',
+  `negotiating_bank` varchar(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `status` enum('submitted','accepted','partially_realized','realized','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'submitted',
+  `acceptance_date` date DEFAULT NULL,
+  `maturity_date` date DEFAULT NULL,
+  `receivable_id` int DEFAULT NULL COMMENT 'accounts_receivable row posted on submission',
+  `realized_amount` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'bill currency, through this module',
+  `short_amount` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'bill currency written off on the final realization',
+  `remarks` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `cancelled_at` datetime DEFAULT NULL,
+  `cancel_reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`bill_id`),
+  UNIQUE KEY `uq_export_bill_no` (`bill_no`),
+  KEY `idx_export_bill_lc` (`lc_id`),
+  KEY `idx_export_bill_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `employees`
@@ -1871,7 +2049,7 @@ CREATE TABLE `export_cartons` (
   `hs_code` varchar(50) DEFAULT '',
   PRIMARY KEY (`export_carton_id`),
   KEY `document_id` (`document_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1913,7 +2091,7 @@ CREATE TABLE `export_documents` (
   `status` enum('draft','finalized','sent') DEFAULT 'draft',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`document_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1924,6 +2102,944 @@ LOCK TABLES `export_documents` WRITE;
 /*!40000 ALTER TABLE `export_documents` DISABLE KEYS */;
 /*!40000 ALTER TABLE `export_documents` ENABLE KEYS */;
 UNLOCK TABLES;
+
+--
+-- Table structure for table `bundle_tickets`
+--
+
+DROP TABLE IF EXISTS `bundle_tickets`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `bundle_tickets` (
+  `ticket_id` int NOT NULL AUTO_INCREMENT,
+  `bundle_id` int DEFAULT NULL,
+  `style_id` int DEFAULT NULL,
+  `size_name` varchar(30) DEFAULT NULL,
+  `ticket_count` int NOT NULL DEFAULT '0',
+  `ticket_type` varchar(30) DEFAULT NULL,
+  `printed_date` date DEFAULT NULL,
+  `operator_name` varchar(100) DEFAULT NULL,
+  `notes` text,
+  `status` varchar(30) NOT NULL DEFAULT 'printed',
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`ticket_id`),
+  KEY `idx_bt_bundle` (`bundle_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `cutting_executions`
+--
+
+DROP TABLE IF EXISTS `cutting_executions`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `cutting_executions` (
+  `execution_id` int NOT NULL AUTO_INCREMENT,
+  `execution_number` varchar(50) NOT NULL,
+  `plan_id` int DEFAULT NULL,
+  `style_id` int DEFAULT NULL,
+  `cutting_room_id` int DEFAULT NULL,
+  `operator_name` varchar(100) DEFAULT NULL,
+  `cutting_date` date DEFAULT NULL,
+  `start_time` time DEFAULT NULL,
+  `end_time` time DEFAULT NULL,
+  `cut_quantity` int NOT NULL DEFAULT '0',
+  `defect_quantity` int NOT NULL DEFAULT '0',
+  `notes` text,
+  `status` varchar(30) NOT NULL DEFAULT 'completed',
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`execution_id`),
+  KEY `idx_ce_plan` (`plan_id`),
+  KEY `idx_ce_style` (`style_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `export_realizations`
+--
+
+DROP TABLE IF EXISTS `export_realizations`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `export_realizations` (
+  `realization_id` int NOT NULL AUTO_INCREMENT,
+  `bill_id` int NOT NULL,
+  `realization_date` date NOT NULL,
+  `bank_ref` varchar(60) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `rate` decimal(15,6) NOT NULL DEFAULT '1.000000' COMMENT 'base currency per unit on the day',
+  `realized_amount` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'bill currency received (all parts below)',
+  `net_amount` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `net_account_id` int DEFAULT NULL,
+  `erq_amount` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `btb_margin_amount` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `loan_amount` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `charges_amount` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `tax_amount` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `short_amount` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'bill currency written off (final realization)',
+  `settled_base` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'receivable cleared, base currency',
+  `fx_amount` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'base: + exchange gain, - loss',
+  `remarks` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`realization_id`),
+  KEY `idx_realization_bill` (`bill_id`),
+  KEY `idx_realization_date` (`realization_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `cutting_qc`
+--
+
+DROP TABLE IF EXISTS `cutting_qc`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `cutting_qc` (
+  `qc_id` int NOT NULL AUTO_INCREMENT,
+  `plan_id` int DEFAULT NULL,
+  `style_id` int DEFAULT NULL,
+  `cutting_room_id` int DEFAULT NULL,
+  `inspector_name` varchar(100) DEFAULT NULL,
+  `inspection_date` date DEFAULT NULL,
+  `checked_quantity` int NOT NULL DEFAULT '0',
+  `defect_quantity` int NOT NULL DEFAULT '0',
+  `defect_type` varchar(100) DEFAULT NULL,
+  `result` varchar(20) NOT NULL DEFAULT 'pass',
+  `notes` text,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`qc_id`),
+  KEY `idx_cq_plan` (`plan_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `finance_bank_reconciliations`
+--
+
+DROP TABLE IF EXISTS `finance_bank_reconciliations`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `finance_bank_reconciliations` (
+  `reconciliation_id` int NOT NULL AUTO_INCREMENT,
+  `account_id` int NOT NULL,
+  `statement_date` date NOT NULL,
+  `statement_balance` decimal(15,2) NOT NULL,
+  `deposits_in_transit` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `outstanding_cheques` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `book_balance` decimal(15,2) NOT NULL,
+  `difference` decimal(15,2) NOT NULL,
+  `status` enum('balanced','difference') COLLATE utf8mb4_unicode_ci NOT NULL,
+  `notes` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`reconciliation_id`),
+  KEY `idx_recon_account` (`account_id`,`statement_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `finance_budgets`
+--
+
+DROP TABLE IF EXISTS `finance_budgets`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `finance_budgets` (
+  `budget_id` int NOT NULL AUTO_INCREMENT,
+  `fiscal_year_id` int NOT NULL,
+  `account_id` int NOT NULL COMMENT 'expense account budgeted',
+  `cost_center_id` int NOT NULL DEFAULT '0' COMMENT '0 = whole company',
+  `amount` decimal(15,2) NOT NULL,
+  `notes` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`budget_id`),
+  UNIQUE KEY `uq_budget` (`fiscal_year_id`,`account_id`,`cost_center_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `finance_cheques`
+--
+
+DROP TABLE IF EXISTS `finance_cheques`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `finance_cheques` (
+  `cheque_id` int NOT NULL AUTO_INCREMENT,
+  `cheque_no` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `account_id` int NOT NULL COMMENT 'bank account in chart_of_accounts',
+  `direction` enum('issued','received') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'issued',
+  `party` varchar(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'payee (issued) or drawer (received)',
+  `amount` decimal(15,2) NOT NULL,
+  `issue_date` date NOT NULL,
+  `clearance_date` date DEFAULT NULL,
+  `status` enum('pending','cleared','bounced','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
+  `notes` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`cheque_id`),
+  UNIQUE KEY `uq_cheque` (`account_id`,`direction`,`cheque_no`),
+  KEY `idx_cheque_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `finance_depreciation_entries`
+--
+
+DROP TABLE IF EXISTS `finance_depreciation_entries`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `finance_depreciation_entries` (
+  `entry_id` int NOT NULL AUTO_INCREMENT,
+  `asset_id` int NOT NULL,
+  `period` char(7) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'YYYY-MM',
+  `amount` decimal(15,2) NOT NULL,
+  `voucher_id` int DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`entry_id`),
+  UNIQUE KEY `uq_depreciation` (`asset_id`,`period`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `finance_opening_balances`
+--
+
+DROP TABLE IF EXISTS `finance_opening_balances`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `finance_opening_balances` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `account_id` int NOT NULL,
+  `as_of_date` date NOT NULL COMMENT 'the cut-over date: the same for every account',
+  `balance` decimal(15,2) NOT NULL COMMENT 'debit positive, credit negative',
+  `last_voucher_id` int DEFAULT NULL COMMENT 'the voucher that last changed it',
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_by` int DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_opening_account` (`account_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `finance_fixed_assets`
+--
+
+DROP TABLE IF EXISTS `finance_fixed_assets`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `finance_fixed_assets` (
+  `asset_id` int NOT NULL AUTO_INCREMENT,
+  `asset_code` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `asset_name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `asset_account_id` int NOT NULL,
+  `expense_account_id` int NOT NULL COMMENT 'depreciation expense',
+  `accumulated_account_id` int NOT NULL COMMENT 'accumulated depreciation',
+  `cost_center_id` int DEFAULT NULL,
+  `purchase_date` date NOT NULL,
+  `purchase_cost` decimal(15,2) NOT NULL,
+  `salvage_value` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `depreciation_method` enum('straight_line','reducing_balance') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'straight_line',
+  `annual_rate` decimal(5,2) NOT NULL COMMENT 'percent per year',
+  `status` enum('active','disposed') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'active',
+  `notes` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`asset_id`),
+  UNIQUE KEY `uq_asset_code` (`asset_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `finance_profit_centers`
+--
+
+DROP TABLE IF EXISTS `finance_profit_centers`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `finance_profit_centers` (
+  `profit_center_id` int NOT NULL AUTO_INCREMENT,
+  `profit_center_code` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `profit_center_name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` enum('active','inactive') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'active',
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`profit_center_id`),
+  UNIQUE KEY `uq_profit_center_code` (`profit_center_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `finance_vat_returns`
+--
+
+DROP TABLE IF EXISTS `finance_vat_returns`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `finance_vat_returns` (
+  `return_id` int NOT NULL AUTO_INCREMENT,
+  `period` char(7) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'YYYY-MM',
+  `output_vat` decimal(15,2) NOT NULL,
+  `input_vat` decimal(15,2) NOT NULL,
+  `net_payable` decimal(15,2) NOT NULL,
+  `status` enum('filed','paid') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'filed',
+  `submission_ref` varchar(60) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `filed_date` date NOT NULL,
+  `paid_date` date DEFAULT NULL,
+  `payment_account_id` int DEFAULT NULL,
+  `offset_voucher_id` int DEFAULT NULL COMMENT 'Journal: output VAT set off against input VAT',
+  `payment_voucher_id` int DEFAULT NULL COMMENT 'Payment: net VAT paid to NBR',
+  `notes` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`return_id`),
+  UNIQUE KEY `uq_vat_period` (`period`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `grn_bills`
+--
+
+DROP TABLE IF EXISTS `grn_bills`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `grn_bills` (
+  `bill_id` int NOT NULL AUTO_INCREMENT,
+  `vendor_id` int NOT NULL,
+  `bill_no` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'the supplier''s invoice number; the payable''s bill number',
+  `bill_date` date NOT NULL,
+  `due_date` date NOT NULL,
+  `grn_value` decimal(15,2) NOT NULL COMMENT 'value of the GRNs matched (posted to GRNI)',
+  `amount` decimal(15,2) NOT NULL COMMENT 'the invoice amount, the payable',
+  `variance` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'amount - grn_value, to purchase price variance',
+  `payable_id` int DEFAULT NULL COMMENT 'accounts_payable row',
+  `variance_voucher_id` int DEFAULT NULL,
+  `status` enum('open','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'open',
+  `remarks` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `cancel_reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `cancelled_at` datetime DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`bill_id`),
+  KEY `idx_grnbill_vendor` (`vendor_id`),
+  KEY `idx_grnbill_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `fiscal_years`
+--
+
+DROP TABLE IF EXISTS `fiscal_years`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `fiscal_years` (
+  `fiscal_year_id` int NOT NULL AUTO_INCREMENT,
+  `year_label` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `start_date` date NOT NULL,
+  `end_date` date NOT NULL,
+  `status` enum('open','locked') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'open',
+  `locked_by` int DEFAULT NULL,
+  `locked_at` datetime DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`fiscal_year_id`),
+  UNIQUE KEY `uq_fiscal_year_label` (`year_label`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `hr_payroll_rules`
+--
+
+DROP TABLE IF EXISTS `hr_payroll_rules`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `hr_payroll_rules` (
+  `rule_key` varchar(60) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `rule_value` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `updated_by` int DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`rule_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `hr_process_run_lines`
+--
+
+DROP TABLE IF EXISTS `hr_process_run_lines`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `hr_process_run_lines` (
+  `line_id` int NOT NULL AUTO_INCREMENT,
+  `run_id` int NOT NULL,
+  `employee_id` int DEFAULT NULL,
+  `cost_center_id` int DEFAULT NULL,
+  `basis` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT 'days, hours, nights ... the amount is based on',
+  `rate` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `amount` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `note` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`line_id`),
+  KEY `idx_line_run` (`run_id`),
+  KEY `idx_line_employee` (`employee_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `hr_process_runs`
+--
+
+DROP TABLE IF EXISTS `hr_process_runs`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `hr_process_runs` (
+  `run_id` int NOT NULL AUTO_INCREMENT,
+  `process_type` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `period` char(7) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'YYYY-MM (yearly runs: YYYY-12)',
+  `department_id` int DEFAULT NULL,
+  `params` text COLLATE utf8mb4_unicode_ci,
+  `employee_count` int NOT NULL DEFAULT '0',
+  `total_amount` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `status` enum('processed','reversed') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'processed',
+  `remarks` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `reversed_by` int DEFAULT NULL,
+  `reversed_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`run_id`),
+  KEY `idx_run_lookup` (`process_type`,`period`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `lc_amendments`
+--
+
+DROP TABLE IF EXISTS `lc_amendments`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `lc_amendments` (
+  `amendment_id` int NOT NULL AUTO_INCREMENT,
+  `lc_id` int NOT NULL,
+  `amendment_no` int NOT NULL,
+  `amendment_date` date NOT NULL,
+  `old_amount` decimal(15,2) DEFAULT NULL,
+  `new_amount` decimal(15,2) DEFAULT NULL,
+  `old_expiry_date` date DEFAULT NULL,
+  `new_expiry_date` date DEFAULT NULL,
+  `old_shipment_date` date DEFAULT NULL,
+  `new_shipment_date` date DEFAULT NULL,
+  `reason` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`amendment_id`),
+  KEY `idx_amend_lc` (`lc_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `fabric_rolls`
+--
+
+DROP TABLE IF EXISTS `fabric_rolls`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `fabric_rolls` (
+  `roll_id` int NOT NULL AUTO_INCREMENT,
+  `roll_number` varchar(60) NOT NULL,
+  `barcode` varchar(100) DEFAULT NULL,
+  `style_id` int DEFAULT NULL,
+  `cutting_room_id` int DEFAULT NULL,
+  `length` decimal(10,2) DEFAULT NULL,
+  `width` decimal(10,2) DEFAULT NULL,
+  `weight` decimal(10,2) DEFAULT NULL,
+  `shade` varchar(30) DEFAULT NULL,
+  `relaxation_start` datetime DEFAULT NULL,
+  `status` varchar(30) NOT NULL DEFAULT 'received',
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`roll_id`),
+  KEY `idx_fr_style` (`style_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `material_booking_bills`
+--
+
+DROP TABLE IF EXISTS `material_booking_bills`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `material_booking_bills` (
+  `bill_id` int NOT NULL AUTO_INCREMENT,
+  `booking_id` int NOT NULL,
+  `bill_no` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'the supplier''s invoice number; the payable''s bill number',
+  `bill_date` date NOT NULL,
+  `due_date` date NOT NULL,
+  `amount` decimal(15,2) NOT NULL COMMENT 'booking currency: received quantity x booked price',
+  `rate` decimal(15,6) NOT NULL DEFAULT '1.000000' COMMENT 'base currency per unit of the booking currency',
+  `base_amount` decimal(15,2) NOT NULL,
+  `debit_account_id` int DEFAULT NULL,
+  `payable_id` int DEFAULT NULL COMMENT 'accounts_payable row',
+  `status` enum('open','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'open',
+  `remarks` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `cancel_reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `cancelled_at` datetime DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`bill_id`),
+  KEY `idx_bbill_booking` (`booking_id`),
+  KEY `idx_bbill_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `leftover_fabrics`
+--
+
+DROP TABLE IF EXISTS `leftover_fabrics`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `leftover_fabrics` (
+  `leftover_id` int NOT NULL AUTO_INCREMENT,
+  `record_date` date NOT NULL,
+  `po_id` int DEFAULT NULL,
+  `style_id` int DEFAULT NULL,
+  `item_id` int DEFAULT NULL COMMENT 'fabric item, if known',
+  `fabric_description` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `quantity` decimal(12,2) NOT NULL,
+  `unit` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Yds',
+  `kind` enum('leftover','scrap') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'leftover',
+  `store_bin` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `status` enum('in_store','reused','sold','disposed') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'in_store',
+  `sale_amount` decimal(15,2) DEFAULT NULL,
+  `voucher_id` int DEFAULT NULL COMMENT 'receipt voucher of a scrap sale',
+  `remarks` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`leftover_id`),
+  KEY `idx_leftover_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `material_booking_lines`
+--
+
+DROP TABLE IF EXISTS `material_booking_lines`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `material_booking_lines` (
+  `line_id` int NOT NULL AUTO_INCREMENT,
+  `booking_id` int NOT NULL,
+  `line_no` int NOT NULL DEFAULT '1',
+  `source` enum('costing','bom','manual') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'manual',
+  `source_id` int DEFAULT NULL COMMENT 'costing_items.id or bom_components.component_id',
+  `item_id` int DEFAULT NULL COMMENT 'items.item_id: receipts go into stock',
+  `description` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `item_ref` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `color` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `gmts_qty` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT 'garments the line is for',
+  `consumption` decimal(12,4) NOT NULL DEFAULT '0.0000' COMMENT 'per garment, in uom',
+  `wastage_pct` decimal(5,2) NOT NULL DEFAULT '0.00',
+  `required_qty` decimal(14,3) NOT NULL DEFAULT '0.000' COMMENT 'gmts x consumption x (1 + wastage)',
+  `booked_qty` decimal(14,3) NOT NULL DEFAULT '0.000',
+  `uom` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `unit_price` decimal(12,4) NOT NULL DEFAULT '0.0000',
+  `amount` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `received_qty` decimal(14,3) NOT NULL DEFAULT '0.000',
+  `remarks` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`line_id`),
+  KEY `idx_bline_booking` (`booking_id`),
+  KEY `idx_bline_source` (`source`,`source_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `material_booking_receipts`
+--
+
+DROP TABLE IF EXISTS `material_booking_receipts`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `material_booking_receipts` (
+  `receipt_id` int NOT NULL AUTO_INCREMENT,
+  `booking_id` int NOT NULL,
+  `line_id` int NOT NULL,
+  `receipt_date` date NOT NULL,
+  `challan_no` varchar(60) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `quantity` decimal(14,3) NOT NULL,
+  `warehouse_id` int DEFAULT NULL,
+  `stock_moved` tinyint(1) NOT NULL DEFAULT '0',
+  `bill_id` int DEFAULT NULL,
+  `remarks` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`receipt_id`),
+  KEY `idx_breceipt_booking` (`booking_id`),
+  KEY `idx_breceipt_line` (`line_id`),
+  KEY `idx_breceipt_bill` (`bill_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `material_bookings`
+--
+
+DROP TABLE IF EXISTS `material_bookings`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `material_bookings` (
+  `booking_id` int NOT NULL AUTO_INCREMENT,
+  `booking_no` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `booking_type` enum('fabric','trims') COLLATE utf8mb4_unicode_ci NOT NULL,
+  `po_id` int NOT NULL COMMENT 'production_orders.po_id',
+  `style_id` int DEFAULT NULL,
+  `buyer_id` int DEFAULT NULL,
+  `costing_id` int DEFAULT NULL COMMENT 'costing_sheets the lines were proposed from',
+  `vendor_id` int NOT NULL,
+  `booking_date` date NOT NULL,
+  `delivery_date` date DEFAULT NULL,
+  `currency` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'USD',
+  `total_amount` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `status` enum('draft','confirmed','partially_received','received','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'draft',
+  `remarks` text COLLATE utf8mb4_unicode_ci,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `confirmed_by` int DEFAULT NULL,
+  `confirmed_at` datetime DEFAULT NULL,
+  `cancelled_by` int DEFAULT NULL,
+  `cancelled_at` datetime DEFAULT NULL,
+  `cancel_reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`booking_id`),
+  UNIQUE KEY `uq_booking_no` (`booking_no`),
+  KEY `idx_booking_order` (`po_id`,`booking_type`),
+  KEY `idx_booking_vendor` (`vendor_id`),
+  KEY `idx_booking_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `order_closings`
+--
+
+DROP TABLE IF EXISTS `order_closings`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `order_closings` (
+  `closing_id` int NOT NULL AUTO_INCREMENT,
+  `po_id` int NOT NULL,
+  `closed_on` date NOT NULL,
+  `close_type` enum('complete','short','excess') COLLATE utf8mb4_unicode_ci NOT NULL,
+  `order_qty` int NOT NULL DEFAULT '0',
+  `shipped_qty` int NOT NULL DEFAULT '0',
+  `balance_qty` int NOT NULL DEFAULT '0' COMMENT 'ordered - shipped: below zero = excess',
+  `currency` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'USD',
+  `shipped_value` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `short_value` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'pieces short x order price',
+  `first_ship_date` date DEFAULT NULL,
+  `last_ship_date` date DEFAULT NULL,
+  `planned_date` date DEFAULT NULL COMMENT 'ex-factory (else required / due) date of the order',
+  `on_time` tinyint(1) DEFAULT NULL COMMENT 'last shipment on or before the planned date; null = no planned date',
+  `prev_status` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'order status before closing, restored on reopen',
+  `reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `status` enum('closed','reopened') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'closed',
+  `closed_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `reopened_by` int DEFAULT NULL,
+  `reopened_at` datetime DEFAULT NULL,
+  `reopen_reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`closing_id`),
+  KEY `idx_close_order` (`po_id`,`status`),
+  KEY `idx_close_date` (`closed_on`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `lay_sheets`
+--
+
+DROP TABLE IF EXISTS `lay_sheets`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `lay_sheets` (
+  `lay_id` int NOT NULL AUTO_INCREMENT,
+  `lay_number` varchar(50) NOT NULL,
+  `plan_id` int DEFAULT NULL,
+  `style_id` int DEFAULT NULL,
+  `marker_id` int DEFAULT NULL,
+  `cutting_room_id` int DEFAULT NULL,
+  `total_plies` int NOT NULL DEFAULT '0',
+  `fabric_width` decimal(10,2) NOT NULL DEFAULT '0.00',
+  `lay_length` decimal(10,2) NOT NULL DEFAULT '0.00',
+  `spreading_method` varchar(50) DEFAULT NULL,
+  `relaxation_hours` int NOT NULL DEFAULT '24',
+  `lay_date` date DEFAULT NULL,
+  `notes` text,
+  `status` varchar(30) NOT NULL DEFAULT 'pending',
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`lay_id`),
+  KEY `idx_lay_plan` (`plan_id`),
+  KEY `idx_lay_style` (`style_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `procurement_return_lines`
+--
+
+DROP TABLE IF EXISTS `procurement_return_lines`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `procurement_return_lines` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `return_id` int NOT NULL,
+  `grn_line_id` int NOT NULL,
+  `item_id` int NOT NULL,
+  `quantity` decimal(12,2) NOT NULL,
+  `unit_price` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `amount` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `inventory_account_id` int DEFAULT NULL COMMENT 'the account credited (the GRN line''s)',
+  PRIMARY KEY (`id`),
+  KEY `idx_pretl_return` (`return_id`),
+  KEY `idx_pretl_grnline` (`grn_line_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `sales_order_lines`
+--
+
+DROP TABLE IF EXISTS `sales_order_lines`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `sales_order_lines` (
+  `line_id` int NOT NULL AUTO_INCREMENT,
+  `so_id` int NOT NULL,
+  `line_number` int NOT NULL,
+  `style_no` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `description` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `color` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `quantity` decimal(12,2) NOT NULL,
+  `unit_price` decimal(12,4) NOT NULL DEFAULT '0.0000',
+  `discount_percent` decimal(5,2) NOT NULL DEFAULT '0.00',
+  `line_total` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'quantity x price less the discount',
+  `delivery_date` date DEFAULT NULL,
+  `remarks` text COLLATE utf8mb4_unicode_ci,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`line_id`),
+  KEY `idx_sol_so` (`so_id`),
+  CONSTRAINT `fk_sales_order_lines_so` FOREIGN KEY (`so_id`) REFERENCES `sales_orders` (`so_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `panel_numbering`
+--
+
+DROP TABLE IF EXISTS `panel_numbering`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `panel_numbering` (
+  `numbering_id` int NOT NULL AUTO_INCREMENT,
+  `bundle_id` int DEFAULT NULL,
+  `style_id` int DEFAULT NULL,
+  `size_name` varchar(30) DEFAULT NULL,
+  `panel_count` int NOT NULL DEFAULT '0',
+  `numbering_date` date DEFAULT NULL,
+  `operator_name` varchar(100) DEFAULT NULL,
+  `notes` text,
+  `status` varchar(30) NOT NULL DEFAULT 'completed',
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`numbering_id`),
+  KEY `idx_pn_bundle` (`bundle_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `sewing_incentives`
+--
+
+DROP TABLE IF EXISTS `sewing_incentives`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `sewing_incentives` (
+  `incentive_id` int NOT NULL AUTO_INCREMENT,
+  `operator_name` varchar(100) NOT NULL,
+  `month` char(7) NOT NULL,
+  `incentive_type` enum('production','attendance','quality','efficiency') NOT NULL DEFAULT 'production',
+  `base_salary` decimal(12,2) DEFAULT NULL,
+  `production_target` int DEFAULT NULL,
+  `actual_production` int DEFAULT NULL,
+  `incentive_amount` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `attendance_rate` decimal(5,2) DEFAULT NULL,
+  `quality_rate` decimal(5,2) DEFAULT NULL,
+  `efficiency_rate` decimal(5,2) DEFAULT NULL,
+  `remarks` text,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`incentive_id`),
+  KEY `idx_sinc_month` (`month`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `sewing_inputs`
+--
+
+DROP TABLE IF EXISTS `sewing_inputs`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `sewing_inputs` (
+  `input_id` int NOT NULL AUTO_INCREMENT,
+  `line_id` int NOT NULL,
+  `style_id` int DEFAULT NULL,
+  `order_id` int DEFAULT NULL,
+  `bundle_count` int NOT NULL,
+  `pcs_per_bundle` int NOT NULL,
+  `total_pcs` int NOT NULL,
+  `input_date` date NOT NULL,
+  `input_time` time DEFAULT NULL,
+  `remarks` text,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`input_id`),
+  KEY `idx_si_line_date` (`line_id`,`input_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `sewing_machines`
+--
+
+DROP TABLE IF EXISTS `sewing_machines`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `sewing_machines` (
+  `machine_id` int NOT NULL AUTO_INCREMENT,
+  `line_id` int NOT NULL,
+  `machine_type` varchar(60) NOT NULL,
+  `machine_model` varchar(100) DEFAULT NULL,
+  `machine_status` enum('operational','maintenance','breakdown') NOT NULL DEFAULT 'operational',
+  `notes` text,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`machine_id`),
+  KEY `idx_sm_line` (`line_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `sewing_operators`
+--
+
+DROP TABLE IF EXISTS `sewing_operators`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `sewing_operators` (
+  `assignment_id` int NOT NULL AUTO_INCREMENT,
+  `line_id` int NOT NULL,
+  `operator_name` varchar(100) NOT NULL,
+  `employee_code` varchar(50) DEFAULT NULL,
+  `operation` varchar(60) DEFAULT NULL,
+  `skill_grade` enum('A','B','C') NOT NULL DEFAULT 'B',
+  `smv` decimal(8,2) DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`assignment_id`),
+  KEY `idx_sop_line` (`line_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `sewing_outputs`
+--
+
+DROP TABLE IF EXISTS `sewing_outputs`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `sewing_outputs` (
+  `output_id` int NOT NULL AUTO_INCREMENT,
+  `line_id` int NOT NULL,
+  `style_id` int DEFAULT NULL,
+  `order_id` int DEFAULT NULL,
+  `output_qty` int NOT NULL,
+  `destination` varchar(30) NOT NULL,
+  `output_date` date NOT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`output_id`),
+  KEY `idx_so_line_date` (`line_id`,`output_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `sewing_qc_checks`
+--
+
+DROP TABLE IF EXISTS `sewing_qc_checks`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `sewing_qc_checks` (
+  `qc_id` int NOT NULL AUTO_INCREMENT,
+  `line_id` int NOT NULL,
+  `defect_type` varchar(50) NOT NULL,
+  `qty_inspected` int NOT NULL,
+  `qty_defects` int NOT NULL,
+  `severity` enum('minor','major','critical') NOT NULL DEFAULT 'minor',
+  `inspector_name` varchar(100) DEFAULT NULL,
+  `inspection_date` date NOT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`qc_id`),
+  KEY `idx_sq_line_date` (`line_id`,`inspection_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `fabric_roll_inspections`
+--
+
+DROP TABLE IF EXISTS `fabric_roll_inspections`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `fabric_roll_inspections` (
+  `inspection_id` int NOT NULL AUTO_INCREMENT,
+  `roll_no` varchar(60) NOT NULL,
+  `item_id` int NOT NULL,
+  `grn_id` int DEFAULT NULL,
+  `length_yards` decimal(10,2) NOT NULL,
+  `width_inches` decimal(8,2) NOT NULL,
+  `defect_points` int NOT NULL DEFAULT '0',
+  `points_per_100_sq_yd` decimal(8,2) NOT NULL,
+  `grade` char(1) NOT NULL,
+  `result` enum('passed','failed') NOT NULL,
+  `remarks` text,
+  `inspected_by` int DEFAULT NULL,
+  `inspection_date` date NOT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`inspection_id`),
+  KEY `idx_fri_item` (`item_id`),
+  KEY `idx_fri_roll` (`roll_no`),
+  KEY `idx_fri_date` (`inspection_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `factories`
@@ -1943,7 +3059,7 @@ CREATE TABLE `factories` (
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`factory_id`),
   UNIQUE KEY `factory_code` (`factory_code`)
-) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1974,7 +3090,7 @@ CREATE TABLE `factory_holidays` (
   `remarks` varchar(255) DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`holiday_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2001,7 +3117,7 @@ CREATE TABLE `factory_weekends` (
   `status` enum('active','inactive') DEFAULT 'active',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`weekend_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2349,7 +3465,7 @@ CREATE TABLE `general_ledger` (
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`ledger_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=61 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=61 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2380,6 +3496,10 @@ CREATE TABLE `grn` (
   `receipt_date` date DEFAULT NULL,
   `received_by` int DEFAULT NULL,
   `total_amount` decimal(15,2) DEFAULT NULL,
+  `posted_value` decimal(15,2) DEFAULT NULL COMMENT 'value posted Dr inventory Cr GRNI',
+  `returned_value` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'value of approved purchase returns',
+  `posted_at` datetime DEFAULT NULL,
+  `bill_id` int DEFAULT NULL,
   `status` enum('draft','pending_qc','approved','rejected') DEFAULT 'draft',
   `remarks` text,
   `comments` text,
@@ -2390,10 +3510,11 @@ CREATE TABLE `grn` (
   KEY `po_id` (`po_id`),
   KEY `vendor_id` (`vendor_id`),
   KEY `received_by` (`received_by`),
+  KEY `idx_grn_bill` (`bill_id`),
   CONSTRAINT `grn_ibfk_1` FOREIGN KEY (`po_id`) REFERENCES `purchase_orders` (`po_id`) ON DELETE SET NULL,
   CONSTRAINT `grn_ibfk_2` FOREIGN KEY (`vendor_id`) REFERENCES `vendors` (`vendor_id`) ON DELETE SET NULL,
   CONSTRAINT `grn_ibfk_3` FOREIGN KEY (`received_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2419,8 +3540,10 @@ CREATE TABLE `grn_lines` (
   `quantity_received` decimal(10,2) DEFAULT NULL,
   `quantity_accepted` decimal(10,2) DEFAULT '0.00',
   `quantity_rejected` decimal(10,2) DEFAULT '0.00',
+  `quantity_returned` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT 'sent back on approved purchase returns',
   `unit_price` decimal(10,2) DEFAULT NULL,
   `total_price` decimal(12,2) DEFAULT NULL,
+  `inventory_account_id` int DEFAULT NULL,
   `inspection_notes` text,
   `status` enum('pending','inspected','rejected') DEFAULT 'pending',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
@@ -2428,7 +3551,7 @@ CREATE TABLE `grn_lines` (
   PRIMARY KEY (`grn_line_id`),
   KEY `grn_id` (`grn_id`),
   CONSTRAINT `grn_lines_ibfk_1` FOREIGN KEY (`grn_id`) REFERENCES `grn` (`grn_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2585,7 +3708,7 @@ CREATE TABLE `items` (
   `supplier_id` int DEFAULT NULL,
   PRIMARY KEY (`item_id`),
   UNIQUE KEY `item_code` (`item_code`)
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2652,27 +3775,36 @@ CREATE TABLE `letters_of_credit` (
   `lc_id` int NOT NULL AUTO_INCREMENT,
   `lc_number` varchar(100) NOT NULL,
   `lc_type` enum('master_lc','back_to_back_lc','contract') DEFAULT 'master_lc',
+  `master_lc_id` int DEFAULT NULL,
   `buyer_id` int DEFAULT NULL,
   `customer_id` int DEFAULT NULL,
+  `vendor_id` int DEFAULT NULL,
+  `pi_number` varchar(100) DEFAULT NULL,
   `opening_bank` varchar(150) DEFAULT NULL,
   `advising_bank` varchar(150) DEFAULT NULL,
   `lc_amount` decimal(15,2) DEFAULT '0.00',
   `utilized_amount` decimal(15,2) DEFAULT '0.00',
+  `btb_limit_pct` decimal(5,2) DEFAULT NULL COMMENT 'export L/C: back-to-back entitlement, % of its amount',
   `currency` varchar(10) DEFAULT 'USD',
   `issue_date` date DEFAULT NULL,
   `expiry_date` date DEFAULT NULL,
   `shipment_date` date DEFAULT NULL,
   `tenure_days` int DEFAULT '60',
-  `status` enum('active','amendment','fully_negotiated','expired','cancelled') DEFAULT 'active',
+  `payment_terms` varchar(20) DEFAULT NULL COMMENT 'sight, deferred or upas',
+  `status` enum('active','amendment','fully_negotiated','expired','cancelled','closed') DEFAULT 'active',
   `notes` text,
+  `cancel_reason` varchar(255) DEFAULT NULL,
+  `cancelled_at` datetime DEFAULT NULL,
   `created_by` int DEFAULT NULL,
+  `updated_by` int DEFAULT NULL,
   `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`lc_id`),
   KEY `idx_lc_number` (`lc_number`),
   KEY `idx_buyer_id` (`buyer_id`),
-  KEY `idx_status` (`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+  KEY `idx_status` (`status`),
+  KEY `idx_lc_master` (`master_lc_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2696,6 +3828,7 @@ CREATE TABLE `line_performance` (
   `line_id` int NOT NULL,
   `date` date NOT NULL,
   `shift` int NOT NULL,
+  `recorded_hour` time DEFAULT NULL,
   `planned_output` int NOT NULL DEFAULT '0',
   `actual_output` int NOT NULL DEFAULT '0',
   `rejection_quantity` int NOT NULL DEFAULT '0',
@@ -2751,7 +3884,7 @@ CREATE TABLE `maintenance_schedule` (
   KEY `created_by` (`created_by`),
   CONSTRAINT `maintenance_schedule_ibfk_1` FOREIGN KEY (`vehicle_id`) REFERENCES `vehicles` (`vehicle_id`) ON DELETE CASCADE,
   CONSTRAINT `maintenance_schedule_ibfk_2` FOREIGN KEY (`created_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2778,7 +3911,7 @@ CREATE TABLE `marker_sizes` (
   `position` int DEFAULT NULL,
   PRIMARY KEY (`marker_size_id`),
   KEY `marker_id` (`marker_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2814,7 +3947,7 @@ CREATE TABLE `markers` (
   `status` enum('active','approved','inactive') DEFAULT 'active',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`marker_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2888,7 +4021,7 @@ CREATE TABLE `order_breakdowns` (
   PRIMARY KEY (`id`),
   KEY `fk_order_breakdowns_po` (`order_id`),
   CONSTRAINT `fk_order_breakdowns_po` FOREIGN KEY (`order_id`) REFERENCES `production_orders` (`po_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=157 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=157 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2927,7 +4060,7 @@ CREATE TABLE `order_tna` (
   KEY `idx_tna_po_id` (`po_id`),
   KEY `idx_tna_style_id` (`style_id`),
   KEY `idx_tna_status` (`status`)
-) ENGINE=InnoDB AUTO_INCREMENT=127 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=127 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2958,7 +4091,7 @@ CREATE TABLE `ot_requisitions` (
   `approved_by` int DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`requisition_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2995,7 +4128,7 @@ CREATE TABLE `packing_plans` (
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`plan_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -3049,7 +4182,7 @@ CREATE TABLE `packing_sizes` (
   PRIMARY KEY (`id`),
   KEY `plan_id` (`plan_id`),
   CONSTRAINT `fk_packing_sizes_plan` FOREIGN KEY (`plan_id`) REFERENCES `packing_plans` (`plan_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -3145,7 +4278,7 @@ CREATE TABLE `parts_inventory` (
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`part_id`),
   UNIQUE KEY `part_number` (`part_number`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -3309,7 +4442,7 @@ CREATE TABLE `po_line_items` (
   PRIMARY KEY (`line_id`),
   KEY `po_id` (`po_id`),
   CONSTRAINT `po_line_items_ibfk_1` FOREIGN KEY (`po_id`) REFERENCES `production_orders` (`po_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -3344,7 +4477,7 @@ CREATE TABLE `po_lines` (
   PRIMARY KEY (`po_line_id`),
   KEY `po_id` (`po_id`),
   CONSTRAINT `po_lines_ibfk_1` FOREIGN KEY (`po_id`) REFERENCES `purchase_orders` (`po_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -3373,7 +4506,7 @@ CREATE TABLE `po_transfer_details` (
   KEY `idx_transfer_id` (`transfer_id`),
   KEY `idx_line_item_id` (`line_item_id`),
   CONSTRAINT `po_transfer_details_ibfk_1` FOREIGN KEY (`transfer_id`) REFERENCES `po_transfers` (`transfer_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -3403,7 +4536,7 @@ CREATE TABLE `po_transfers` (
   KEY `idx_source_po` (`source_po_id`),
   KEY `idx_target_po` (`target_po_id`),
   KEY `idx_transfer_date` (`transfer_date`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -3466,7 +4599,7 @@ CREATE TABLE `procurement_carton_bookings` (
   `created_by` int NOT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`booking_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -3488,15 +4621,27 @@ DROP TABLE IF EXISTS `procurement_returns`;
 CREATE TABLE `procurement_returns` (
   `id` int NOT NULL AUTO_INCREMENT,
   `return_no` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `po_id` int NOT NULL,
+  `po_id` int DEFAULT NULL,
+  `grn_id` int DEFAULT NULL,
+  `vendor_id` int DEFAULT NULL,
+  `warehouse_id` int DEFAULT NULL,
   `return_date` date DEFAULT NULL,
-  `qty_returned` int NOT NULL DEFAULT '0',
-  `debit_amount` decimal(10,2) DEFAULT '0.00',
+  `qty_returned` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `debit_amount` decimal(15,2) NOT NULL DEFAULT '0.00',
   `reason` text COLLATE utf8mb4_unicode_ci,
+  `replace_goods` tinyint(1) NOT NULL DEFAULT '0' COMMENT 'supplier replaces: open on the PO again',
   `status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT 'draft',
+  `settled_against` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'accrual (GRNI reversed) or bill (debit note on the GRN bill)',
+  `bill_id` int DEFAULT NULL COMMENT 'grn_bills the debit note went against',
+  `applied_to_bill` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `advance_amount` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'refund due from the supplier (1310)',
+  `created_by` int DEFAULT NULL,
+  `approved_by` int DEFAULT NULL,
+  `approved_at` datetime DEFAULT NULL,
   `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `return_no` (`return_no`)
+  UNIQUE KEY `return_no` (`return_no`),
+  KEY `idx_pret_grn` (`grn_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -3889,7 +5034,7 @@ CREATE TABLE `production_orders` (
   CONSTRAINT `fk_po_currency` FOREIGN KEY (`currency_id`) REFERENCES `currencies` (`currency_id`) ON DELETE SET NULL,
   CONSTRAINT `production_orders_ibfk_1` FOREIGN KEY (`style_id`) REFERENCES `styles` (`style_id`),
   CONSTRAINT `production_orders_ibfk_2` FOREIGN KEY (`buyer_id`) REFERENCES `buyers` (`buyer_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=23 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=23 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -3934,7 +5079,7 @@ CREATE TABLE `production_plans` (
   CONSTRAINT `production_plans_ibfk_1` FOREIGN KEY (`line_id`) REFERENCES `production_lines` (`production_line_id`),
   CONSTRAINT `production_plans_ibfk_2` FOREIGN KEY (`style_id`) REFERENCES `styles` (`style_id`),
   CONSTRAINT `production_plans_ibfk_3` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`customer_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=21 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=21 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -3975,7 +5120,7 @@ CREATE TABLE `purchase_orders` (
   UNIQUE KEY `po_number` (`po_number`),
   KEY `vendor_id` (`vendor_id`),
   CONSTRAINT `purchase_orders_ibfk_1` FOREIGN KEY (`vendor_id`) REFERENCES `vendors` (`vendor_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -4006,7 +5151,7 @@ CREATE TABLE `purchase_requests` (
   `supplier` varchar(100) DEFAULT NULL,
   `required_date` date DEFAULT NULL,
   `department_id` int DEFAULT NULL,
-  `status` enum('draft','submitted','approved','po_created','cancelled') DEFAULT 'draft',
+  `status` enum('draft','submitted','approved','po_created','cancelled','rejected') DEFAULT 'draft',
   `notes` text,
   `created_by` int DEFAULT NULL,
   `created_date` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
@@ -4017,7 +5162,7 @@ CREATE TABLE `purchase_requests` (
   UNIQUE KEY `pr_number` (`pr_number`),
   KEY `style_id` (`style_id`),
   CONSTRAINT `purchase_requests_ibfk_1` FOREIGN KEY (`style_id`) REFERENCES `styles` (`style_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -4053,7 +5198,7 @@ CREATE TABLE `qc_checks` (
   KEY `inspector_id` (`inspector_id`),
   CONSTRAINT `qc_checks_ibfk_1` FOREIGN KEY (`po_id`) REFERENCES `production_orders` (`po_id`) ON DELETE CASCADE,
   CONSTRAINT `qc_checks_ibfk_2` FOREIGN KEY (`inspector_id`) REFERENCES `users` (`user_id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -4201,15 +5346,23 @@ CREATE TABLE `quotations` (
   `customer_id` int DEFAULT NULL,
   `quotation_date` date DEFAULT NULL,
   `valid_until` date DEFAULT NULL,
+  `reference_no` varchar(50) DEFAULT NULL,
+  `attention_to` varchar(100) DEFAULT NULL,
+  `subject` varchar(200) DEFAULT NULL,
+  `terms_conditions` text,
+  `currency` varchar(10) NOT NULL DEFAULT 'USD',
   `total_amount` decimal(15,2) DEFAULT NULL,
+  `grand_total` decimal(15,2) DEFAULT NULL,
   `status` enum('draft','sent','accepted','rejected') DEFAULT 'draft',
+  `created_by` int DEFAULT NULL,
+  `updated_by` int DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`quotation_id`),
   UNIQUE KEY `quotation_no` (`quotation_no`),
   KEY `customer_id` (`customer_id`),
   CONSTRAINT `quotations_ibfk_1` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`customer_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -4220,6 +5373,32 @@ LOCK TABLES `quotations` WRITE;
 /*!40000 ALTER TABLE `quotations` DISABLE KEYS */;
 /*!40000 ALTER TABLE `quotations` ENABLE KEYS */;
 UNLOCK TABLES;
+
+--
+-- Table structure for table `quotation_lines`
+--
+
+DROP TABLE IF EXISTS `quotation_lines`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `quotation_lines` (
+  `line_id` int NOT NULL AUTO_INCREMENT,
+  `quotation_id` int NOT NULL,
+  `line_number` int NOT NULL,
+  `style_no` varchar(50) NOT NULL,
+  `description` varchar(255) DEFAULT NULL,
+  `quantity` decimal(12,2) NOT NULL,
+  `unit_price` decimal(12,4) NOT NULL DEFAULT '0.0000',
+  `discount_percent` decimal(5,2) NOT NULL DEFAULT '0.00',
+  `discount_amount` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `delivery_date` date DEFAULT NULL,
+  `remarks` text,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`line_id`),
+  KEY `idx_ql_quotation` (`quotation_id`),
+  CONSTRAINT `fk_quotation_lines_quotation` FOREIGN KEY (`quotation_id`) REFERENCES `quotations` (`quotation_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `racks`
@@ -4507,7 +5686,7 @@ CREATE TABLE `sales_contracts` (
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`so_id`),
   UNIQUE KEY `contract_no` (`contract_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -4545,17 +5724,23 @@ CREATE TABLE `sales_orders` (
   `total_production_orders` int DEFAULT '0',
   `currency` varchar(10) DEFAULT 'USD',
   `status` enum('pending','confirmed','in_production','completed','cancelled') DEFAULT 'pending',
+  `confirmed_at` datetime DEFAULT NULL,
+  `confirmed_by` int DEFAULT NULL,
+  `cancelled_at` datetime DEFAULT NULL,
+  `cancelled_by` int DEFAULT NULL,
+  `cancel_reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `contract_type` enum('single','multiple') DEFAULT 'single',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `created_by` int DEFAULT NULL,
+  `updated_by` int DEFAULT NULL,
   PRIMARY KEY (`so_id`),
   UNIQUE KEY `so_no` (`so_no`),
   KEY `customer_id` (`customer_id`),
   KEY `quotation_id` (`quotation_id`),
   CONSTRAINT `sales_orders_ibfk_1` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`customer_id`),
   CONSTRAINT `sales_orders_ibfk_2` FOREIGN KEY (`quotation_id`) REFERENCES `quotations` (`quotation_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -4649,7 +5834,7 @@ CREATE TABLE `sampling` (
   UNIQUE KEY `requisition_no` (`requisition_no`),
   KEY `style_id` (`style_id`),
   CONSTRAINT `sampling_ibfk_1` FOREIGN KEY (`style_id`) REFERENCES `styles` (`style_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -4744,7 +5929,7 @@ CREATE TABLE `settings` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `setting_key` (`setting_key`),
   KEY `idx_key` (`setting_key`)
-) ENGINE=InnoDB AUTO_INCREMENT=26 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=26 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -4833,7 +6018,7 @@ CREATE TABLE `size_breakdowns` (
   PRIMARY KEY (`breakdown_id`),
   KEY `size_range_id` (`size_range_id`),
   CONSTRAINT `size_breakdowns_ibfk_1` FOREIGN KEY (`size_range_id`) REFERENCES `size_ranges` (`size_range_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -4862,7 +6047,7 @@ CREATE TABLE `size_ranges` (
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`size_range_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=18 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=18 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -4927,7 +6112,7 @@ CREATE TABLE `stock` (
   `last_updated` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`stock_id`),
   UNIQUE KEY `unique_item_location` (`item_id`,`location_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -4950,9 +6135,9 @@ CREATE TABLE `stock_adjustment_lines` (
   `line_id` int NOT NULL AUTO_INCREMENT,
   `adjustment_id` int NOT NULL,
   `item_id` int NOT NULL,
-  `quantity_before` int DEFAULT '0',
-  `quantity_after` int DEFAULT '0',
-  `quantity_adjusted` int GENERATED ALWAYS AS ((`quantity_after` - `quantity_before`)) STORED,
+  `quantity_before` decimal(12,2) DEFAULT '0.00',
+  `quantity_after` decimal(12,2) DEFAULT '0.00',
+  `quantity_adjusted` decimal(12,2) GENERATED ALWAYS AS ((`quantity_after` - `quantity_before`)) STORED,
   `unit_cost_before` decimal(12,2) DEFAULT '0.00',
   `unit_cost_after` decimal(12,2) DEFAULT '0.00',
   `adjustment_value` decimal(15,2) DEFAULT '0.00',
@@ -4974,6 +6159,52 @@ LOCK TABLES `stock_adjustment_lines` WRITE;
 /*!40000 ALTER TABLE `stock_adjustment_lines` DISABLE KEYS */;
 /*!40000 ALTER TABLE `stock_adjustment_lines` ENABLE KEYS */;
 UNLOCK TABLES;
+
+--
+-- Table structure for table `stock_count_lines`
+--
+
+DROP TABLE IF EXISTS `stock_count_lines`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `stock_count_lines` (
+  `line_id` int NOT NULL AUTO_INCREMENT,
+  `count_id` int NOT NULL,
+  `item_id` int NOT NULL,
+  `system_qty` decimal(12,2) NOT NULL COMMENT 'stock when the count was scheduled',
+  `counted_qty` decimal(12,2) DEFAULT NULL,
+  `unit_cost` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `adjustment_id` int DEFAULT NULL,
+  PRIMARY KEY (`line_id`),
+  UNIQUE KEY `uq_count_item` (`count_id`,`item_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `stock_counts`
+--
+
+DROP TABLE IF EXISTS `stock_counts`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `stock_counts` (
+  `count_id` int NOT NULL AUTO_INCREMENT,
+  `count_no` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `title` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `location_id` int NOT NULL,
+  `count_date` date NOT NULL,
+  `status` enum('scheduled','counted','posted','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'scheduled',
+  `notes` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `counted_by` int DEFAULT NULL,
+  `counted_at` datetime DEFAULT NULL,
+  `posted_at` datetime DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`count_id`),
+  UNIQUE KEY `uq_count_no` (`count_no`),
+  KEY `idx_count_location` (`location_id`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `stock_adjustments`
@@ -5034,14 +6265,14 @@ CREATE TABLE `stock_movements` (
   `location_id` int NOT NULL,
   `item_id` int NOT NULL,
   `movement_type` enum('in','out','transfer_in','transfer_out','adjustment','return') COLLATE utf8mb4_unicode_ci NOT NULL,
-  `quantity` int NOT NULL,
+  `quantity` decimal(12,2) NOT NULL,
   `reference_type` enum('purchase','sales','transfer','requisition','adjustment','production','other') COLLATE utf8mb4_unicode_ci NOT NULL,
   `reference_id` int DEFAULT NULL,
   `reference_no` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `unit_cost` decimal(12,2) DEFAULT '0.00',
   `total_cost` decimal(15,2) GENERATED ALWAYS AS ((abs(`quantity`) * `unit_cost`)) STORED,
-  `balance_before` int DEFAULT '0',
-  `balance_after` int DEFAULT '0',
+  `balance_before` decimal(12,2) DEFAULT '0.00',
+  `balance_after` decimal(12,2) DEFAULT '0.00',
   `remarks` text COLLATE utf8mb4_unicode_ci,
   `created_by` int DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
@@ -5078,9 +6309,9 @@ CREATE TABLE `stock_transfer_lines` (
   `line_id` int NOT NULL AUTO_INCREMENT,
   `transfer_id` int NOT NULL,
   `item_id` int NOT NULL,
-  `quantity_requested` int DEFAULT '0',
-  `quantity_approved` int DEFAULT '0',
-  `quantity_transferred` int DEFAULT '0',
+  `quantity_requested` decimal(12,2) DEFAULT '0.00',
+  `quantity_approved` decimal(12,2) DEFAULT '0.00',
+  `quantity_transferred` decimal(12,2) DEFAULT '0.00',
   `unit_cost` decimal(12,2) DEFAULT '0.00',
   `total_cost` decimal(15,2) GENERATED ALWAYS AS ((`quantity_transferred` * `unit_cost`)) STORED,
   `remarks` text COLLATE utf8mb4_unicode_ci,
@@ -5161,6 +6392,7 @@ CREATE TABLE `store_locations` (
   `location_code` varchar(50) NOT NULL,
   `location_name` varchar(100) NOT NULL,
   `factory_id` int DEFAULT NULL,
+  `warehouse_id` int DEFAULT NULL,
   `location_type` varchar(50) DEFAULT NULL,
   `description` text,
   `status` enum('active','inactive') DEFAULT 'active',
@@ -5168,8 +6400,9 @@ CREATE TABLE `store_locations` (
   PRIMARY KEY (`location_id`),
   UNIQUE KEY `location_code` (`location_code`),
   KEY `fk_store_locations_factory` (`factory_id`),
+  KEY `idx_store_locations_warehouse` (`warehouse_id`),
   CONSTRAINT `fk_store_locations_factory` FOREIGN KEY (`factory_id`) REFERENCES `factories` (`factory_id`) ON DELETE SET NULL
-) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -5178,7 +6411,7 @@ CREATE TABLE `store_locations` (
 
 LOCK TABLES `store_locations` WRITE;
 /*!40000 ALTER TABLE `store_locations` DISABLE KEYS */;
-INSERT INTO `store_locations` VALUES (1,'MAIN-WH','Main Warehouse',3,'Raw Material',NULL,'active','2026-03-13 05:16:09'),(2,'FAB-STR','Fabric Store',1,'Raw Material',NULL,'active','2026-03-13 05:16:09');
+INSERT INTO `store_locations` VALUES (1,'MAIN-WH','Main Warehouse',3,1,'Raw Material',NULL,'active','2026-03-13 05:16:09'),(2,'FAB-STR','Fabric Store',1,NULL,'Raw Material',NULL,'active','2026-03-13 05:16:09');
 /*!40000 ALTER TABLE `store_locations` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -5251,6 +6484,37 @@ INSERT INTO `store_requisition_lines` (`line_id`, `requisition_id`, `item_id`, `
 UNLOCK TABLES;
 
 --
+-- Table structure for table `subcontract_bills`
+--
+
+DROP TABLE IF EXISTS `subcontract_bills`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `subcontract_bills` (
+  `bill_id` int NOT NULL AUTO_INCREMENT,
+  `wo_id` int NOT NULL,
+  `bill_no` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'the subcontractor''s invoice number; the payable''s bill number',
+  `bill_date` date NOT NULL,
+  `due_date` date NOT NULL,
+  `good_qty` int NOT NULL DEFAULT '0',
+  `amount` decimal(15,2) NOT NULL COMMENT 'work order currency: good pieces x rate',
+  `rate` decimal(15,6) NOT NULL DEFAULT '1.000000' COMMENT 'base currency per unit of the work order currency',
+  `base_amount` decimal(15,2) NOT NULL,
+  `debit_account_id` int DEFAULT NULL,
+  `payable_id` int DEFAULT NULL COMMENT 'accounts_payable row',
+  `status` enum('open','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'open',
+  `remarks` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `cancel_reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `cancelled_at` datetime DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`bill_id`),
+  KEY `idx_scb_wo` (`wo_id`),
+  KEY `idx_scb_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `store_requisitions`
 --
 
@@ -5300,6 +6564,25 @@ INSERT INTO `store_requisitions` VALUES (1,'SRQ-2603-0001',2,3,'2026-03-13','202
 UNLOCK TABLES;
 
 --
+-- Table structure for table `subcontract_challan_lines`
+--
+
+DROP TABLE IF EXISTS `subcontract_challan_lines`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `subcontract_challan_lines` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `challan_id` int NOT NULL,
+  `line_id` int NOT NULL,
+  `qty` int NOT NULL DEFAULT '0' COMMENT 'issued, or returned good',
+  `reject_qty` int NOT NULL DEFAULT '0' COMMENT 'returned rejected',
+  PRIMARY KEY (`id`),
+  KEY `idx_sccl_challan` (`challan_id`),
+  KEY `idx_sccl_line` (`line_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `store_rooms`
 --
 
@@ -5330,6 +6613,31 @@ LOCK TABLES `store_rooms` WRITE;
 INSERT INTO `store_rooms` VALUES (2,'RO-01','Test Room',2,'Testing','active','2026-06-25 10:41:57','2026-06-25 10:41:57');
 /*!40000 ALTER TABLE `store_rooms` ENABLE KEYS */;
 UNLOCK TABLES;
+
+--
+-- Table structure for table `subcontract_challans`
+--
+
+DROP TABLE IF EXISTS `subcontract_challans`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `subcontract_challans` (
+  `challan_id` int NOT NULL AUTO_INCREMENT,
+  `wo_id` int NOT NULL,
+  `direction` enum('issue','receive') COLLATE utf8mb4_unicode_ci NOT NULL,
+  `challan_no` varchar(60) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'issue: our number; receive: the subcontractor''s',
+  `challan_date` date NOT NULL,
+  `vehicle_no` varchar(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `carrier` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `remarks` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `bill_id` int DEFAULT NULL,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`challan_id`),
+  KEY `idx_scc_wo` (`wo_id`,`direction`),
+  KEY `idx_scc_bill` (`bill_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `store_stock`
@@ -5371,6 +6679,27 @@ LOCK TABLES `store_stock` WRITE;
 UNLOCK TABLES;
 
 --
+-- Table structure for table `subcontract_order_lines`
+--
+
+DROP TABLE IF EXISTS `subcontract_order_lines`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `subcontract_order_lines` (
+  `line_id` int NOT NULL AUTO_INCREMENT,
+  `wo_id` int NOT NULL,
+  `color` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `size` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `qty` int NOT NULL DEFAULT '0',
+  `issued_qty` int NOT NULL DEFAULT '0',
+  `good_qty` int NOT NULL DEFAULT '0',
+  `reject_qty` int NOT NULL DEFAULT '0',
+  PRIMARY KEY (`line_id`),
+  KEY `idx_scol_wo` (`wo_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `styles`
 --
 
@@ -5399,7 +6728,7 @@ CREATE TABLE `styles` (
   UNIQUE KEY `style_code` (`style_code`),
   KEY `buyer_id` (`buyer_id`),
   CONSTRAINT `styles_ibfk_1` FOREIGN KEY (`buyer_id`) REFERENCES `buyers` (`buyer_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=47 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=47 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -5411,6 +6740,50 @@ LOCK TABLES `styles` WRITE;
 INSERT INTO `styles` VALUES (11,'ST-2026-001','Kids Overall','',1,'','Lightweight 100% cotton polo shirt for summer','','Summer 2026',25.50,'Tops','active','uploads/styles/style_69df1c4c1a6b86.70310762.png',NULL,1,'2026-01-07 08:41:28','2026-04-15 05:04:12'),(12,'ST-2026-002','Slim Fit Denim Jeans',NULL,2,NULL,'Indigo dyed slim fit jeans',NULL,'Spring 2026',45.00,'Bottoms','active',NULL,NULL,NULL,'2026-01-07 08:41:28','2026-01-07 08:41:28'),(13,'ST-2026-003','Windbreaker Jacket',NULL,3,NULL,'Water-resistant nylon windbreaker',NULL,'Fall 2026',65.00,'Outerwear','draft',NULL,NULL,NULL,'2026-01-07 08:41:28','2026-01-07 08:41:28'),(14,'ST-2026-004','Linen Blend Trousers',NULL,1,NULL,'Breathable linen/cotton blend trousers',NULL,'Summer 2026',35.00,'Bottoms','active',NULL,NULL,NULL,'2026-01-07 08:41:28','2026-01-07 08:41:28'),(15,'ST-2026-005','Graphic T-Shirt',NULL,4,NULL,'Premium jersey cotton tee with print',NULL,'Summer 2026',18.00,'Tops','active',NULL,NULL,NULL,'2026-01-07 08:41:28','2026-01-07 08:41:28'),(16,'ST-2026-006','Wool Blend Overcoat',NULL,2,NULL,'Classic charcoal overcoat',NULL,'Winter 2026',120.00,'Outerwear','draft',NULL,NULL,NULL,'2026-01-07 08:41:28','2026-01-07 08:41:28'),(17,'ST-2026-007','Chino Shorts',NULL,3,NULL,'Casual cotton twill shorts',NULL,'Summer 2026',28.00,'Bottoms','active',NULL,NULL,NULL,'2026-01-07 08:41:28','2026-01-07 08:41:28'),(18,'ST-2026-008','Performance Hoodie',NULL,5,NULL,'Moisture-wicking athletic hoodie',NULL,'Spring 2026',55.00,'Tops','active',NULL,NULL,NULL,'2026-01-07 08:41:28','2026-01-07 08:41:28'),(19,'ST-2026-009','Leather Belt',NULL,4,NULL,'Genuine leather classic belt',NULL,'All Season',22.00,'Accessories','active',NULL,NULL,NULL,'2026-01-07 08:41:28','2026-01-07 08:41:28'),(20,'ST-2026-010','Oxford Button-Down',NULL,5,NULL,'Classic white oxford shirt',NULL,'Fall 2026',38.00,'Tops','draft',NULL,NULL,NULL,'2026-01-07 08:41:28','2026-01-07 08:41:28'),(28,'STY-FIN-88','Final Style','ART-1234',10,'','Mens Hoodie','Hoodie','SS26',55.55,'Tops','active','uploads/styles/style_69aa76078c9fb4.84652297.jpg',NULL,1,'2026-02-02 14:10:01','2026-03-06 09:25:59'),(34,'ST-URL-TEST','URL Test Style','Art-0123',7,'','Mens Jacket','Jacket','SS26',100.00,'Tops','draft','uploads/styles/style_69aa75fa813938.67069165.jpg',1,1,'2026-02-03 00:58:04','2026-03-06 09:23:52'),(40,'ST-SYNC-TEST','Sync Test Style','ART-123',7,'','Test style for synchronization verification.','Shirt','FW25',500.00,'Shirt','active','uploads/styles/style_69aa7526c3c6c7.35323502.jpg',1,1,'2026-02-03 03:46:35','2026-03-06 06:33:10'),(46,'Style','Style 3454','122/2026',7,'','Leadis Long Pant','Denim Pant','Rainny',10.00,'Mens Shirt','active',NULL,9,NULL,'2026-10-27 08:11:25','2026-10-27 08:11:25');
 /*!40000 ALTER TABLE `styles` ENABLE KEYS */;
 UNLOCK TABLES;
+
+--
+-- Table structure for table `subcontract_orders`
+--
+
+DROP TABLE IF EXISTS `subcontract_orders`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `subcontract_orders` (
+  `wo_id` int NOT NULL AUTO_INCREMENT,
+  `wo_no` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `process` enum('printing','embroidery','washing','dyeing','sewing','finishing','other') COLLATE utf8mb4_unicode_ci NOT NULL,
+  `process_details` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'e.g. front chest print, 4 colours',
+  `vendor_id` int NOT NULL,
+  `po_id` int NOT NULL COMMENT 'production_orders.po_id',
+  `style_id` int DEFAULT NULL,
+  `buyer_id` int DEFAULT NULL,
+  `wo_date` date NOT NULL,
+  `return_by` date DEFAULT NULL,
+  `currency` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'USD',
+  `rate` decimal(12,4) NOT NULL DEFAULT '0.0000' COMMENT 'per piece returned good',
+  `reject_allowance_pct` decimal(5,2) NOT NULL DEFAULT '0.00',
+  `order_qty` int NOT NULL DEFAULT '0',
+  `amount` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'order_qty x rate',
+  `status` enum('draft','approved','in_process','completed','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'draft',
+  `remarks` text COLLATE utf8mb4_unicode_ci,
+  `created_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `approved_by` int DEFAULT NULL,
+  `approved_at` datetime DEFAULT NULL,
+  `closed_by` int DEFAULT NULL,
+  `closed_at` datetime DEFAULT NULL,
+  `close_note` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `cancelled_by` int DEFAULT NULL,
+  `cancelled_at` datetime DEFAULT NULL,
+  `cancel_reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`wo_id`),
+  UNIQUE KEY `uq_sco_no` (`wo_no`),
+  KEY `idx_sco_order` (`po_id`,`process`),
+  KEY `idx_sco_vendor` (`vendor_id`),
+  KEY `idx_sco_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `sub_districts`
@@ -5643,7 +7016,7 @@ CREATE TABLE `user_activity_logs` (
   KEY `idx_timestamp` (`timestamp`),
   KEY `idx_module` (`module`),
   CONSTRAINT `user_activity_logs_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE SET NULL
-) ENGINE=InnoDB AUTO_INCREMENT=685 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=685 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -5744,26 +7117,43 @@ DROP TABLE IF EXISTS `vehicle_requisitions`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `vehicle_requisitions` (
   `requisition_id` int NOT NULL AUTO_INCREMENT,
+  `requisition_number` varchar(30) DEFAULT NULL,
   `vehicle_id` int DEFAULT NULL,
   `requested_by` int DEFAULT NULL,
   `requisition_date` date NOT NULL,
   `purpose` varchar(200) DEFAULT NULL,
-  `destination` varchar(200) DEFAULT NULL,
+  `trip_type` varchar(20) NOT NULL DEFAULT 'official',
+  `priority` varchar(10) NOT NULL DEFAULT 'medium',
+  `preferred_vehicle_type` varchar(20) NOT NULL DEFAULT 'any',
+  `origin_location` varchar(200) DEFAULT NULL,
+  `destination_location` varchar(200) DEFAULT NULL,
+  `departure_date` date DEFAULT NULL,
   `departure_time` time DEFAULT NULL,
+  `return_date` date DEFAULT NULL,
   `return_time` time DEFAULT NULL,
   `estimated_distance_km` decimal(8,2) DEFAULT '0.00',
-  `status` enum('pending','approved','rejected','completed') DEFAULT 'pending',
+  `required_seats` int NOT NULL DEFAULT '1',
+  `total_passengers` int NOT NULL DEFAULT '1',
+  `passenger_names` text,
+  `special_requirements` text,
+  `status` enum('pending','approved','rejected','completed','cancelled') DEFAULT 'pending',
   `estimated_cost` decimal(10,2) DEFAULT '0.00',
   `approved_by` int DEFAULT NULL,
+  `approved_at` datetime DEFAULT NULL,
+  `vehicle_assigned_by` int DEFAULT NULL,
+  `vehicle_assigned_at` datetime DEFAULT NULL,
+  `completed_by` int DEFAULT NULL,
+  `completed_at` datetime DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`requisition_id`),
+  UNIQUE KEY `requisition_number` (`requisition_number`),
   KEY `vehicle_id` (`vehicle_id`),
   KEY `requested_by` (`requested_by`),
   KEY `approved_by` (`approved_by`),
   CONSTRAINT `vehicle_requisitions_ibfk_1` FOREIGN KEY (`vehicle_id`) REFERENCES `vehicles` (`vehicle_id`) ON DELETE SET NULL,
   CONSTRAINT `vehicle_requisitions_ibfk_2` FOREIGN KEY (`requested_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL,
   CONSTRAINT `vehicle_requisitions_ibfk_3` FOREIGN KEY (`approved_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -5940,7 +7330,7 @@ CREATE TABLE `vehicles` (
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`vehicle_id`),
   UNIQUE KEY `registration_number` (`registration_number`)
-) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -5977,13 +7367,13 @@ CREATE TABLE `vendors` (
   `payment_terms` text,
   `lead_time_days` int DEFAULT NULL,
   `tax_id` varchar(50) DEFAULT NULL,
-  `status` enum('active','inactive') DEFAULT 'active',
+  `status` enum('active','inactive','blacklisted') DEFAULT 'active',
   `notes` text,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`vendor_id`),
   UNIQUE KEY `vendor_code` (`vendor_code`)
-) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -6019,7 +7409,7 @@ CREATE TABLE `visitor_log` (
   PRIMARY KEY (`visitor_id`),
   KEY `created_by` (`created_by`),
   CONSTRAINT `visitor_log_ibfk_1` FOREIGN KEY (`created_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -6060,7 +7450,7 @@ CREATE TABLE `visitors` (
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -6071,6 +7461,22 @@ LOCK TABLES `visitors` WRITE;
 /*!40000 ALTER TABLE `visitors` DISABLE KEYS */;
 /*!40000 ALTER TABLE `visitors` ENABLE KEYS */;
 UNLOCK TABLES;
+
+--
+-- Table structure for table `warehouse_user_access`
+--
+
+DROP TABLE IF EXISTS `warehouse_user_access`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `warehouse_user_access` (
+  `user_id` int NOT NULL,
+  `warehouse_id` int NOT NULL,
+  `granted_by` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`user_id`,`warehouse_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `vouchers`
@@ -6086,6 +7492,7 @@ CREATE TABLE `vouchers` (
   `transaction_date` date NOT NULL,
   `debit_account_id` int NOT NULL,
   `credit_account_id` int NOT NULL,
+  `cost_center_id` int DEFAULT NULL,
   `amount` decimal(15,2) NOT NULL,
   `description` text,
   `status` varchar(30) NOT NULL DEFAULT 'pending_approval',
@@ -6095,7 +7502,7 @@ CREATE TABLE `vouchers` (
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `voucher_number` (`voucher_number`)
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -6104,7 +7511,7 @@ CREATE TABLE `vouchers` (
 
 LOCK TABLES `vouchers` WRITE;
 /*!40000 ALTER TABLE `vouchers` DISABLE KEYS */;
-INSERT INTO `vouchers` VALUES (1,'PV-2026-0102','Payment','2026-07-12',38,3,5400.00,'Supplier transport bills release','posted',1,1,'2026-08-11 03:28:48','2026-08-11 03:48:04'),(2,'JV-2026-0044','Journal','2026-07-12',38,21,28000.00,'Factory electricity accrual adjustments','rejected',0,1,'2026-08-11 03:28:48','2026-08-11 03:48:14'),(3,'RV-2026-0012','Receipt','2026-07-10',3,27,45000.00,'Advance payment export order #HM-9912','posted',1,1,'2026-08-11 03:28:48','2026-08-11 03:28:48'),(4,'PV-2026-0098','Payment','2026-07-08',18,3,12400.00,'Textile supplier settlement','posted',1,1,'2026-08-11 03:28:48','2026-08-11 03:28:48');
+INSERT INTO `vouchers` (`id`, `voucher_number`, `voucher_type`, `transaction_date`, `debit_account_id`, `credit_account_id`, `amount`, `description`, `status`, `posted_to_gl`, `created_by`, `created_at`, `updated_at`) VALUES (1,'PV-2026-0102','Payment','2026-07-12',38,3,5400.00,'Supplier transport bills release','posted',1,1,'2026-08-11 03:28:48','2026-08-11 03:48:04'),(2,'JV-2026-0044','Journal','2026-07-12',38,21,28000.00,'Factory electricity accrual adjustments','rejected',0,1,'2026-08-11 03:28:48','2026-08-11 03:48:14'),(3,'RV-2026-0012','Receipt','2026-07-10',3,27,45000.00,'Advance payment export order #HM-9912','posted',1,1,'2026-08-11 03:28:48','2026-08-11 03:28:48'),(4,'PV-2026-0098','Payment','2026-07-08',18,3,12400.00,'Textile supplier settlement','posted',1,1,'2026-08-11 03:28:48','2026-08-11 03:28:48');
 /*!40000 ALTER TABLE `vouchers` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -6120,10 +7527,11 @@ CREATE TABLE `warehouses` (
   `warehouse_name` varchar(100) NOT NULL,
   `warehouse_code` varchar(50) NOT NULL,
   `location` varchar(255) DEFAULT NULL,
+  `capacity_units` decimal(14,2) DEFAULT NULL COMMENT 'storage capacity in stock units',
   `status` enum('active','inactive') DEFAULT 'active',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`warehouse_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -6132,7 +7540,7 @@ CREATE TABLE `warehouses` (
 
 LOCK TABLES `warehouses` WRITE;
 /*!40000 ALTER TABLE `warehouses` DISABLE KEYS */;
-INSERT INTO `warehouses` VALUES (1,'Main Warehouse','WH-001','Factory Complex A','active','2026-01-19 06:16:27');
+INSERT INTO `warehouses` (`warehouse_id`, `warehouse_name`, `warehouse_code`, `location`, `status`, `created_at`) VALUES (1,'Main Warehouse','WH-001','Factory Complex A','active','2026-01-19 06:16:27');
 /*!40000 ALTER TABLE `warehouses` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -6149,20 +7557,23 @@ CREATE TABLE `wash_batches` (
   `order_id` int NOT NULL,
   `style_id` int NOT NULL,
   `wash_type` varchar(50) NOT NULL,
+  `recipe_name` varchar(100) DEFAULT NULL,
   `total_quantity` int NOT NULL,
+  `machine_no` varchar(50) DEFAULT NULL,
   `wash_date` date NOT NULL,
+  `start_time` time DEFAULT NULL,
   `washing_line` varchar(50) DEFAULT NULL,
   `supervisor_id` int DEFAULT NULL,
   `notes` text,
   `created_by` int DEFAULT NULL,
-  `status` enum('pending','in_progress','completed') DEFAULT 'pending',
+  `status` enum('pending','in_progress','completed','washing','extracting','drying','qc_passed','qc_failed') DEFAULT 'pending',
   `completed_quantity` int DEFAULT '0',
   `rejection_quantity` int DEFAULT '0',
   `actual_completion_date` date DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`batch_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -6189,7 +7600,7 @@ CREATE TABLE `wash_chemicals` (
   `unit` varchar(20) NOT NULL,
   PRIMARY KEY (`chemical_id`),
   KEY `batch_id` (`batch_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --

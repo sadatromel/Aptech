@@ -1,0 +1,27 @@
+<div class="modal fade" id="pay{{ b.bill_id }}" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ BASE_URL }}/commercial/letters-of-credit/bills/{{ b.bill_id }}/pay" class="modal-content">
+            {{ csrf_field() | raw }}
+            <input type="hidden" name="back" value="{{ back }}">
+            <div class="modal-header"><h5 class="modal-title">Pay bill {{ b.bill_no }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="row g-2">
+                    <div class="col-6"><label class="form-label small">Paid on</label><input type="date" name="payment_date" class="form-control form-control-sm" value="{{ today }}" min="{{ b.acceptance_date }}" required></div>
+                    <div class="col-6"><label class="form-label small">Amount ({{ currency }})</label><input type="number" step="0.01" min="0.01" max="{{ b.outstanding|number_format(2, '.', '') }}" name="amount" class="form-control form-control-sm" value="{{ b.outstanding|number_format(2, '.', '') }}" required></div>
+                    {% if currency != base %}
+                    <div class="col-12"><label class="form-label small">Bank's rate today: 1 {{ currency }} = ? {{ base }}</label><input type="number" step="0.000001" min="0.000001" name="rate" class="form-control form-control-sm" value="{{ rate }}" required>
+                        <div class="form-text">Accepted at {{ b.rate + 0 }}. A different rate posts the exchange gain or loss to 4400.</div></div>
+                    {% endif %}
+                    <div class="col-12"><label class="form-label small">From</label>
+                        <select name="bank_account_id" class="form-select form-select-sm" required>
+                            {% for a in bank_accounts %}<option value="{{ a.account_id }}">{{ a.account_code }} {{ a.account_name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12"><label class="form-label small">Bank reference</label><input type="text" name="reference" class="form-control form-control-sm" maxlength="50"></div>
+                </div>
+                <p class="small text-muted mt-2 mb-0">Matures {{ b.maturity_date|date('d-M-Y') }}. Posts a payment: debit 2010 back-to-back L/C payables, credit the bank account.</p>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-primary">Record payment</button></div>
+        </form>
+    </div>
+</div>

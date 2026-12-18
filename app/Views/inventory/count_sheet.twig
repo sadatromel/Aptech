@@ -1,0 +1,94 @@
+{% extends 'layouts/app.twig' %}
+
+{% block title %}Physical Count {{ count.count_no }}{% endblock %}
+
+{% block content %}
+{% set editable = count.status in ['scheduled', 'counted'] %}
+<div class="container-fluid py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3 print-hide">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-0 bg-transparent px-0">
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/inventory/dashboard">Store & Inventory</a></li>
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/inventory/control#auditContent">Control</a></li>
+                <li class="breadcrumb-item active">{{ count.count_no }}</li>
+            </ol>
+        </nav>
+        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.print()"><i class="fas fa-print me-1"></i>Print Count Sheet</button>
+    </div>
+
+    {% if session.success_message %}
+    <div class="alert alert-success alert-dismissible fade show print-hide" role="alert">{{ session.success_message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+    {% endif %}
+    {% if session.error_message %}
+    <div class="alert alert-danger alert-dismissible fade show print-hide" role="alert">{{ session.error_message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+    {% endif %}
+
+    <div class="card border-0 shadow-sm p-4">
+        <div class="d-flex justify-content-between flex-wrap gap-3 mb-3">
+            <div>
+                <h4 class="fw-bold mb-1">{{ count.count_no }} · {{ count.title }}</h4>
+                <div class="text-muted">{{ count.location_name }} ({{ count.location_code }}) · {{ count.count_date|date('d M Y') }}{% if count.notes %} · {{ count.notes }}{% endif %}</div>
+            </div>
+            <div class="text-end">
+                {% set badge = {'scheduled': 'bg-info text-dark', 'counted': 'bg-warning text-dark', 'posted': 'bg-success', 'cancelled': 'bg-secondary'} %}
+                <span class="badge {{ badge[count.status] }} fs-6">{{ count.status|capitalize }}</span>
+                {% if count.counted_at %}<div class="small text-muted mt-1">Counted {{ count.counted_at|date('d-M-Y H:i') }}{{ count.counted_by_name ? ' by ' ~ count.counted_by_name }}</div>{% endif %}
+            </div>
+        </div>
+        <p class="text-muted small print-hide">System quantities are what the store held when the count was scheduled. Leave a quantity blank until it is counted; enter 0 for an item not found.</p>
+
+        <form action="{{ BASE_URL }}/inventory/control/count/{{ count.count_id }}" method="POST">
+            {{ csrf_field()|raw }}
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr class="text-muted">
+                            <th>Item Code</th>
+                            <th>Item</th>
+                            <th class="text-end">System Qty</th>
+                            <th style="width: 10rem">Counted Qty</th>
+                            <th class="text-end">Difference</th>
+                            <th class="text-end">Value</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for l in count.lines %}
+                        <tr>
+                            <td class="fw-bold">{{ l.item_code }}</td>
+                            <td>{{ l.item_name }} <span class="text-muted small">{{ l.unit_of_measure }}</span></td>
+                            <td class="text-end">{{ l.system_qty|number_format(2) }}</td>
+                            <td>
+                                {% if editable %}
+                                <input type="number" step="0.01" min="0" class="form-control form-control-sm text-end" name="counted[{{ l.line_id }}]" value="{{ l.counted_qty }}" aria-label="Counted quantity of {{ l.item_code }}">
+                                {% else %}
+                                <div class="text-end">{{ l.counted_qty is null ? '-' : l.counted_qty|number_format(2) }}</div>
+                                {% endif %}
+                            </td>
+                            <td class="text-end fw-bold {{ l.difference is not null and l.difference < 0 ? 'text-danger' : (l.difference > 0 ? 'text-success' : '') }}">{{ l.counted_qty is null ? '' : l.difference|number_format(2) }}</td>
+                            <td class="text-end">{{ l.counted_qty is null ? '' : l.difference_value|number_format(2) }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="6" class="text-center text-muted py-4">No items to count.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if editable %}
+            <div class="d-flex justify-content-between flex-wrap gap-2 mt-3 print-hide">
+                <button type="submit" name="action" value="cancel_count" class="btn btn-outline-danger rounded-pill" formnovalidate data-confirm="Cancel this count? Nothing will change in stock.">Cancel Count</button>
+                <div class="d-flex gap-2">
+                    <button type="submit" name="action" value="save_count" class="btn btn-outline-primary rounded-pill">Save Counts</button>
+                    <button type="submit" name="action" value="post_count" class="btn btn-success rounded-pill" data-confirm="Post this count? Its differences become stock adjustments that wait for approval.">Save & Post Count</button>
+                </div>
+            </div>
+            {% endif %}
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<link rel="stylesheet" href="{{ asset('css/shared/finance-reports.css') }}">
+<script src="{{ asset('js/shared/confirm-submit.js') }}"></script>
+{% endblock %}

@@ -20,6 +20,7 @@ class CommercialDashboardController extends BaseController
 
     public function index(): void
     {
+        $this->requirePermission('view_commercial_dashboard');
         $this->requireAuth();
 
         $metrics = $this->service->getDashboardMetrics();

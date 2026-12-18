@@ -60,7 +60,7 @@
         try {
             const formData = new FormData(form);
             // Updated endpoint to new MVC route
-            const response = await fetch('index.php?page=admin/settings', {
+            const response = await fetch(window.BASE_URL + '/admin/settings', {
                 method: 'POST',
                 body: formData
             });

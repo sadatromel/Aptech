@@ -25,8 +25,12 @@ if (file_exists($envPath)) {
                 $val = null;
             }
             $env[$key] = $val;
-            $_ENV[$key] = $val;
-            putenv("{$key}={$val}");
+            // A variable set in the real environment (docker-compose, the shell) wins
+            // over .env: .env only fills in what the environment leaves unset
+            if (getenv($key) === false) {
+                $_ENV[$key] = $val;
+                putenv("{$key}={$val}");
+            }
         }
     }
 }

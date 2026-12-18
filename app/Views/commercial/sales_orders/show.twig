@@ -1,69 +1,134 @@
 {% extends "layouts/app.twig" %}
 
-{% block title %}Sales Order Details{% endblock %}
+{% block title %}Sales Order {{ salesOrder.so_no }}{% endblock %}
+
+{% set so = salesOrder %}
+{% set badge = {pending: 'bg-secondary', confirmed: 'bg-primary', in_production: 'bg-warning text-dark', completed: 'bg-success', cancelled: 'bg-danger'} %}
 
 {% block content %}
-    <div class="pt-3 pb-2 mb-3 border-bottom d-flex justify-content-between">
-        <h1 class="h2">Sales Order #{{ salesOrder.so_no }}</h1>
-        <div>
-             <a href="/commercial/sales_orders" class="btn btn-secondary">Back</a>
-             <a href="#" class="btn btn-primary" onclick="window.print()">Print</a>
+    <div class="pt-3 pb-2 mb-3 border-bottom d-flex justify-content-between flex-wrap gap-2">
+        <h1 class="h2">Sales Order {{ so.so_no }} <span class="badge {{ badge[so.status]|default('bg-secondary') }} fs-6 align-middle">{{ statuses[so.status]|default(so.status) }}</span></h1>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ BASE_URL }}/commercial/sales-orders" class="btn btn-secondary">Back</a>
+            <a href="#" class="btn btn-outline-primary" onclick="window.print(); return false;">Print</a>
+            {% if mayEdit %}
+                {% if so.status == 'pending' %}
+                <a href="{{ BASE_URL }}/commercial/sales-orders/{{ so.so_id }}/edit" class="btn btn-outline-primary">Edit</a>
+                {% endif %}
+                {% for m in {pending: [['confirm', 'Confirm order', 'btn-primary']], confirmed: [['start', 'Move to production', 'btn-warning']], in_production: [['complete', 'Mark completed', 'btn-success']]}[so.status]|default([]) %}
+                <form method="POST" action="{{ BASE_URL }}/commercial/sales-orders/{{ so.so_id }}/status" class="d-inline" data-confirm="{{ m[1] }}: {{ so.so_no }}?">
+                    {{ csrf_field() | raw }}
+                    <input type="hidden" name="status_action" value="{{ m[0] }}">
+                    <button class="btn {{ m[2] }}">{{ m[1] }}</button>
+                </form>
+                {% endfor %}
+                {% if so.status in ['pending', 'confirmed'] %}
+                <button class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelModal">Cancel order</button>
+                {% endif %}
+            {% endif %}
         </div>
     </div>
+
+    {% if so.status == 'cancelled' %}
+    <div class="alert alert-danger">Cancelled{% if so.cancelled_at %} on {{ so.cancelled_at|date('Y-m-d H:i') }}{% endif %}{% if so.cancelled_by_name %} by {{ so.cancelled_by_name }}{% endif %}: {{ so.cancel_reason }}</div>
+    {% endif %}
 
     <div class="card mb-4">
         <div class="card-body">
             <div class="row">
                 <div class="col-md-6">
                     <h5>Customer</h5>
-                    <p>
-                        <strong>{{ salesOrder.customer_name }}</strong><br>
-                        {{ salesOrder.shipping_address }}
+                    <p class="mb-2">
+                        <strong>{{ so.customer_name }}</strong> ({{ so.customer_code }})<br>
+                        {% if so.attention_to %}Attention: {{ so.attention_to }}<br>{% endif %}
+                        {% if so.reference_no %}Customer ref.: {{ so.reference_no }}<br>{% endif %}
                     </p>
+                    {% if so.shipping_address %}<p class="mb-1"><strong>Ship to:</strong> {{ so.shipping_address|nl2br }}</p>{% endif %}
+                    {% if so.billing_address %}<p class="mb-1"><strong>Bill to:</strong> {{ so.billing_address|nl2br }}</p>{% endif %}
                 </div>
-                 <div class="col-md-6 text-end">
+                <div class="col-md-6 text-md-end">
                     <p>
-                        <strong>Order Date:</strong> {{ salesOrder.order_date|date('Y-m-d') }}<br>
-                        <strong>Delivery Date:</strong> {{ salesOrder.delivery_date ? salesOrder.delivery_date|date('Y-m-d') : 'N/A' }}<br>
-                        <strong>Quotation Ref:</strong> {{ salesOrder.quotation_no }}<br>
-                        <strong>Status:</strong> {{ salesOrder.status|capitalize }}
+                        <strong>Order date:</strong> {{ so.order_date|date('Y-m-d') }}<br>
+                        <strong>Delivery date:</strong> {{ so.delivery_date ? so.delivery_date|date('Y-m-d') : '—' }}<br>
+                        <strong>Quotation:</strong>
+                        {% if so.quotation_id %}<a href="{{ BASE_URL }}/commercial/quotations/{{ so.quotation_id }}">{{ so.quotation_no }}</a>{% else %}—{% endif %}<br>
+                        <strong>Currency:</strong> {{ so.currency }}<br>
+                        {% if so.created_by_name %}<span class="text-muted small">Created by {{ so.created_by_name }} on {{ so.created_at|date('Y-m-d') }}</span><br>{% endif %}
+                        {% if so.confirmed_at %}<span class="text-muted small">Confirmed by {{ so.confirmed_by_name|default('—') }} on {{ so.confirmed_at|date('Y-m-d') }}</span>{% endif %}
                     </p>
                 </div>
             </div>
         </div>
     </div>
 
-    <h5>Items</h5>
+    <h5>Lines</h5>
     <div class="table-responsive">
-        <table class="table table-bordered">
-            <thead>
+        <table class="table table-bordered align-middle">
+            <thead class="table-light">
                 <tr>
                     <th>#</th>
                     <th>Style No</th>
                     <th>Description</th>
-                    <th>Quantity</th>
-                    <th>Unit Price</th>
-                    <th>Total</th>
+                    <th>Colour</th>
+                    <th class="text-end">Quantity</th>
+                    <th class="text-end">Unit price</th>
+                    <th class="text-end">Disc. %</th>
+                    <th class="text-end">Total</th>
+                    <th>Delivery</th>
                 </tr>
             </thead>
             <tbody>
                 {% for line in lines %}
                 <tr>
                     <td>{{ line.line_number }}</td>
-                    <td>{{ line.style_no }}</td>
-                    <td>{{ line.description }}</td>
-                    <td>{{ line.quantity }}</td>
-                    <td>{{ line.unit_price|number_format(2) }}</td>
-                    <td>{{ (line.quantity * line.unit_price)|number_format(2) }}</td>
+                    <td class="fw-bold">{{ line.style_no }}</td>
+                    <td>{{ line.description }}{% if line.remarks %}<div class="small text-muted">{{ line.remarks }}</div>{% endif %}</td>
+                    <td>{{ line.color }}</td>
+                    <td class="text-end">{{ line.quantity|number_format(line.quantity == line.quantity|round ? 0 : 2) }}</td>
+                    <td class="text-end">{{ line.unit_price|number_format(4) }}</td>
+                    <td class="text-end">{{ line.discount_percent > 0 ? line.discount_percent|number_format(2) : '' }}</td>
+                    <td class="text-end">{{ line.line_total|number_format(2) }}</td>
+                    <td>{{ line.delivery_date ? line.delivery_date|date('Y-m-d') : '' }}</td>
                 </tr>
+                {% else %}
+                <tr><td colspan="9" class="text-center text-muted">No lines.</td></tr>
                 {% endfor %}
             </tbody>
             <tfoot>
-                 <tr>
-                     <td colspan="5" class="text-end"><strong>Grand Total</strong></td>
-                     <td><strong>{{ salesOrder.grand_total|number_format(2) }} {{ salesOrder.currency }}</strong></td>
-                 </tr>
+                <tr><td colspan="4" class="text-end">Pieces</td><td class="text-end fw-bold">{{ so.total_qty|number_format }}</td><td colspan="2" class="text-end">Gross</td><td class="text-end">{{ so.total_amount|number_format(2) }}</td><td></td></tr>
+                {% if so.discount_amount > 0 %}<tr><td colspan="7" class="text-end">Discount</td><td class="text-end">&minus;{{ so.discount_amount|number_format(2) }}</td><td></td></tr>{% endif %}
+                <tr><td colspan="7" class="text-end"><strong>Grand total</strong></td><td class="text-end"><strong>{{ so.grand_total|number_format(2) }} {{ so.currency }}</strong></td><td></td></tr>
             </tfoot>
         </table>
     </div>
+
+    {% if so.terms_conditions %}
+    <h6>Terms &amp; conditions</h6>
+    <p class="small">{{ so.terms_conditions|nl2br }}</p>
+    {% endif %}
+
+    {% if mayEdit and so.status in ['pending', 'confirmed'] %}
+    <div class="modal fade" id="cancelModal" tabindex="-1">
+        <div class="modal-dialog">
+            <form method="POST" action="{{ BASE_URL }}/commercial/sales-orders/{{ so.so_id }}/status" class="modal-content">
+                {{ csrf_field() | raw }}
+                <input type="hidden" name="status_action" value="cancel">
+                <div class="modal-header"><h5 class="modal-title">Cancel {{ so.so_no }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body">
+                    <label class="form-label">Reason</label>
+                    <input type="text" name="reason" class="form-control" maxlength="255" required>
+                    {% if so.quotation_id %}<div class="form-text">Quotation {{ so.quotation_no }} can then be used on another order.</div>{% endif %}
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button class="btn btn-danger">Cancel order</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('js/shared/confirm-submit.js') }}"></script>
 {% endblock %}

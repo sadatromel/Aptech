@@ -1,0 +1,36 @@
+{% extends 'layouts/list_page.twig' %}
+{% import 'components/table.twig' as table %}
+{% import 'components/ui.twig' as ui %}
+
+{% set title = 'Size Ranges' %}
+{% set entity = 'Size Range' %}
+{% set subtitle = 'Standardize size charts and breakdowns for your styles.' %}
+{% set columns = ['Range Name', 'Sizes', 'Breakdowns', 'Last Updated', 'Actions'] %}
+{% set base = BASE_URL ~ '/master_library/size-ranges' %}
+{% set create_url = base ~ '/create' %}
+
+{% block before_card %}
+{{ ui.filter_bar(base, filters, {placeholder: 'Search ranges...'}) }}
+{% endblock %}
+
+{% block rows %}
+{% for range in ranges %}
+<tr>
+    <td>
+        <div class="fw-bold">{{ range.range_name }}</div>
+        {% if range.description %}<div class="small text-muted">{{ range.description }}</div>{% endif %}
+    </td>
+    <td>
+        <div class="d-flex flex-wrap gap-1">
+            {% for size in range.sizes_array %}<span class="badge bg-light text-dark border">{{ size }}</span> {% endfor %}
+        </div>
+    </td>
+    <td><span class="badge bg-{{ range.breakdown_count > 0 ? 'info' : 'secondary' }}">{{ range.breakdown_count }} linked</span></td>
+    <td class="text-muted small">{{ range.updated_at|date('M d, Y') }}</td>
+    {# The legacy router reads the id from the path, so post to /delete/{id} #}
+    <td>{{ table.row_actions(base ~ '/edit/' ~ range.size_range_id, base ~ '/delete/' ~ range.size_range_id, range.size_range_id, actions_opts) }}</td>
+</tr>
+{% else %}
+{{ table.empty_row(columns|length, 'No size ranges defined yet.') }}
+{% endfor %}
+{% endblock %}

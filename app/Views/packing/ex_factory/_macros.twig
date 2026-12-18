@@ -1,0 +1,36 @@
+{% macro mode(m, modes) %}
+    {% set icons = {sea: 'ship', air: 'plane', road: 'truck', courier: 'shipping-fast'} %}
+    <span class="badge bg-light text-dark border"><i class="fas fa-{{ icons[m] ?? 'truck' }} me-1"></i>{{ modes[m] ?? m }}</span>
+{% endmacro %}
+
+{% macro status(s) %}
+    {% if s == 'cancelled' %}<span class="badge bg-danger">Cancelled</span>{% else %}<span class="badge bg-success">Shipped</span>{% endif %}
+{% endmacro %}
+
+{% macro close_type(t) %}
+    {% set map = {complete: ['success', 'Complete'], short: ['warning text-dark', 'Short shipped'], excess: ['info text-dark', 'Excess shipped']} %}
+    {% set m = map[t] ?? ['secondary', t] %}
+    <span class="badge bg-{{ m[0] }}">{{ m[1] }}</span>
+{% endmacro %}
+
+{% macro bar(done, total) %}
+    {% set pct = total > 0 ? (done / total * 100)|round : 0 %}
+    <div class="d-flex align-items-center gap-2">
+        <div class="progress flex-grow-1" style="height:6px; min-width:60px">
+            <div class="progress-bar {{ pct >= 100 ? 'bg-success' : (pct > 0 ? 'bg-warning' : '') }}" style="width: {{ min(pct, 100) }}%"></div>
+        </div>
+        <span class="small text-nowrap">{{ pct }}%</span>
+    </div>
+{% endmacro %}
+
+{% macro planned(o) %}
+    {% if not o.planned_date %}<span class="text-muted">-</span>
+    {% else %}
+        <span class="{{ o.late ? 'text-danger fw-bold' }}">{{ o.planned_date|date('d-M-Y') }}</span>
+        {% if not o.closed and o.balance > 0 %}
+        <div class="small {{ o.late ? 'text-danger' : (o.days <= 7 ? 'text-warning' : 'text-muted') }}">
+            {{ o.days < 0 ? (-o.days) ~ ' day' ~ (o.days == -1 ? '' : 's') ~ ' late' : (o.days == 0 ? 'today' : 'in ' ~ o.days ~ ' day' ~ (o.days == 1 ? '' : 's')) }}
+        </div>
+        {% endif %}
+    {% endif %}
+{% endmacro %}

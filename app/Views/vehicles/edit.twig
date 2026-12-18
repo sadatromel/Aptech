@@ -75,6 +75,44 @@
                         <label for="capacity" class="form-label">Capacity (Passengers/Tons)</label>
                         <input type="number" class="form-control" id="capacity" name="capacity" value="{{ vehicle.capacity }}">
                     </div>
+                    <div class="col-md-6 mb-3">
+                        <label for="assigned_driver" class="form-label">Assign Driver</label>
+                        <select class="form-select" id="assigned_driver" name="assigned_driver">
+                            <option value="">No Driver</option>
+                            {% for driver in drivers %}
+                                <option value="{{ driver.employee_id }}" {{ vehicle.assigned_driver ~ '' == driver.employee_id ~ '' ? 'selected' }}>{{ driver.full_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label for="tax_token" class="form-label">Tax Token</label>
+                        <input type="text" class="form-control" id="tax_token" name="token_number" value="{{ vehicle.token_number }}">
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label for="last_registration_date" class="form-label">Last Registration Date</label>
+                        <input type="date" class="form-control" id="last_registration_date" name="last_registration_date" value="{{ vehicle.last_registration_date }}">
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label for="registration_due_date" class="form-label">Registration Due Date</label>
+                        <input type="date" class="form-control" id="registration_due_date" name="registration_due_date" value="{{ vehicle.registration_due_date }}">
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label for="last_token_renewal_date" class="form-label">Last Token Renewal Date</label>
+                        <input type="date" class="form-control" id="last_token_renewal_date" name="last_token_renewal_date" value="{{ vehicle.last_token_renewal_date }}">
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label for="token_renewal_due_date" class="form-label">Token Renewal Due Date</label>
+                        <input type="date" class="form-control" id="token_renewal_due_date" name="token_renewal_due_date" value="{{ vehicle.token_renewal_due_date }}">
+                    </div>
                 </div>
 
                 <div class="d-flex justify-content-between">

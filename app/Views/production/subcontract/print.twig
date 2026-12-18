@@ -1,0 +1,84 @@
+{% extends 'layouts/base.twig' %}
+{% set libs = ['bootstrap'] %}
+
+{% block title %}{{ challan.challan_no ?: order.wo_no }} - {{ challan.direction == 'issue' ? 'Delivery challan' : 'Receipt note' }}{% endblock %}
+
+{% block head %}
+<style>
+    body { background: #fff; font-size: 12px; }
+    .sheet { max-width: 900px; margin: 0 auto; padding: 24px; }
+    .sheet h1 { font-size: 20px; letter-spacing: .5px; }
+    .sheet table th { background: #f3f4f6; font-weight: 600; }
+    .sheet table td, .sheet table th { padding: 4px 6px; vertical-align: top; }
+    .sign { border-top: 1px solid #555; padding-top: 4px; margin-top: 56px; text-align: center; }
+    @media print { .no-print { display: none !important; } .sheet { padding: 0; } }
+</style>
+{% endblock %}
+
+{% block body %}
+{% set w = order %}
+{% set c = challan %}
+<div class="no-print text-center py-3 bg-light border-bottom">
+    <button onclick="window.print()" class="btn btn-primary px-4">Print</button>
+    <button onclick="window.close()" class="btn btn-outline-secondary px-4 ms-2">Close</button>
+</div>
+<div class="sheet">
+    <div class="d-flex justify-content-between align-items-start mb-3">
+        <div>
+            <div class="fw-bold fs-5">{{ settings.company_name ?? '' }}</div>
+            <div class="text-muted">{{ settings.company_address ?? '' }}</div>
+        </div>
+        <div class="text-end">
+            <h1 class="mb-1">{{ c.direction == 'issue' ? 'DELIVERY CHALLAN / GATE PASS' : 'SUBCONTRACT RECEIPT NOTE' }}</h1>
+            <div>{{ c.direction == 'issue' ? 'Challan' : 'Their challan' }}: <strong>{{ c.challan_no ?: '-' }}</strong></div>
+            <div>Date: {{ c.challan_date|date('d-M-Y') }}</div>
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <div class="col-6">
+            <div class="text-muted">{{ c.direction == 'issue' ? 'To' : 'From' }}</div>
+            <div class="fw-bold">{{ w.vendor_name }}</div>
+            <div>{{ w.vendor_address }}</div>
+            <div>{{ w.vendor_contact }}{{ w.vendor_phone ? ' · ' ~ w.vendor_phone }}</div>
+        </div>
+        <div class="col-6">
+            <table class="table table-sm table-bordered mb-0">
+                <tr><th style="width:40%">Work order</th><td>{{ w.wo_no }} ({{ process_label }})</td></tr>
+                <tr><th>Order / style</th><td>{{ w.po_number }} · {{ w.style_code }}</td></tr>
+                <tr><th>Buyer</th><td>{{ w.buyer_name }}</td></tr>
+                {% if w.process_details %}<tr><th>Process</th><td>{{ w.process_details }}</td></tr>{% endif %}
+                {% if c.vehicle_no or c.carrier %}<tr><th>Vehicle / carrier</th><td>{{ c.vehicle_no }}{{ c.carrier ? ' · ' ~ c.carrier }}</td></tr>{% endif %}
+                {% if c.direction == 'issue' and w.return_by %}<tr><th>Return by</th><td>{{ w.return_by|date('d-M-Y') }}</td></tr>{% endif %}
+            </table>
+        </div>
+    </div>
+
+    <table class="table table-bordered">
+        <thead><tr><th>#</th><th>Colour</th><th>Size</th>
+            {% if c.direction == 'issue' %}<th class="text-end">Pieces sent</th>{% else %}<th class="text-end">Good</th><th class="text-end">Rejected</th><th class="text-end">Total</th>{% endif %}
+        </tr></thead>
+        <tbody>
+        {% for l in c.lines %}
+            <tr><td>{{ loop.index }}</td><td>{{ l.color ?: 'All' }}</td><td>{{ l.size ?: 'All' }}</td>
+                {% if c.direction == 'issue' %}<td class="text-end">{{ l.qty|number_format }}</td>
+                {% else %}<td class="text-end">{{ l.qty|number_format }}</td><td class="text-end">{{ l.reject_qty|number_format }}</td><td class="text-end">{{ (l.qty + l.reject_qty)|number_format }}</td>{% endif %}
+            </tr>
+        {% endfor %}
+        </tbody>
+        <tfoot class="fw-bold"><tr><td colspan="3" class="text-end">Total</td>
+            {% if c.direction == 'issue' %}<td class="text-end">{{ c.qty|number_format }}</td>
+            {% else %}<td class="text-end">{{ c.qty|number_format }}</td><td class="text-end">{{ c.reject_qty|number_format }}</td><td class="text-end">{{ (c.qty + c.reject_qty)|number_format }}</td>{% endif %}
+        </tr></tfoot>
+    </table>
+    {% if c.remarks %}<div class="mb-3"><span class="text-muted">Remarks:</span> {{ c.remarks }}</div>{% endif %}
+    {% if c.direction == 'issue' %}<div class="small text-muted">Returnable: the pieces remain the property of {{ settings.company_name ?? 'the company' }} and are to be returned after {{ process_label|lower }}.</div>{% endif %}
+
+    <div class="row">
+        <div class="col"><div class="sign">Prepared by<br>{{ c.created_by_name }}</div></div>
+        <div class="col"><div class="sign">Store / Security</div></div>
+        <div class="col"><div class="sign">Authorised</div></div>
+        <div class="col"><div class="sign">{{ c.direction == 'issue' ? 'Received by (subcontractor)' : 'Delivered by' }}</div></div>
+    </div>
+</div>
+{% endblock %}

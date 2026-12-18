@@ -1,0 +1,106 @@
+/* Styles for app/Views/vehicles/create.twig */
+
+/* Custom Dark Theme for this page */
+.vehicle-page-dark {
+    background-color: #0f172a; /* Slate 900 */
+    color: #e2e8f0; /* Slate 200 */
+    padding: 2rem;
+    border-radius: 8px;
+}
+.vehicle-card {
+    background-color: #1e293b; /* Slate 800 */
+    border: none;
+    border-radius: 12px;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -1px rgba(0, 0, 0, 0.3);
+}
+.vehicle-card-header {
+    background-color: transparent;
+    border-bottom: 1px solid #334155; /* Slate 700 */
+    padding: 1.5rem;
+}
+.vehicle-card-title {
+    color: #f8fafc; /* Slate 50 */
+    font-weight: 600;
+    margin: 0;
+}
+.form-label {
+    color: #cbd5e1; /* Slate 300 */
+    font-weight: 500;
+    margin-bottom: 0.5rem;
+}
+.form-control, .form-select {
+    background-color: #334155; /* Slate 700 */
+    border: 1px solid #475569; /* Slate 600 */
+    color: #f8fafc;
+    border-radius: 6px;
+    padding: 0.75rem 1rem;
+}
+.form-control:focus, .form-select:focus {
+    background-color: #334155;
+    border-color: #6366f1; /* Indigo 500 */
+    color: #f8fafc;
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+}
+.seat-preview-container {
+    border: 2px dashed #475569;
+    border-radius: 12px;
+    min-height: 400px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #0f172a;
+    position: relative;
+    overflow: hidden;
+}
+.seat-grid {
+    display: grid;
+    gap: 10px;
+    padding: 20px;
+    width: 100%;
+    justify-content: center;
+}
+.seat-item {
+    width: 40px;
+    height: 40px;
+    background-color: #10b981; /* Emerald 500 */
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-weight: bold;
+    font-size: 14px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.seat-item:hover {
+    transform: scale(1.1);
+}
+.seat-item.driver {
+    background-color: #6366f1; /* Indigo 500 */
+}
+.placeholder-text {
+    color: #64748b;
+    font-style: italic;
+}
+.btn-save {
+    background-color: #6366f1;
+    border: none;
+    padding: 0.75rem 2rem;
+    font-weight: 600;
+}
+.btn-save:hover {
+    background-color: #4f46e5;
+}
+.btn-cancel {
+    background-color: #475569;
+    border: none;
+    color: white;
+    padding: 0.75rem 2rem;
+    font-weight: 600;
+    margin-right: 1rem;
+}
+.btn-cancel:hover {
+    background-color: #334155;
+}

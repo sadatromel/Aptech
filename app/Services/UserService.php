@@ -231,10 +231,8 @@ class UserService
 
     public function deleteUser(int $userId): bool
     {
-        // Delete related records first
-        $this->db->delete('user_activity_logs', ['user_id' => $userId]);
-        
-        // Then delete the user
+        // The user's activity log is kept: its foreign key sets user_id to NULL
+        // (ON DELETE SET NULL), so the audit trail survives the account.
         return (bool) $this->db->delete('users', ['user_id' => $userId]);
     }
 

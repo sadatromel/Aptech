@@ -12,48 +12,6 @@ use Exception;
 class TransportController extends BaseController
 {
     // -------------------------------------------------------------------------
-    // VEHICLES
-    // -------------------------------------------------------------------------
-    public function vehicles(): void
-    {
-        $this->requireAuth();
-        
-        $vehicles = $this->db->select('vehicles', '*', ['ORDER' => 'registration_number']);
-        
-        $this->view('transport/vehicles/index', [
-            'vehicles' => $vehicles
-        ]);
-    }
-    
-    public function createVehicle(): void
-    {
-        $this->requireAuth();
-        $this->view('transport/vehicles/create');
-    }
-
-    public function storeVehicle(): void
-    {
-        $this->verifyCsrf();
-        $this->requireAuth();
-        $data = $this->request->all();
-        
-        try {
-            $vehicleModel = new Vehicle();
-            $vehicleModel->create([
-                'registration_number' => $data['vehicle_number'], // Form field might still be vehicle_number
-                'vehicle_type' => $data['type'],
-                'total_seats' => $data['capacity'],
-                'assigned_driver' => $data['driver_name'] ?? '',
-                'status' => 'active',
-                'created_at' => date('Y-m-d H:i:s')
-            ]);
-            $this->redirect('/transport/vehicles');
-        } catch (Exception $e) {
-            $this->redirect('/transport/vehicles/create');
-        }
-    }
-
-    // -------------------------------------------------------------------------
     // ROUTES
     // -------------------------------------------------------------------------
     public function routes(): void
@@ -90,7 +48,7 @@ class TransportController extends BaseController
         $duration = trim($_POST['duration'] ?? '');
 
         if (empty($routeName) || empty($startLocation) || empty($endLocation)) {
-            // Flash error message if we had a session implementation for it
+            $_SESSION['error_message'] = 'Route name, start and end location are required.';
             $this->redirect('?page=vehicle_routes');
             return;
         }
@@ -105,11 +63,13 @@ class TransportController extends BaseController
                 'distance' => $distance,
                 'duration' => $duration,
                 'status' => 'active',
-                'created_by' => $_SESSION['user_id'] ?? 0,
+                'created_by' => $_SESSION['user_id'] ?? null,
                 'created_at' => date('Y-m-d H:i:s')
             ]);
-        } catch (Exception $e) {
-            // Log error
+            $_SESSION['success_message'] = "Route {$routeName} added.";
+        } catch (\Throwable $e) {
+            error_log('[routes] create failed: ' . $e->getMessage());
+            $_SESSION['error_message'] = 'The route could not be saved.';
         }
 
         $this->redirect('?page=vehicle_routes');
@@ -119,13 +79,8 @@ class TransportController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $id = intval($_GET['id'] ?? 0);
-        
-        if (!$id) {
-            $this->redirect('?page=vehicle_routes');
-            return;
-        }
 
+        $id = intval($_GET['id'] ?? 0);
         $vehicleId = intval($_POST['vehicle_id'] ?? 0);
         $routeName = trim($_POST['route_name'] ?? '');
         $startLocation = trim($_POST['start_location'] ?? '');
@@ -133,6 +88,17 @@ class TransportController extends BaseController
         $distance = floatval($_POST['distance'] ?? 0);
         $duration = trim($_POST['duration'] ?? '');
         $status = $_POST['status'] ?? 'active';
+
+        if (!$id || empty($routeName) || empty($startLocation) || empty($endLocation)) {
+            $_SESSION['error_message'] = 'Route name, start and end location are required.';
+            $this->redirect('?page=vehicle_routes');
+            return;
+        }
+        if (!in_array($status, ['active', 'inactive'], true)) {
+            $_SESSION['error_message'] = 'Status must be Active or Inactive.';
+            $this->redirect('?page=vehicle_routes');
+            return;
+        }
 
         try {
             $routeModel = new Route();
@@ -146,8 +112,10 @@ class TransportController extends BaseController
                 'status' => $status,
                 'updated_at' => date('Y-m-d H:i:s')
             ]);
-        } catch (Exception $e) {
-            // Log error
+            $_SESSION['success_message'] = "Route {$routeName} updated.";
+        } catch (\Throwable $e) {
+            error_log('[routes] update failed: ' . $e->getMessage());
+            $_SESSION['error_message'] = 'The route could not be saved.';
         }
 
         $this->redirect('?page=vehicle_routes');
@@ -160,8 +128,14 @@ class TransportController extends BaseController
         $id = intval($_POST['id'] ?? 0);
 
         if ($id) {
-            $routeModel = new Route();
-            $routeModel->delete($id);
+            // Deleting a route deletes its seat allotments with it (ON DELETE CASCADE)
+            $seats = (int) $this->db->query("SELECT COUNT(*) FROM seat_allotments WHERE route_id = ? AND status = 'active'", [$id])->fetchColumn();
+            if ($seats > 0) {
+                $_SESSION['error_message'] = "Cannot delete this route: {$seats} employee seat(s) are allotted on it. Remove the allotments or set the route Inactive.";
+            } else {
+                (new Route())->delete($id);
+                $_SESSION['success_message'] = 'Route deleted.';
+            }
         }
 
         $this->redirect('?page=vehicle_routes');
@@ -194,7 +168,7 @@ class TransportController extends BaseController
         ], ['ORDER' => ['seat_allotments.created_at' => 'DESC']]);
 
         // Fetch Data for Modals
-        $activeVehicles = $this->db->select('vehicles', '*', ['status' => 'active', 'ORDER' => 'vehicle_number']);
+        $activeVehicles = $this->db->select('vehicles', '*', ['status' => 1, 'ORDER' => 'vehicle_number']);
         $activeRoutes = $this->db->select('routes', '*', ['status' => 'active', 'ORDER' => 'route_name']);
         
         $this->view('transport/seat_allotment/index', [
@@ -232,7 +206,7 @@ class TransportController extends BaseController
     {
         $this->requireAuth();
         
-        $activeVehicles = $this->db->select('vehicles', '*', ['status' => 'active', 'ORDER' => 'vehicle_number']);
+        $activeVehicles = $this->db->select('vehicles', '*', ['status' => 1, 'ORDER' => 'vehicle_number']);
         $activeRoutes = $this->db->select('routes', '*', ['status' => 'active', 'ORDER' => 'route_name']);
 
         $this->view('transport/seat_allotment/create', [
@@ -250,29 +224,43 @@ class TransportController extends BaseController
         $vehicleId = intval($_POST['vehicle_id'] ?? 0);
         $routeId = intval($_POST['route_id'] ?? 0);
         $seatNumber = trim($_POST['seat_number'] ?? '');
-        $validFrom = $_POST['valid_from'] ?? date('Y-m-d');
+        $validFrom = !empty($_POST['valid_from']) ? $_POST['valid_from'] : date('Y-m-d');
         $validTo = !empty($_POST['valid_to']) ? $_POST['valid_to'] : null;
 
-        if (empty($employeeId) || empty($vehicleId) || empty($routeId) || empty($seatNumber)) {
-            // Should handle error flashing
-            $this->redirect('?page=employee_seat_allotment');
+        if (empty($employeeId) || empty($vehicleId) || empty($routeId) || $seatNumber === '') {
+            $_SESSION['error_message'] = 'Choose an employee, vehicle, route and seat number.';
+            $this->redirect('?page=employee_seat_allotment&action=create');
+            return;
+        }
+        if ($validTo !== null && $validTo < $validFrom) {
+            $_SESSION['error_message'] = 'Valid To cannot be before Valid From.';
+            $this->redirect('?page=employee_seat_allotment&action=create');
+            return;
+        }
+
+        // Active allotments whose dates overlap [validFrom, validTo] (open end = no end date)
+        $overlap = "status = 'active' AND valid_from <= COALESCE(?, '9999-12-31') AND COALESCE(valid_to, '9999-12-31') >= ?";
+        $seatTaken = $this->db->query(
+            "SELECT COUNT(*) FROM seat_allotments WHERE vehicle_id = ? AND seat_number = ? AND {$overlap}",
+            [$vehicleId, $seatNumber, $validTo, $validFrom]
+        )->fetchColumn();
+        if ($seatTaken) {
+            $_SESSION['error_message'] = "Seat {$seatNumber} on this vehicle is already allotted for those dates.";
+            $this->redirect('?page=employee_seat_allotment&action=create');
+            return;
+        }
+        $hasSeat = $this->db->query(
+            "SELECT COUNT(*) FROM seat_allotments WHERE employee_id = ? AND {$overlap}",
+            [$employeeId, $validTo, $validFrom]
+        )->fetchColumn();
+        if ($hasSeat) {
+            $_SESSION['error_message'] = 'This employee already has a seat for those dates.';
+            $this->redirect('?page=employee_seat_allotment&action=create');
             return;
         }
 
         try {
-            $allotmentModel = new \App\Models\SeatAllotment();
-            
-            // Check if seat is already occupied for this period
-            // This is a naive check; overlapping date logic is more complex
-            $exists = $allotmentModel->where('vehicle_id', '=', (string)$vehicleId)
-                                     ->where('seat_number', '=', $seatNumber)
-                                     ->where('status', '=', 'active')
-                                     ->get();
-            
-            // For now, allow overwrite or simple check. 
-            // Ideally we check if valid_from/to overlaps.
-            
-            $allotmentModel->create([
+            (new \App\Models\SeatAllotment())->create([
                 'employee_id' => $employeeId,
                 'vehicle_id' => $vehicleId,
                 'route_id' => $routeId,
@@ -280,12 +268,13 @@ class TransportController extends BaseController
                 'valid_from' => $validFrom,
                 'valid_to' => $validTo,
                 'status' => 'active',
-                'created_by' => $_SESSION['user_id'] ?? 0,
+                'created_by' => $_SESSION['user_id'] ?? null,
                 'created_at' => date('Y-m-d H:i:s')
             ]);
-            
-        } catch (Exception $e) {
-            // Log error
+            $_SESSION['success_message'] = "Seat {$seatNumber} allotted.";
+        } catch (\Throwable $e) {
+            error_log('[seat allotment] create failed: ' . $e->getMessage());
+            $_SESSION['error_message'] = 'The seat allotment could not be saved.';
         }
 
         $this->redirect('?page=employee_seat_allotment');
@@ -297,9 +286,8 @@ class TransportController extends BaseController
         $this->requireAuth();
         $id = intval($_POST['id'] ?? 0);
 
-        if ($id) {
-            $allotmentModel = new \App\Models\SeatAllotment();
-            $allotmentModel->delete($id);
+        if ($id && (new \App\Models\SeatAllotment())->delete($id)) {
+            $_SESSION['success_message'] = 'Seat allotment removed.';
         }
 
         $this->redirect('?page=employee_seat_allotment');
@@ -311,16 +299,10 @@ class TransportController extends BaseController
         $this->view('transport/vehicle_requisition');
     }
 
-    public function maintenance(): void
-    {
-        $this->requireAuth();
-        $this->view('transport/maintenance');
-    }
-
     public function partsInventory(): void
     {
         $this->requireAuth();
         // Point to the existing index.twig in the subdirectory
-        $this->view('transport/parts-inventory/index');
+        $this->view('transport/parts_inventory/index');
     }
 }

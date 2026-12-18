@@ -13,6 +13,7 @@ class InvoiceController extends BaseController
 {
     public function index(): void
     {
+        $this->requirePermission('view_invoices');
         $this->requireAuth();
 
         $status = $this->request->get('status', '');
@@ -77,8 +78,8 @@ class InvoiceController extends BaseController
 
     public function create(): void
     {
+        $this->requirePermission('create_invoices');
         $this->requireAuth();
-        $this->requireAnyRole(['admin', 'commercial_manager', 'manager']);
 
         $customers = $this->db->select('customers', '*', ['status' => 'active', 'ORDER' => 'customer_name']);
         $orders = $this->db->select('production_orders', [
@@ -104,9 +105,9 @@ class InvoiceController extends BaseController
 
     public function store(): void
     {
+        $this->requirePermission('create_invoices');
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireAnyRole(['admin', 'commercial_manager', 'manager']);
 
         $data = $this->request->all();
         
@@ -137,25 +138,26 @@ class InvoiceController extends BaseController
             }
 
             // Add tax if applicable
-            $taxAmount = $data['tax_rate'] ? ($totalAmount * $data['tax_rate'] / 100) : 0;
-            $grandTotal = $totalAmount + $taxAmount - ($data['discount'] ?? 0);
+            $taxRate = (float) ($data['tax_rate'] ?? 0);
+            $taxAmount = $taxRate ? ($totalAmount * $taxRate / 100) : 0;
+            $discount = (float) ($data['discount'] ?? 0);
+            $grandTotal = $totalAmount + $taxAmount - $discount;
 
             // Insert invoice
             $invoiceId = $this->db->insert('commercial_invoices', [
                 'invoice_number' => $invoiceNumber,
                 'customer_id' => $data['customer_id'],
-                'order_id' => $data['order_id'] ?? null,
+                'order_id' => !empty($data['order_id']) ? (int) $data['order_id'] : null,
                 'invoice_date' => $data['invoice_date'],
                 'due_date' => $data['due_date'],
                 'total_amount' => $grandTotal,
                 'paid_amount' => 0,
                 'balance' => $grandTotal,
-                'tax_rate' => $data['tax_rate'] ?? 0,
+                'tax_rate' => $taxRate,
                 'tax_amount' => $taxAmount,
-                'discount' => $data['discount'] ?? 0,
+                'discount' => $discount,
                 'status' => 'pending',
                 'notes' => $data['notes'] ?? '',
-                'created_by' => $this->auth->user()['id'],
                 'created_at' => date('Y-m-d H:i:s')
             ]);
 
@@ -180,20 +182,12 @@ class InvoiceController extends BaseController
                 ], ['po_id' => $data['order_id']]);
             }
 
-            // Create accounts receivable entry
-            $this->db->insert('accounts_receivable', [
-                'buyer_id' => $data['customer_id'],
-                'invoice_number' => $invoiceNumber,
-                'invoice_date' => $data['invoice_date'],
-                'due_date' => $data['due_date'],
-                'amount' => $grandTotal,
-                'total_amount' => $grandTotal,
-                'due_amount' => $grandTotal,
-                'status' => 'pending',
-                'description' => "Invoice #$invoiceNumber",
-                'created_by' => $this->auth->user()['id'] ?? 0,
-                'created_at' => date('Y-m-d H:i:s')
-            ]);
+            // The receivable, posted to the ledger (Dr receivables, Cr export
+            // sales); it names the customer (receivables' buyer_id is a buyer)
+            \Core\Container::get(\App\Services\Finance\SubledgerService::class)->recordCustomerInvoice(
+                (int) $data['customer_id'], $invoiceNumber, (string) $data['invoice_date'], (string) ($data['due_date'] ?? ''),
+                (float) $grandTotal, "Invoice #{$invoiceNumber}", (int) ($this->auth->user()['user_id'] ?? 0)
+            );
 
             $this->db->commit();
 
@@ -214,6 +208,7 @@ class InvoiceController extends BaseController
 
     public function show(int $id): void
     {
+        $this->requirePermission('view_invoices');
         $this->requireAuth();
 
         $invoice = $this->db->get('commercial_invoices ci', [
@@ -254,9 +249,9 @@ class InvoiceController extends BaseController
 
     public function receivePayment(int $id): void
     {
+        $this->requirePermission('edit_invoices');
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireAnyRole(['admin', 'commercial_manager', 'manager']);
 
         $data = $this->request->all();
         
@@ -295,7 +290,7 @@ class InvoiceController extends BaseController
                 'payment_method' => $data['payment_method'],
                 'reference_number' => $data['reference_number'] ?? '',
                 'notes' => $data['notes'] ?? '',
-                'created_by' => $this->auth->user()['id'],
+                'created_by' => $this->auth->user()['user_id'],
                 'created_at' => date('Y-m-d H:i:s')
             ]);
 
@@ -311,18 +306,18 @@ class InvoiceController extends BaseController
                 'updated_at' => date('Y-m-d H:i:s')
             ], ['id' => $id]);
 
-            // Update accounts receivable
+            // The receivable: a Receipt voucher (Dr cash/bank by payment
+            // method, Cr receivables) and the amount received
             $ar = $this->db->get('accounts_receivable', '*', [
                 'invoice_number' => $invoice['invoice_number']
             ]);
-
             if ($ar) {
-                $this->db->update('accounts_receivable', [
-                    'paid_amount' => $newPaidAmount,
-                    'due_amount' => $newBalance,
-                    'status' => $newStatus,
-                    'updated_at' => date('Y-m-d H:i:s')
-                ], ['receivable_id' => $ar['receivable_id']]);
+                $subledger = \Core\Container::get(\App\Services\Finance\SubledgerService::class);
+                $subledger->receive(
+                    (int) $ar['receivable_id'], $paymentAmount, (string) $data['payment_date'],
+                    $subledger->accountForMethod((string) $data['payment_method']),
+                    (string) ($data['reference_number'] ?? ''), (int) ($this->auth->user()['user_id'] ?? 0)
+                );
             }
 
             $this->db->commit();
@@ -355,6 +350,7 @@ class InvoiceController extends BaseController
 
     public function printInvoice(int $id): void
     {
+        $this->requirePermission('view_invoices');
         $this->requireAuth();
 
         $invoice = $this->db->get('commercial_invoices ci', [

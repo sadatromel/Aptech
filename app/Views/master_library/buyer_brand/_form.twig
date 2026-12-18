@@ -1,0 +1,16 @@
+{% extends 'layouts/form_page.twig' %}
+{% import 'components/form.twig' as form %}
+
+{% set brand = brand|default({}) %}
+{% set entity = 'Buyer Brand' %}
+{% set list_page = {label: 'Buyer Brands', url: BASE_URL ~ '/master_library/buyer_brands'} %}
+{% set form_action = mode == 'edit' ? list_page.url ~ '/update/' ~ brand.brand_id : list_page.url ~ '/store' %}
+
+{% block fields %}
+<div class="row g-3 mb-3">
+    {{ form.select('buyer_id', 'Buyer', buyers|map(b => {value: b.buyer_id, label: b.buyer_name}), brand.buyer_id, {required: true, placeholder: 'Select Buyer'}) }}
+    {{ form.input('brand_name', 'Brand Name', brand.brand_name, {required: true}) }}
+    {{ form.textarea('description', 'Description', brand.description) }}
+    {{ form.status(brand.status) }}
+</div>
+{% endblock %}

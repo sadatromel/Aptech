@@ -65,6 +65,7 @@ class EmployeeDepartmentController extends BaseController
         $name = trim($data['department_name'] ?? '');
 
         if (empty($code) || empty($name)) {
+            $_SESSION['error_message'] = 'Department code and name are required. Nothing was saved.';
             $this->redirect('master_library/employee_departments/create');
             return;
         }
@@ -72,6 +73,7 @@ class EmployeeDepartmentController extends BaseController
         // Check duplicate department code
         $existing = $this->departmentModel->findByCode($code);
         if ($existing) {
+            $_SESSION['error_message'] = 'A department with this code already exists. Nothing was saved.';
             $this->redirect('master_library/employee_departments/create');
             return;
         }
@@ -92,6 +94,7 @@ class EmployeeDepartmentController extends BaseController
         }
         $this->departmentModel->saveFactories($newId, $factoryIds);
 
+        $_SESSION['success_message'] = 'Department added.';
         $this->redirect('master_library/employee_departments');
     }
 
@@ -104,6 +107,7 @@ class EmployeeDepartmentController extends BaseController
 
         $department = $this->departmentModel->find($id);
         if (!$department) {
+            $_SESSION['error_message'] = 'That department no longer exists.';
             $this->redirect('master_library/employee_departments');
             return;
         }
@@ -129,6 +133,7 @@ class EmployeeDepartmentController extends BaseController
 
         $department = $this->departmentModel->find($id);
         if (!$department) {
+            $_SESSION['error_message'] = 'That department no longer exists.';
             $this->redirect('master_library/employee_departments');
             return;
         }
@@ -138,6 +143,7 @@ class EmployeeDepartmentController extends BaseController
         $name = trim($data['department_name'] ?? '');
 
         if (empty($code) || empty($name)) {
+            $_SESSION['error_message'] = 'Department code and name are required. Nothing was saved.';
             $this->redirect("master_library/employee_departments/{$id}/edit");
             return;
         }
@@ -145,6 +151,7 @@ class EmployeeDepartmentController extends BaseController
         // Check duplicate code excluding current record
         $existing = $this->departmentModel->findByCode($code);
         if ($existing && (int)$existing['department_id'] !== $id) {
+            $_SESSION['error_message'] = 'Another department already has this code. Nothing was saved.';
             $this->redirect("master_library/employee_departments/{$id}/edit");
             return;
         }
@@ -165,6 +172,7 @@ class EmployeeDepartmentController extends BaseController
         }
         $this->departmentModel->saveFactories($id, $factoryIds);
 
+        $_SESSION['success_message'] = 'Department updated.';
         $this->redirect('master_library/employee_departments');
     }
 
@@ -178,6 +186,7 @@ class EmployeeDepartmentController extends BaseController
 
         $department = $this->departmentModel->find($id);
         if (!$department) {
+            $_SESSION['error_message'] = 'That department no longer exists.';
             $this->redirect('master_library/employee_departments');
             return;
         }
@@ -186,6 +195,7 @@ class EmployeeDepartmentController extends BaseController
         $sectionModel = Container::get(\App\Models\MasterLibrary\Section::class);
         $sectionCount = $sectionModel->getSectionsCountForDepartment($id);
         if ($sectionCount > 0) {
+            $_SESSION['error_message'] = 'This department still has sections. Move or delete them first.';
             $this->redirect('master_library/employee_departments');
             return;
         }
@@ -193,11 +203,13 @@ class EmployeeDepartmentController extends BaseController
         // Check if employees are assigned
         $employeeCount = $this->departmentModel->getEmployeeCount($id);
         if ($employeeCount > 0) {
+            $_SESSION['error_message'] = 'This department still has employees. Move them to another department first.';
             $this->redirect('master_library/employee_departments');
             return;
         }
 
         $this->departmentModel->delete($id);
+        $_SESSION['success_message'] = 'Department deleted.';
         $this->redirect('master_library/employee_departments');
     }
 }

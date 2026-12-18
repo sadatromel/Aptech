@@ -39,45 +39,49 @@ class HRDashboardController extends BaseController
         // 3. Gender metrics
         $maleCount = (int) $this->db->query("SELECT COUNT(*) FROM employees WHERE gender = 'Male'")->fetchColumn();
         $femaleCount = (int) $this->db->query("SELECT COUNT(*) FROM employees WHERE gender = 'Female'")->fetchColumn();
-        if ($maleCount === 0 && $femaleCount === 0 && $totalEmployees > 0) {
-            // Fallback for demo data
-            $maleCount = (int)($totalEmployees * 0.4);
-            $femaleCount = $totalEmployees - $maleCount;
-        }
 
-        // 4. Attendance summary for today
+        // 4. Attendance today (Late counts as present)
         $today = date('Y-m-d');
-        $presentToday = (int) $this->db->query("SELECT COUNT(*) FROM attendance WHERE date = '{$today}' AND status = 'Present'")->fetchColumn();
-        $absentToday = (int) $this->db->query("SELECT COUNT(*) FROM attendance WHERE date = '{$today}' AND status = 'Absent'")->fetchColumn();
-        $lateToday = (int) $this->db->query("SELECT COUNT(*) FROM attendance WHERE date = '{$today}' AND status = 'Late'")->fetchColumn();
-        
-        if ($presentToday === 0 && $totalEmployees > 0) {
-            // Simulated attendance dashboard for empty/fresh DB
-            $presentToday = (int)($activeEmployees * 0.9);
-            $lateToday = (int)($activeEmployees * 0.05);
-            $absentToday = $activeEmployees - $presentToday - $lateToday;
-        }
+        $att = $this->db->query("SELECT status, COUNT(*) FROM attendance WHERE date = ? GROUP BY status", [$today])->fetchAll(\PDO::FETCH_KEY_PAIR);
+        $lateToday = (int) ($att['Late'] ?? 0);
+        $presentToday = (int) ($att['Present'] ?? 0) + $lateToday;
+        $absentToday = (int) ($att['Absent'] ?? 0);
 
-        // 5. Group of Companies stats (multi-company)
-        $companyStats = [
-            ['company_name' => 'Aptech Garments Ltd.', 'employees' => (int)($activeEmployees * 0.6), 'attendance' => '94%'],
-            ['company_name' => 'Aptech Woven Apparels Ltd.', 'employees' => (int)($activeEmployees * 0.3), 'attendance' => '96%'],
-            ['company_name' => 'Aptech Textiles & Washing Ltd.', 'employees' => (int)($activeEmployees * 0.1), 'attendance' => '92%']
-        ];
+        // 5. Employees and today's attendance per factory (the department's factory is not
+        // recorded, so per employee cost center's company is unknown: grouped by department)
+        $companyStats = $this->db->query("
+            SELECT COALESCE(d.department_name, 'No department') AS company_name,
+                   COUNT(e.employee_id) AS employees,
+                   CONCAT(ROUND(100 * SUM(a.status IN ('Present', 'Late')) / NULLIF(COUNT(e.employee_id), 0)), '%') AS attendance
+            FROM employees e
+            LEFT JOIN departments d ON d.department_id = e.department_id
+            LEFT JOIN attendance a ON a.employee_id = e.employee_id AND a.date = ?
+            WHERE e.status = 'active'
+            GROUP BY d.department_id, d.department_name
+            ORDER BY employees DESC
+            LIMIT 6
+        ", [$today])->fetchAll(\PDO::FETCH_ASSOC);
 
-        // 6. Upcoming birthdays & new joiners
-        $upcomingBirthdays = [
-            ['name' => 'Sumon Rahman', 'dept' => 'Sewing Section A', 'date' => date('d M', strtotime('+1 day'))],
-            ['name' => 'Fatema Khatun', 'dept' => 'Quality Control', 'date' => date('d M', strtotime('+3 days'))],
-            ['name' => 'Anisul Islam', 'dept' => 'Merchandising', 'date' => date('d M', strtotime('+5 days'))]
-        ];
+        // 6. Birthdays in the next 14 days and the latest joiners
+        $upcomingBirthdays = $this->db->query("
+            SELECT CONCAT_WS(' ', e.first_name, e.last_name) AS name, COALESCE(d.department_name, '-') AS dept,
+                   DATE_FORMAT(e.date_of_birth, '%d %b') AS date,
+                   MOD(DAYOFYEAR(e.date_of_birth) - DAYOFYEAR(CURDATE()) + 366, 366) AS days_away
+            FROM employees e LEFT JOIN departments d ON d.department_id = e.department_id
+            WHERE e.status = 'active' AND e.date_of_birth IS NOT NULL
+            HAVING days_away <= 14
+            ORDER BY days_away
+            LIMIT 5
+        ")->fetchAll(\PDO::FETCH_ASSOC);
 
-        $newJoiners = [
-            ['name' => 'Tarif Ahmed', 'designation' => 'Sewing Operator', 'join_date' => date('d-M-Y', strtotime('-2 days'))],
-            ['name' => 'Jannatul Ferdous', 'designation' => 'Helper', 'join_date' => date('d-M-Y', strtotime('-4 days'))],
-            ['name' => 'Abdur Rahim', 'designation' => 'Line Supervisor', 'join_date' => date('d-M-Y', strtotime('-5 days'))]
-        ];
-
+        $newJoiners = $this->db->query("
+            SELECT CONCAT_WS(' ', e.first_name, e.last_name) AS name, COALESCE(p.position_name, '-') AS designation,
+                   DATE_FORMAT(e.hire_date, '%d-%b-%Y') AS join_date
+            FROM employees e LEFT JOIN positions p ON p.position_id = e.position_id
+            WHERE e.hire_date IS NOT NULL
+            ORDER BY e.hire_date DESC, e.employee_id DESC
+            LIMIT 5
+        ")->fetchAll(\PDO::FETCH_ASSOC);
         $this->view('hr/dashboard', [
             'totalEmployees' => $totalEmployees,
             'activeEmployees' => $activeEmployees,
@@ -103,35 +107,17 @@ class HRDashboardController extends BaseController
         $sectionName = ucwords(str_replace('-', ' ', $section));
         $pageName = ucwords(str_replace('-', ' ', $page));
 
-        // Get headers and title from mock structure
+        // The register's columns and title (its sample rows are not used: a
+        // register starts empty and holds only what users enter)
         $mockStructure = $this->getMockData($section, $page);
-        
+
         // Fetch rows from database
         $dbRows = $this->db->select('hr_extended_records', '*', [
             'section' => $section,
             'page' => $page,
             'ORDER' => ['id' => 'ASC']
         ]);
-        
-        $rows = [];
-        if (empty($dbRows)) {
-            // Seed database table with default rows
-            foreach ($mockStructure['rows'] as $row) {
-                $this->db->insert('hr_extended_records', [
-                    'section' => $section,
-                    'page' => $page,
-                    'data' => json_encode($row),
-                    'created_at' => date('Y-m-d H:i:s')
-                ]);
-            }
-            // Re-fetch to get IDs
-            $dbRows = $this->db->select('hr_extended_records', '*', [
-                'section' => $section,
-                'page' => $page,
-                'ORDER' => ['id' => 'ASC']
-            ]);
-        }
-        
+
         // Compile the rows with their database ID so they can be deleted
         $compiledRows = [];
         foreach ($dbRows as $dbRow) {
@@ -161,6 +147,7 @@ class HRDashboardController extends BaseController
 
     public function storeRecord(string $section, string $page): void
     {
+        $this->verifyCsrf();
         $this->requireAuth();
         
         $data = $this->request->all();
@@ -193,6 +180,7 @@ class HRDashboardController extends BaseController
 
     public function deleteRecord(int $id): void
     {
+        $this->verifyCsrf();
         $this->requireAuth();
         
         $this->db->delete('hr_extended_records', ['id' => $id]);

@@ -31,6 +31,7 @@ class StoreRoomController extends BaseController
 
     public function index(): void
     {
+        $this->requirePermission('view_store_rooms');
         $this->view('master_library/store_room/index', [
             'rooms' => $this->roomModel->getAllWithDetails()
         ]);
@@ -38,6 +39,7 @@ class StoreRoomController extends BaseController
 
     public function create(): void
     {
+        $this->requirePermission('create_store_rooms');
         $this->view('master_library/store_room/create', [
             'factories' => $this->factoryModel->all()
         ]);
@@ -45,6 +47,7 @@ class StoreRoomController extends BaseController
 
     public function store(): void
     {
+        $this->requirePermission('create_store_rooms');
         $this->verifyCsrf();
         $data = $this->request->all();
         
@@ -66,7 +69,7 @@ class StoreRoomController extends BaseController
                 if ($e->getCode() === '23000') {
                     $_SESSION['error_message'] = 'A room with this code already exists on the selected floor.';
                 } else {
-                    $_SESSION['error_message'] = 'Failed to create room: ' . $e->getMessage();
+                    $_SESSION['error_message'] = 'Failed to create room: ' . $this->dbErrorMessage($e);
                 }
                 $this->redirect('master_library/store_rooms/create');
                 return;
@@ -81,6 +84,7 @@ class StoreRoomController extends BaseController
 
     public function edit(int $id): void
     {
+        $this->requirePermission('edit_store_rooms');
         $room = $this->roomModel->find($id);
         
         // Trace the hierarchy to get active pre-selections
@@ -108,6 +112,7 @@ class StoreRoomController extends BaseController
 
     public function update(int $id): void
     {
+        $this->requirePermission('edit_store_rooms');
         $this->verifyCsrf();
         $data = $this->request->all();
         
@@ -124,7 +129,7 @@ class StoreRoomController extends BaseController
             if ($e->getCode() === '23000') {
                 $_SESSION['error_message'] = 'A room with this code already exists on the selected floor.';
             } else {
-                $_SESSION['error_message'] = 'Failed to update room: ' . $e->getMessage();
+                $_SESSION['error_message'] = 'Failed to update room: ' . $this->dbErrorMessage($e);
             }
             $this->redirect("master_library/store_rooms/edit/{$id}");
             return;
@@ -134,7 +139,11 @@ class StoreRoomController extends BaseController
 
     public function destroy(int $id): void
     {
+        $this->requirePermission('delete_store_rooms');
         $this->verifyCsrf();
+        if ($this->refuseDeleteInUse(['store racks' => ['store_racks', 'room_id']], $id, 'master_library/store_rooms')) {
+            return;
+        }
         $this->roomModel->delete($id);
         $this->redirect('master_library/store_rooms');
     }

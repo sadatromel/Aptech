@@ -320,14 +320,16 @@ class RoleController extends BaseController
             return;
         }
 
+        $message = "Permissions saved for the {$role['role_name']} role.";
         if (!$this->request->isAjax()) {
+            $_SESSION['success_message'] = $message;
             $this->redirect('/admin/roles/' . $id . '/permissions');
             return;
         }
 
         $this->json([
             'success' => true,
-            'message' => "Permissions saved for the {$role['role_name']} role.",
+            'message' => $message,
         ]);
     }
 }

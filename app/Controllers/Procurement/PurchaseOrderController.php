@@ -11,15 +11,6 @@ use Core\Container;
 class PurchaseOrderController extends BaseController
 {
     private PurchaseOrderService $service;
-    private array $statusOptions = [
-        'draft',
-        'submitted',
-        'confirmed',
-        'partial_received',
-        'received',
-        'cancelled',
-        'closed'
-    ];
 
     public function __construct()
     {
@@ -63,17 +54,8 @@ class PurchaseOrderController extends BaseController
                 created_at         DATETIME DEFAULT CURRENT_TIMESTAMP
             )");
 
-            $this->db->query("CREATE TABLE IF NOT EXISTS procurement_returns (
-                id           INT AUTO_INCREMENT PRIMARY KEY,
-                return_no    VARCHAR(50) NOT NULL UNIQUE,
-                po_id        INT NOT NULL,
-                return_date  DATE,
-                qty_returned INT NOT NULL DEFAULT 0,
-                debit_amount DECIMAL(10,2) DEFAULT 0.00,
-                reason       TEXT,
-                status       VARCHAR(20) DEFAULT 'draft',
-                created_at   DATETIME DEFAULT CURRENT_TIMESTAMP
-            )");
+            // procurement_returns: database/migrate_purchase_returns.php
+
         } catch (\Exception $e) {
             // Schema fallback
         }
@@ -96,12 +78,8 @@ class PurchaseOrderController extends BaseController
                 $this->handleSelectVendor($data);
                 return;
             }
-            if ($action === 'create_return') {
-                $this->handleCreateReturn($data);
-                return;
-            }
-            if ($action === 'update_return_status') {
-                $this->handleUpdateReturnStatus($data);
+            if (in_array($action, ['create_return', 'approve_return', 'delete_return'], true)) {
+                $this->handleReturn($action, $data);
                 return;
             }
         }
@@ -130,12 +108,7 @@ class PurchaseOrderController extends BaseController
                 JOIN vendors v ON rv.vendor_id = v.vendor_id
                 JOIN procurement_rfqs r ON rv.rfq_id = r.id
             ")->fetchAll(\PDO::FETCH_ASSOC) ?: [];
-            $returns        = $this->db->query("
-                SELECT pr.*, po.po_number 
-                FROM procurement_returns pr
-                JOIN purchase_orders po ON pr.po_id = po.po_id
-                ORDER BY pr.id DESC
-            ")->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+            $returns        = $this->returns()->search();
             $purchaseRequests = $this->db->query("SELECT pr_id, item_name, quantity, status FROM purchase_requests WHERE status = 'approved'")->fetchAll(\PDO::FETCH_ASSOC) ?: [];
         } catch (\Exception $e) {
             // Fallback
@@ -150,7 +123,13 @@ class PurchaseOrderController extends BaseController
         $totalReturns = array_sum(array_column($returns, 'debit_amount'));
         $openPRs = count($purchaseRequests);
 
-        $this->view('procurement/purchase-orders/index', [
+        // Returns tab: the GRN chosen to return goods from
+        $returnGrnId = $tab === 'returns' ? (int) $this->request->get('grn_id', 0) : 0;
+        $returnGrn = $returnGrnId > 0
+            ? ($this->db->query('SELECT g.grn_id, g.grn_number, g.received_date, g.bill_id, v.vendor_name, po.po_number FROM grn g LEFT JOIN vendors v ON v.vendor_id = g.vendor_id LEFT JOIN purchase_orders po ON po.po_id = g.po_id WHERE g.grn_id = ?', [$returnGrnId])->fetch(\PDO::FETCH_ASSOC) ?: null)
+            : null;
+
+        $this->view('procurement/purchase_orders/index', [
             'activeTab'        => $tab,
             'purchase_orders'  => $purchaseOrders,
             'vendors'          => $vendors,
@@ -163,6 +142,11 @@ class PurchaseOrderController extends BaseController
             'totalReturns'     => $totalReturns,
             'openPRs'          => $openPRs,
             'filters'          => $filters,
+            'returnableGrns'   => $tab === 'returns' ? $this->returns()->returnableGrns() : [],
+            'returnGrn'        => $returnGrn,
+            'returnLines'      => $returnGrn ? $this->returns()->returnable((int) $returnGrn['grn_id']) : [],
+            'today'            => (string) $this->db->query('SELECT CURDATE()')->fetchColumn(),
+            'canReturn'        => ['create' => canCreate('procurement', 'purchase_orders'), 'approve' => canApprove('procurement', 'purchase_orders'), 'delete' => canDelete('procurement', 'purchase_orders')],
             'dropdowns'        => $this->service->getDropdownData(),
             'page'             => 'purchase_orders'
         ]);
@@ -209,16 +193,21 @@ class PurchaseOrderController extends BaseController
         try {
             $rfqId = (int)$data['rfq_id'];
             $vendorId = (int)$data['vendor_id'];
-
-            $this->db->update('procurement_rfq_vendors', [
+            $quote = [
                 'quoted_price'       => (float)$data['quoted_price'],
                 'delivery_lead_time' => $data['delivery_lead_time'] ?? '',
                 'payment_terms'      => $data['payment_terms'] ?? '',
                 'status'             => 'quoted'
-            ], [
-                'rfq_id'    => $rfqId,
-                'vendor_id' => $vendorId
-            ]);
+            ];
+            $where = ['rfq_id' => $rfqId, 'vendor_id' => $vendorId];
+
+            // The quote dialog offers every vendor when none were invited, so
+            // the vendor may have no row for this RFQ yet: add one.
+            if ($this->db->has('procurement_rfq_vendors', $where)) {
+                $this->db->update('procurement_rfq_vendors', $quote, $where);
+            } else {
+                $this->db->insert('procurement_rfq_vendors', $where + $quote);
+            }
 
             $_SESSION['success_message'] = "Vendor quote successfully updated!";
         } catch (\Exception $e) {
@@ -257,42 +246,42 @@ class PurchaseOrderController extends BaseController
         $this->redirect('purchase_orders?tab=rfq');
     }
 
-    private function handleCreateReturn(array $data): void
+    private function returns(): \App\Services\Procurement\PurchaseReturnService
     {
-        try {
-            $returnNo = 'RET-' . date('Ymd') . '-' . rand(100, 999);
-
-            $this->db->insert('procurement_returns', [
-                'return_no'    => $returnNo,
-                'po_id'        => (int)$data['po_id'],
-                'return_date'  => $data['return_date'] ?? date('Y-m-d'),
-                'qty_returned' => (int)($data['qty_returned'] ?? 0),
-                'debit_amount' => (float)($data['debit_amount'] ?? 0.00),
-                'reason'       => $data['reason'] ?? '',
-                'status'       => 'draft',
-                'created_at'   => date('Y-m-d H:i:s')
-            ]);
-
-            $_SESSION['success_message'] = "Purchase Return {$returnNo} created successfully in draft!";
-        } catch (\Exception $e) {
-            $_SESSION['error_message'] = "Failed to create return: " . $e->getMessage();
-        }
-        $this->redirect('purchase_orders?tab=returns');
+        return \Core\Container::get(\App\Services\Procurement\PurchaseReturnService::class);
     }
 
-    private function handleUpdateReturnStatus(array $data): void
+    /**
+     * Purchase returns (App\Services\Procurement\PurchaseReturnService): drafted
+     * against an accepted GRN; approving takes the goods out of stock and posts
+     * the debit note. Access: create_return = Create, approve_return = Approve,
+     * delete_return = Delete on Purchase Orders.
+     */
+    private function handleReturn(string $action, array $data): void
     {
+        $userId = (int) ($_SESSION['user_id'] ?? 0);
         try {
-            $returnId = (int)$data['return_id'];
-            $newStatus = $data['status'] ?? 'draft';
-
-            $this->db->update('procurement_returns', ['status' => $newStatus], [
-                'id' => $returnId
-            ]);
-
-            $_SESSION['success_message'] = "Debit note status updated to " . strtoupper($newStatus);
-        } catch (\Exception $e) {
-            $_SESSION['error_message'] = "Failed to update return: " . $e->getMessage();
+            if ($action === 'create_return') {
+                $id = $this->returns()->create($data, $userId);
+                $no = $this->db->query('SELECT return_no FROM procurement_returns WHERE id = ?', [$id])->fetchColumn();
+                $_SESSION['success_message'] = "Return {$no} saved as a draft. Approve it to send the goods back and post the debit note.";
+            } elseif ($action === 'approve_return') {
+                $id = (int) ($data['return_id'] ?? 0);
+                $this->returns()->approve($id, $userId);
+                $r = $this->returns()->find($id);
+                $_SESSION['success_message'] = "Return {$r['return_no']} approved: goods out of stock, "
+                    . ($r['settled_against'] === 'accrual'
+                        ? 'taken off the unbilled GRN (GRNI reversed).'
+                        : 'debit note of ' . number_format((float) $r['applied_to_bill'], 2) . ' on bill ' . ($r['bill_id'] ? $this->db->query('SELECT bill_no FROM grn_bills WHERE bill_id = ?', [$r['bill_id']])->fetchColumn() : '')
+                          . ((float) $r['advance_amount'] > 0 ? '; ' . number_format((float) $r['advance_amount'], 2) . ' refund due from the supplier.' : '.'));
+            } else {
+                $no = $this->returns()->delete((int) ($data['return_id'] ?? 0));
+                $_SESSION['success_message'] = "Draft return {$no} deleted.";
+            }
+        } catch (\App\Services\Procurement\PurchaseReturnException $e) {
+            $_SESSION['error_message'] = $e->getMessage() . ' Nothing was saved.';
+        } catch (\Throwable $e) {
+            $_SESSION['error_message'] = 'Nothing was saved: ' . $this->dbErrorMessage($e);
         }
         $this->redirect('purchase_orders?tab=returns');
     }
@@ -302,7 +291,6 @@ class PurchaseOrderController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('procurement_manager');
 
         $data = $this->request->json() ?: $this->request->all();
 
@@ -312,13 +300,14 @@ class PurchaseOrderController extends BaseController
             'required_date' => 'required|date',
         ], $data);
 
+        $errors += $this->statusError($data['status'] ?? 'draft');
         if (!empty($errors)) {
-            $this->json(['errors' => $errors], 422);
+            $this->json(['success' => false, 'message' => $this->firstError($errors), 'errors' => $errors], 422);
             return;
         }
 
         try {
-            $poId = $this->service->createPurchaseOrder($data, (int) $this->auth->user()['id']);
+            $poId = $this->service->createPurchaseOrder($data, (int) ($this->auth->user()['user_id'] ?? $_SESSION['user_id'] ?? 0));
             $this->json(['success' => true, 'po_id' => $poId, 'message' => 'Purchase order created successfully.']);
         } catch (\Throwable $e) {
             $this->json(['success' => false, 'message' => $e->getMessage()], 500);
@@ -329,7 +318,6 @@ class PurchaseOrderController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('procurement_manager');
 
         $data = $this->request->json() ?: $this->request->all();
 
@@ -339,8 +327,9 @@ class PurchaseOrderController extends BaseController
             'required_date' => 'required|date',
         ], $data);
 
+        $errors += $this->statusError($data['status'] ?? 'draft');
         if (!empty($errors)) {
-            $this->json(['errors' => $errors], 422);
+            $this->json(['success' => false, 'message' => $this->firstError($errors), 'errors' => $errors], 422);
             return;
         }
 
@@ -356,13 +345,12 @@ class PurchaseOrderController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('procurement_manager');
 
         $data = $this->request->json() ?: $this->request->all();
 
-        $errors = $this->validate(['status' => 'required'], $data);
+        $errors = $this->validate(['status' => 'required'], $data) ?: $this->statusError((string) $data['status']);
         if (!empty($errors)) {
-            $this->json(['errors' => $errors], 422);
+            $this->json(['success' => false, 'message' => $this->firstError($errors), 'errors' => $errors], 422);
             return;
         }
 
@@ -372,6 +360,23 @@ class PurchaseOrderController extends BaseController
         }
 
         $this->json(['success' => false, 'message' => 'Failed to update status.'], 500);
+    }
+
+    /** ['status' => message] when $status is not one the purchase_orders table accepts */
+    private function statusError(string $status): array
+    {
+        if ($status === '' || isset(PurchaseOrderService::STATUSES[$status])) {
+            return [];
+        }
+        // The values to send, with their labels
+        $valid = array_map(fn ($v, $l) => "{$v} ({$l})", array_keys(PurchaseOrderService::STATUSES), PurchaseOrderService::STATUSES);
+        return ['status' => 'Status must be one of: ' . implode(', ', $valid) . '.'];
+    }
+
+    private function firstError(array $errors): string
+    {
+        $first = reset($errors);
+        return is_array($first) ? (string) reset($first) : (string) $first;
     }
 
     public function show(int $poId): void
@@ -389,7 +394,6 @@ class PurchaseOrderController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        $this->requireRole('procurement_manager');
 
         try {
             $this->service->deletePurchaseOrder($poId);

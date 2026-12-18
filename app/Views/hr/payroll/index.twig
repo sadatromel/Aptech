@@ -21,15 +21,15 @@
         <div class="col-md-3">
             <div class="card border-0 shadow-sm rounded-3 p-3 bg-white border-start border-4 border-indigo" style="border-color: #4f46e5 !important;">
                 <div class="small text-muted font-weight-bold text-uppercase">Monthly Payroll Budget</div>
-                <div class="h3 font-weight-bold text-indigo my-1" style="color: #4f46e5;">৳ 4,230,000</div>
-                <div class="small text-muted"><i class="fas fa-money-bill-wave me-1"></i> Total Gross Overhead</div>
+                <div class="h3 font-weight-bold text-indigo my-1" style="color: #4f46e5;">৳ {{ payroll|reduce((t, p) => t + p.total_earned + p.overtime_amount, 0)|number_format }}</div>
+                <div class="small text-muted"><i class="fas fa-money-bill-wave me-1"></i> Earnings + overtime this month</div>
             </div>
         </div>
         <div class="col-md-3">
             <div class="card border-0 shadow-sm rounded-3 p-3 bg-white border-start border-4 border-success">
                 <div class="small text-muted font-weight-bold text-uppercase">Net Disbursed</div>
-                <div class="h3 font-weight-bold text-success my-1">৳ 3,850,000</div>
-                <div class="small text-success"><i class="fas fa-check-circle me-1"></i> Bank Accounts Transferred</div>
+                <div class="h3 font-weight-bold text-success my-1">৳ {{ payroll|filter(p => p.status == 'Paid')|reduce((t, p) => t + p.net_salary, 0)|number_format }}</div>
+                <div class="small text-success"><i class="fas fa-check-circle me-1"></i> Net pay of payslips marked paid</div>
             </div>
         </div>
         <div class="col-md-3">
@@ -42,7 +42,7 @@
         <div class="col-md-3">
             <div class="card border-0 shadow-sm rounded-3 p-3 bg-white border-start border-4 border-warning">
                 <div class="small text-muted font-weight-bold text-uppercase">Tax & PF Withheld</div>
-                <div class="h3 font-weight-bold text-warning my-1">৳ 380,000</div>
+                <div class="h3 font-weight-bold text-warning my-1">৳ {{ payroll|reduce((t, p) => t + p.tax_deduction + p.provident_fund, 0)|number_format }}</div>
                 <div class="small text-muted"><i class="fas fa-piggy-bank me-1"></i> Statutory Deductions</div>
             </div>
         </div>
@@ -70,6 +70,12 @@
             {% if request.success %}
                 <div class="alert alert-success alert-dismissible fade show m-3">
                     {{ request.success }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            {% endif %}
+            {% if request.error %}
+                <div class="alert alert-danger alert-dismissible fade show m-3">
+                    {{ request.error }}
                     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                 </div>
             {% endif %}
@@ -186,40 +192,5 @@
     </div>
 </div>
 
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-    document.querySelectorAll('.approve-btn').forEach(btn => {
-        btn.addEventListener('click', function() {
-            if(confirm('Approve this payroll record?')) {
-                apiCall('{{ BASE_URL }}/hr/payroll/' + this.dataset.id + '/approve');
-            }
-        });
-    });
-
-    document.querySelectorAll('.pay-btn').forEach(btn => {
-        btn.addEventListener('click', function() {
-            if(confirm('Mark this record as Paid?')) {
-                apiCall('{{ BASE_URL }}/hr/payroll/' + this.dataset.id + '/pay');
-            }
-        });
-    });
-    
-     document.querySelectorAll('.delete-btn').forEach(btn => {
-        btn.addEventListener('click', function() {
-            if(confirm('Delete this payroll record?')) {
-                apiCall('{{ BASE_URL }}/hr/payroll/' + this.dataset.id + '/destroy');
-            }
-        });
-    });
-
-    function apiCall(url) {
-        fetch(url, { method: 'POST' })
-            .then(res => res.json())
-            .then(data => {
-                if(data.success) location.reload();
-                else alert(data.message || 'Error');
-            });
-    }
-});
-</script>
+<script src="{{ asset('js/pages/hr/payroll/index.js') }}"></script>
 {% endblock %}

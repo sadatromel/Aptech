@@ -20,17 +20,20 @@ class GarmentSampleTypeController extends BaseController
 
     public function index(): void
     {
+        $this->requirePermission('view_garment_sample_types');
         $sampleTypes = $this->model->all();
         $this->view('master_library/garment_sample_type/index', ['sampleTypes' => $sampleTypes]);
     }
 
     public function create(): void
     {
+        $this->requirePermission('create_garment_sample_types');
         $this->view('master_library/garment_sample_type/create');
     }
 
     public function store(): void
     {
+        $this->requirePermission('create_garment_sample_types');
         $this->verifyCsrf();
         $data = $this->request->all();
         $this->model->create($data);
@@ -39,12 +42,14 @@ class GarmentSampleTypeController extends BaseController
 
     public function edit($id): void
     {
+        $this->requirePermission('edit_garment_sample_types');
         $sampleType = $this->model->find((int)$id);
         $this->view('master_library/garment_sample_type/edit', ['sampleType' => $sampleType]);
     }
 
     public function update($id): void
     {
+        $this->requirePermission('edit_garment_sample_types');
         $this->verifyCsrf();
         $data = $this->request->all();
         $this->model->update((int)$id, $data);
@@ -53,6 +58,7 @@ class GarmentSampleTypeController extends BaseController
 
     public function destroy($id): void
     {
+        $this->requirePermission('delete_garment_sample_types');
         $this->verifyCsrf();
         $this->model->delete((int)$id);
         $this->redirect('master_library/garment_sample_types');

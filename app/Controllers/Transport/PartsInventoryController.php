@@ -20,21 +20,13 @@ class PartsInventoryController extends BaseController
 
     public function index(): void
     {
-        // Check if we're coming from legacy system
-        if (isset($_SESSION['legacy_to_mvc'])) {
-            // Legacy system already authenticated, just check role
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        } else {
-            // Full authentication check for direct MVC access
-            $this->requireAuth();
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        }
+        $this->requireAuth();
 
         $filters = [
             'search' => $this->request->get('search', ''),
         ];
 
-        $this->view('transport/parts-inventory/index', [
+        $this->view('transport/parts_inventory/index', [
             'parts' => $this->service->getParts($filters),
             'stats' => $this->service->getStats(),
             'filters' => $filters,
@@ -47,12 +39,7 @@ class PartsInventoryController extends BaseController
     public function store(): void
     {
         $this->verifyCsrf();
-        if (isset($_SESSION['legacy_to_mvc'])) {
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        } else {
-            $this->requireAuth();
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        }
+        $this->requireAuth();
 
         $data = $this->request->json();
         $data['created_by'] = $this->auth->user()['user_id'];
@@ -68,12 +55,7 @@ class PartsInventoryController extends BaseController
     public function update(int $id): void
     {
         $this->verifyCsrf();
-        if (isset($_SESSION['legacy_to_mvc'])) {
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        } else {
-            $this->requireAuth();
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        }
+        $this->requireAuth();
 
         $data = $this->request->json();
         $data['updated_by'] = $this->auth->user()['user_id'];
@@ -89,12 +71,7 @@ class PartsInventoryController extends BaseController
     public function destroy(int $id): void
     {
         $this->verifyCsrf();
-        if (isset($_SESSION['legacy_to_mvc'])) {
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        } else {
-            $this->requireAuth();
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        }
+        $this->requireAuth();
 
         try {
             $this->service->delete($id);
@@ -106,12 +83,7 @@ class PartsInventoryController extends BaseController
 
     public function show(int $id): void
     {
-        if (isset($_SESSION['legacy_to_mvc'])) {
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        } else {
-            $this->requireAuth();
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        }
+        $this->requireAuth();
 
         $part = $this->service->findById($id);
         if (!$part) {

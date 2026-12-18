@@ -124,11 +124,5 @@
     </div>
 </div>
 
-<style>
-@media print {
-    .d-print-none { display: none !important; }
-    body { background-color: #fff !important; }
-    .print-container { box-shadow: none !important; border: none !important; }
-}
-</style>
+<link rel="stylesheet" href="{{ asset('css/shared/print-document.css') }}">
 {% endblock %}

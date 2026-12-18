@@ -65,6 +65,7 @@ class EmployeeSectionController extends BaseController
         $departmentId = isset($data['department_id']) && $data['department_id'] !== '' ? (int)$data['department_id'] : null;
 
         if (empty($name)) {
+            $_SESSION['error_message'] = 'Section name is required. Nothing was saved.';
             $this->redirect('master_library/employee_sections/create');
             return;
         }
@@ -72,6 +73,7 @@ class EmployeeSectionController extends BaseController
         // Check duplicate section name
         $existing = $this->sectionModel->findByName($name);
         if ($existing) {
+            $_SESSION['error_message'] = 'A section with this name already exists. Nothing was saved.';
             $this->redirect('master_library/employee_sections/create');
             return;
         }
@@ -83,6 +85,7 @@ class EmployeeSectionController extends BaseController
         ];
 
         $this->sectionModel->create($params);
+        $_SESSION['success_message'] = 'Section added.';
         $this->redirect('master_library/employee_sections');
     }
 
@@ -95,6 +98,7 @@ class EmployeeSectionController extends BaseController
 
         $section = $this->sectionModel->find($id);
         if (!$section) {
+            $_SESSION['error_message'] = 'That section no longer exists.';
             $this->redirect('master_library/employee_sections');
             return;
         }
@@ -117,6 +121,7 @@ class EmployeeSectionController extends BaseController
 
         $section = $this->sectionModel->find($id);
         if (!$section) {
+            $_SESSION['error_message'] = 'That section no longer exists.';
             $this->redirect('master_library/employee_sections');
             return;
         }
@@ -126,6 +131,7 @@ class EmployeeSectionController extends BaseController
         $departmentId = isset($data['department_id']) && $data['department_id'] !== '' ? (int)$data['department_id'] : null;
 
         if (empty($name)) {
+            $_SESSION['error_message'] = 'Section name is required. Nothing was saved.';
             $this->redirect("master_library/employee_sections/{$id}/edit");
             return;
         }
@@ -133,6 +139,7 @@ class EmployeeSectionController extends BaseController
         // Check duplicate name excluding current record
         $existing = $this->sectionModel->findByName($name);
         if ($existing && (int)$existing['section_id'] !== $id) {
+            $_SESSION['error_message'] = 'Another section already has this name. Nothing was saved.';
             $this->redirect("master_library/employee_sections/{$id}/edit");
             return;
         }
@@ -144,6 +151,7 @@ class EmployeeSectionController extends BaseController
         ];
 
         $this->sectionModel->update($id, $params);
+        $_SESSION['success_message'] = 'Section updated.';
         $this->redirect('master_library/employee_sections');
     }
 
@@ -157,6 +165,7 @@ class EmployeeSectionController extends BaseController
 
         $section = $this->sectionModel->find($id);
         if (!$section) {
+            $_SESSION['error_message'] = 'That section no longer exists.';
             $this->redirect('master_library/employee_sections');
             return;
         }
@@ -164,11 +173,13 @@ class EmployeeSectionController extends BaseController
         // Check if employees are assigned
         $employeeCount = $this->sectionModel->getEmployeeCount($id);
         if ($employeeCount > 0) {
+            $_SESSION['error_message'] = 'This section still has employees. Move them to another section first.';
             $this->redirect('master_library/employee_sections');
             return;
         }
 
         $this->sectionModel->delete($id);
+        $_SESSION['success_message'] = 'Section deleted.';
         $this->redirect('master_library/employee_sections');
     }
 }

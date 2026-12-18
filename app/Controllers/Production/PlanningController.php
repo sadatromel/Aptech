@@ -6,6 +6,8 @@ namespace App\Controllers\Production;
 
 use App\Controllers\BaseController;
 use App\Services\PlanningService;
+use App\Services\Production\LinePlanException;
+use App\Services\Production\LinePlanService;
 use Core\Container;
 
 class PlanningController extends BaseController
@@ -46,6 +48,7 @@ class PlanningController extends BaseController
         $dropdowns = $this->service->getDropdownData();
 
         $this->view('production/planning/create', [
+            'styles' => $dropdowns['styles'],
             'orders' => $dropdowns['orders'],
             'lines' => $dropdowns['lines']
         ]);
@@ -55,30 +58,26 @@ class PlanningController extends BaseController
     {
         $this->verifyCsrf();
         $this->requireAuth();
-        
+
         $data = $this->request->all();
-        
-        $rules = [
-            'order_id' => 'required',
-            'line_id' => 'required',
-            'planned_date' => 'required',
-            'quantity' => 'required|numeric|min:1'
-        ];
-        
-        $errors = $this->validate($rules, $data);
-        if ($errors) {
-            $this->json(['errors' => $errors], 422);
-            return;
-        }
-        
         try {
-            $data['created_by'] = $this->auth->user()['id'];
-            $planId = $this->service->createPlan($data);
-            
-            $this->json(['success' => true, 'message' => 'Production Plan created successfully', 'plan_id' => $planId]);
-            
-        } catch (\Exception $e) {
-            $this->json(['success' => false, 'message' => $e->getMessage()], 500);
+            // The create form sends the start date and target quantity under these names
+            $planId = Container::get(LinePlanService::class)->createOne([
+                'plan_number' => $data['plan_code'] ?? '',
+                'style_id' => (int) ($data['style_id'] ?? 0),
+                'po_id' => (int) ($data['order_id'] ?? 0),
+                'line_id' => (int) ($data['line_id'] ?? 0),
+                'start_date' => $data['start_date'] ?? ($data['planned_date'] ?? null),
+                'end_date' => $data['end_date'] ?? null,
+                'quantity' => $data['target_quantity'] ?? ($data['quantity'] ?? null),
+                'remarks' => $data['remarks'] ?? '',
+            ], (int) ($this->auth->user()['user_id'] ?? 0));
+            $this->json(['success' => true, 'message' => 'Production plan created.', 'plan_id' => $planId]);
+        } catch (LinePlanException $e) {
+            $this->json(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            error_log('[planning] ' . $e->getMessage());
+            $this->json(['success' => false, 'message' => 'The plan could not be saved.'], 500);
         }
     }
     
@@ -120,36 +119,12 @@ class PlanningController extends BaseController
         $date = $this->request->get('date', date('Y-m-d'));
         $report = $this->service->getCapacityReport($date);
         
-        $this->view('production/planning/capacity-report', [
+        $this->view('production/planning/capacity_report', [
             'report' => $report,
             'date' => $date
         ]);
     }
     
-    public function ganttData(): void
-    {
-         $this->requireAuth();
-         
-         $plans = $this->service->getPlans();
-         
-         $tasks = [];
-         foreach ($plans as $plan) {
-             // Fake duration/end date for visual since DB only has start
-             $startDate = $plan['planned_date'];
-             $endDate = date('Y-m-d', strtotime($startDate . ' + 5 days'));
-             
-             $tasks[] = [
-                 'id' => $plan['id'],
-                 'text' => $plan['style_name'] . ' (' . $plan['plan_number'] . ')',
-                 'start_date' => $startDate,
-                 'duration' => 5,
-                 'parent' => $plan['line_id'],
-                 'type' => 'task'
-             ];
-         }
-         
-         $this->json(['data' => $tasks]);
-    }
     public function lineLoading(): void
     {
         $this->requireAuth();

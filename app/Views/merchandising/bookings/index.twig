@@ -1,0 +1,158 @@
+{% extends 'layouts/app.twig' %}
+{% import 'merchandising/bookings/_macros.twig' as m %}
+
+{% block title %}Fabric & Trims Booking{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4">
+    <div class="d-flex justify-content-between flex-wrap align-items-center mt-4 mb-4">
+        <div>
+            <h1 class="h3 mb-2">Fabric & Trims Booking</h1>
+            <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item"><a href="{{ BASE_URL }}/merchandising">Merchandising</a></li>
+                <li class="breadcrumb-item active">Fabric & Trims Booking</li>
+            </ol>
+        </div>
+        <div class="d-flex gap-2 mt-3 mt-md-0">
+            <a href="{{ BASE_URL }}/merchandising/bookings/orders" class="btn btn-outline-primary rounded-pill"><i class="fas fa-clipboard-list me-1"></i> Order booking status</a>
+            {% if can.create %}
+            <a href="{{ BASE_URL }}/merchandising/bookings/create?type=fabric" class="btn btn-primary rounded-pill"><i class="fas fa-plus me-1"></i> Fabric booking</a>
+            <a href="{{ BASE_URL }}/merchandising/bookings/create?type=trims" class="btn btn-primary rounded-pill"><i class="fas fa-plus me-1"></i> Trims booking</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Drafts to confirm</div>
+                <div class="h3 mb-0">{{ totals.drafts }}</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Awaiting delivery</div>
+                <div class="h3 mb-0">{{ totals.awaiting }}</div>
+                {% if totals.late %}<div class="small text-danger"><i class="fas fa-exclamation-circle me-1"></i>{{ totals.late }} past delivery date</div>{% endif %}
+            </div></div>
+        </div>
+        <div class="col-6 col-lg">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Fully received</div>
+                <div class="h3 mb-0">{{ totals.received }}</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Placed with suppliers (booked / received)</div>
+                {% for v in totals.values %}
+                    <div class="fw-bold">{{ v.currency }} {{ v.booked|number_format(2) }} <span class="text-muted fw-normal">/ {{ v.received|number_format(2) }}</span></div>
+                {% else %}
+                    <div class="h3 mb-0">0</div>
+                {% endfor %}
+            </div></div>
+        </div>
+        <div class="col-6 col-lg">
+            <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                <div class="text-muted small">Received, no supplier bill yet</div>
+                {% for u in unbilled %}
+                    <div class="fw-bold">{{ u.currency }} {{ u.value|number_format(2) }} <span class="text-muted fw-normal small">({{ u.bookings }} booking{{ u.bookings == 1 ? '' : 's' }})</span></div>
+                {% else %}
+                    <div class="h3 mb-0">0</div>
+                {% endfor %}
+                <div class="small text-muted">Bookings paid through a back-to-back L/C are billed there.</div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <form method="GET" class="row g-2 align-items-end">
+                <div class="col-md-2">
+                    <label class="form-label small">Type</label>
+                    <select name="type" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        {% for k, label in types %}<option value="{{ k }}" {{ filters.type == k ? 'selected' }}>{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Status</label>
+                    <select name="status" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        {% for k, label in {draft: 'Draft', confirmed: 'Confirmed', partially_received: 'Partially received', received: 'Received', cancelled: 'Cancelled'} %}
+                        <option value="{{ k }}" {{ filters.status == k ? 'selected' }}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Order</label>
+                    <select name="po_id" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        {% for o in orders %}<option value="{{ o.po_id }}" {{ filters.po_id == o.po_id ~ '' ? 'selected' }}>{{ o.po_number }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Supplier</label>
+                    <select name="vendor_id" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        {% for v in vendors %}<option value="{{ v.vendor_id }}" {{ filters.vendor_id == v.vendor_id ~ '' ? 'selected' }}>{{ v.vendor_name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Booked from / to</label>
+                    <div class="input-group input-group-sm">
+                        <input type="date" name="from" value="{{ filters.from }}" class="form-control">
+                        <input type="date" name="to" value="{{ filters.to }}" class="form-control">
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Search</label>
+                    <div class="input-group input-group-sm">
+                        <input type="text" name="q" value="{{ filters.q }}" class="form-control" placeholder="Booking, order, style">
+                        <button class="btn btn-primary"><i class="fas fa-search"></i></button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light small text-muted">
+                    <tr>
+                        <th class="ps-3">Booking</th>
+                        <th>Type</th>
+                        <th>Order / Style</th>
+                        <th>Supplier</th>
+                        <th>Booked</th>
+                        <th>Delivery</th>
+                        <th class="text-end">Value</th>
+                        <th class="text-end">Received</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b in bookings %}
+                    {% set late = b.status in ['confirmed', 'partially_received'] and b.delivery_date and b.delivery_date < today %}
+                    <tr>
+                        <td class="ps-3"><a href="{{ BASE_URL }}/merchandising/bookings/{{ b.booking_id }}" class="fw-bold text-decoration-none">{{ b.booking_no }}</a><br><small class="text-muted">{{ b.line_count }} line(s)</small></td>
+                        <td>{{ m.type(b.booking_type) }}</td>
+                        <td>{{ b.po_number }}<br><small class="text-muted">{{ b.style_code }}{{ b.buyer_name ? ' · ' ~ b.buyer_name }}</small></td>
+                        <td>{{ b.vendor_name }}</td>
+                        <td>{{ b.booking_date|date('d-M-Y') }}</td>
+                        <td class="{{ late ? 'text-danger fw-bold' }}">{{ b.delivery_date ? b.delivery_date|date('d-M-Y') : '-' }}</td>
+                        <td class="text-end">{{ b.currency }} {{ b.total_amount|number_format(2) }}</td>
+                        <td class="text-end">{{ b.received_value|number_format(2) }}</td>
+                        <td>{{ m.status(b.status) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="9" class="text-center text-muted py-5">No bookings{{ filters|filter(v => v != '')|length ? ' match these filters' }}.
+                        {% if can.create %}Start from <a href="{{ BASE_URL }}/merchandising/bookings/orders">an order's booking status</a> or the buttons above.{% endif %}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

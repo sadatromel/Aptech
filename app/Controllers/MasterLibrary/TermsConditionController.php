@@ -23,6 +23,7 @@ class TermsConditionController extends BaseController
     // ---------------------------------------------------------------
     public function index(): void
     {
+        $this->requirePermission('view_terms_conditions');
         $this->view('master_library/terms_conditions/index', [
             'terms'      => $this->model->all(),
             'termTypes'  => TermsCondition::termTypes(),
@@ -35,6 +36,7 @@ class TermsConditionController extends BaseController
     // ---------------------------------------------------------------
     public function create(): void
     {
+        $this->requirePermission('create_terms_conditions');
         $this->view('master_library/terms_conditions/create', [
             'termTypes' => TermsCondition::termTypes(),
             'appliesTo' => TermsCondition::appliesTo(),
@@ -46,6 +48,7 @@ class TermsConditionController extends BaseController
     // ---------------------------------------------------------------
     public function store(): void
     {
+        $this->requirePermission('create_terms_conditions');
         $this->verifyCsrf();
         $data = $this->request->all();
         $data['created_by'] = $_SESSION['user_id'] ?? null;
@@ -66,6 +69,7 @@ class TermsConditionController extends BaseController
     // ---------------------------------------------------------------
     public function edit(int $id): void
     {
+        $this->requirePermission('edit_terms_conditions');
         $term = $this->model->find($id);
         $this->view('master_library/terms_conditions/edit', [
             'term'      => $term,
@@ -79,6 +83,7 @@ class TermsConditionController extends BaseController
     // ---------------------------------------------------------------
     public function update(int $id): void
     {
+        $this->requirePermission('edit_terms_conditions');
         $this->verifyCsrf();
         $data = $this->request->all();
 
@@ -97,6 +102,7 @@ class TermsConditionController extends BaseController
     // ---------------------------------------------------------------
     public function destroy(int $id): void
     {
+        $this->requirePermission('delete_terms_conditions');
         $this->verifyCsrf();
         $this->model->delete($id);
         $this->redirect('master_library/terms_conditions');

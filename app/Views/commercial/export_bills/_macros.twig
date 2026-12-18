@@ -1,0 +1,11 @@
+{% macro state(s) %}
+    {% set map = {
+        submitted: ['secondary', 'Submitted'],
+        accepted: ['info text-dark', 'Accepted'],
+        partially_realized: ['warning text-dark', 'Partly realized'],
+        realized: ['success', 'Realized'],
+        cancelled: ['danger', 'Cancelled']
+    } %}
+    {% set m = map[s] ?? ['light text-dark', s] %}
+    <span class="badge bg-{{ m[0] }}">{{ m[1] }}</span>
+{% endmacro %}

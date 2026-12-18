@@ -1,0 +1,48 @@
+{% extends "layouts/app.twig" %}
+
+{% block title %}Payroll Rules | HR{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-4">
+    <nav aria-label="breadcrumb"><ol class="breadcrumb mb-1 bg-transparent px-0">
+        <li class="breadcrumb-item"><a href="{{ BASE_URL }}/hr/payroll">Payroll</a></li>
+        <li class="breadcrumb-item active">Payroll Rules</li>
+    </ol></nav>
+    <h3 class="fw-bold mb-1">Payroll Rules</h3>
+    <p class="text-muted" style="max-width: 60rem">The amounts and rules payroll generation and the payroll processes use. Defaults follow the Bangladesh Labour Act 2006 (as amended) and common RMG practice; change them to your factory's. Changes apply to the next run and the next payroll generated, not to what is already processed.</p>
+
+    {% if session.success_message %}<div class="alert alert-success alert-dismissible fade show">{{ session.success_message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>{% endif %}
+    {% if session.error_message %}<div class="alert alert-danger alert-dismissible fade show">{{ session.error_message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>{% endif %}
+
+    <form action="{{ BASE_URL }}/hr/payroll/rules" method="POST">
+        {{ csrf_field() | raw }}
+        <div class="row g-4">
+            {% for group, items in groups %}
+            <div class="col-lg-6">
+                <div class="card border-0 shadow-sm p-4 h-100">
+                    <h6 class="fw-bold mb-3">{{ group }}</h6>
+                    {% for r in items %}
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small mb-1" for="rule_{{ r.key }}">{{ r.label }}{% if r.changed %} <span class="badge bg-info text-dark">changed</span>{% endif %}</label>
+                        {% if r.kind == 'choice' %}
+                        <select class="form-select form-select-sm" id="rule_{{ r.key }}" name="rules[{{ r.key }}]">
+                            {% for v, label in r.choices %}<option value="{{ v }}" {% if v == r.value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                        </select>
+                        {% elseif r.kind == 'time' %}
+                        <input type="time" class="form-control form-control-sm" id="rule_{{ r.key }}" name="rules[{{ r.key }}]" value="{{ r.value }}" required>
+                        {% elseif r.kind == 'number' %}
+                        <input type="number" step="any" min="0" class="form-control form-control-sm" id="rule_{{ r.key }}" name="rules[{{ r.key }}]" value="{{ r.value }}" required>
+                        {% else %}
+                        <input type="text" class="form-control form-control-sm" id="rule_{{ r.key }}" name="rules[{{ r.key }}]" value="{{ r.value }}" maxlength="120">
+                        {% endif %}
+                        <div class="form-text">{{ r.help }}{{ r.help ? ' ' }}Default: {{ r.kind == 'choice' ? r.choices[r.default] : r.default }}.</div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="text-end mt-4"><button type="submit" class="btn btn-primary rounded-pill px-5">Save Rules</button></div>
+    </form>
+</div>
+{% endblock %}

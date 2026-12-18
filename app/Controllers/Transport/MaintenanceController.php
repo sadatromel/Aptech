@@ -26,13 +26,7 @@ class MaintenanceController extends BaseController
      */
     public function index(): void
     {
-        // Check authentication - support both legacy and MVC auth
-        if (isset($_SESSION['legacy_to_mvc'])) {
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        } else {
-            $this->requireAuth();
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        }
+        $this->requireAuth();
 
         // Get filters from request
         $search = $_GET['search'] ?? '';
@@ -70,12 +64,7 @@ class MaintenanceController extends BaseController
     public function store(): void
     {
         $this->verifyCsrf();
-        if (isset($_SESSION['legacy_to_mvc'])) {
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        } else {
-            $this->requireAuth();
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        }
+        $this->requireAuth();
 
         // Validate inputs
         $vehicleId = intval($_POST['vehicle_id'] ?? 0);
@@ -109,11 +98,11 @@ class MaintenanceController extends BaseController
             $data = [
                 'vehicle_id' => $vehicleId,
                 'maintenance_type' => $maintenanceType,
-                'description' => $description,
+                // The table has no notes column: they go below the description
+                'description' => $notes === '' ? $description : trim($description . "\n\nNotes: " . $notes),
                 'scheduled_date' => $date->format('Y-m-d'),
                 'cost' => $cost,
                 'status' => 'scheduled',
-                'notes' => $notes,
                 'created_by' => $this->auth->user()['user_id'] ?? $_SESSION['user_id']
             ];
 
@@ -132,25 +121,23 @@ class MaintenanceController extends BaseController
     public function updateStatus(): void
     {
         $this->verifyCsrf();
-        if (isset($_SESSION['legacy_to_mvc'])) {
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        } else {
-            $this->requireAuth();
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        }
+        $this->requireAuth();
 
         $maintenanceId = intval($_POST['maintenance_id'] ?? 0);
         $newStatus = $_POST['new_status'] ?? '';
 
-        if (empty($maintenanceId) || empty($newStatus)) {
+        if (empty($maintenanceId) || !in_array($newStatus, ['scheduled', 'pending', 'in_progress', 'completed', 'overdue'], true)) {
             $_SESSION['message'] = 'Error: Invalid request';
             $this->redirect('?page=vehicle_management/maintenance');
             return;
         }
 
         try {
-            $this->maintenanceModel->updateStatus($maintenanceId, $newStatus);
-            $_SESSION['message'] = 'Maintenance status updated successfully!';
+            if ($this->maintenanceModel->updateStatus($maintenanceId, $newStatus)) {
+                $_SESSION['message'] = 'Maintenance status updated successfully!';
+            } else {
+                $_SESSION['message'] = 'Error: That maintenance record no longer exists.';
+            }
         } catch (\Exception $e) {
             $_SESSION['message'] = 'Error: ' . $e->getMessage();
         }
@@ -164,12 +151,7 @@ class MaintenanceController extends BaseController
     public function destroy(): void
     {
         $this->verifyCsrf();
-        if (isset($_SESSION['legacy_to_mvc'])) {
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        } else {
-            $this->requireAuth();
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        }
+        $this->requireAuth();
 
         $maintenanceId = intval($_POST['maintenance_id'] ?? 0);
 
@@ -194,12 +176,7 @@ class MaintenanceController extends BaseController
      */
     public function show(int $id): void
     {
-        if (isset($_SESSION['legacy_to_mvc'])) {
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        } else {
-            $this->requireAuth();
-            $this->requireAnyRole(['admin', 'manager', 'super admin']);
-        }
+        $this->requireAuth();
 
         $maintenance = $this->maintenanceModel->findWithVehicle($id);
         

@@ -20,6 +20,7 @@ class ProductDepartmentController extends BaseController
 
     public function index(): void
     {
+        $this->requirePermission('view_product_departments');
         $this->view('master_library/product_department/index', [
             'departments' => $this->departmentModel->all()
         ]);
@@ -27,11 +28,13 @@ class ProductDepartmentController extends BaseController
 
     public function create(): void
     {
+        $this->requirePermission('create_product_departments');
         $this->view('master_library/product_department/create');
     }
 
     public function store(): void
     {
+        $this->requirePermission('create_product_departments');
         $this->verifyCsrf();
         $data = $this->request->all();
         $this->departmentModel->create($data);
@@ -40,6 +43,7 @@ class ProductDepartmentController extends BaseController
 
     public function edit(int $id): void
     {
+        $this->requirePermission('edit_product_departments');
         $department = $this->departmentModel->find($id);
         $this->view('master_library/product_department/edit', [
             'department' => $department
@@ -48,6 +52,7 @@ class ProductDepartmentController extends BaseController
 
     public function update(int $id): void
     {
+        $this->requirePermission('edit_product_departments');
         $this->verifyCsrf();
         $data = $this->request->all();
         $this->departmentModel->update($id, $data);
@@ -56,6 +61,7 @@ class ProductDepartmentController extends BaseController
 
     public function destroy(int $id): void
     {
+        $this->requirePermission('delete_product_departments');
         $this->verifyCsrf();
         $this->departmentModel->delete($id);
         $this->redirect('master_library/product_departments');

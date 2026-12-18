@@ -138,7 +138,7 @@ class HREmployeeInfoController extends BaseController
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
-            $data = $this->request->all();
+            $data = $this->formData();
 
             $empId = (int)$data['employee_id'];
             $weekendDays = is_array($data['weekend_days'] ?? null) ? implode(', ', $data['weekend_days']) : ($data['weekend_days'] ?? 'Friday');
@@ -211,7 +211,7 @@ class HREmployeeInfoController extends BaseController
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
-            $data = $this->request->all();
+            $data = $this->formData();
 
             $policyName = $data['policy_name'] ?? $data['attendance_policy'] ?? $data['leave_policy'] ?? $data['holiday_policy'] ?? 'Standard Company Policy';
 
@@ -251,7 +251,7 @@ class HREmployeeInfoController extends BaseController
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
-            $data = $this->request->all();
+            $data = $this->formData();
             $empId = (int)$data['employee_id'];
 
             $basic = (float)($data['basic_salary'] ?? 0);
@@ -290,7 +290,7 @@ class HREmployeeInfoController extends BaseController
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
-            $data = $this->request->all();
+            $data = $this->formData();
 
             $stmt = $this->pdo->prepare("INSERT INTO employee_submitted_documents (employee_id, document_type, document_name, document_number, submission_date, verification_status, remarks) VALUES (?, ?, ?, ?, ?, ?, ?)");
             $stmt->execute([
@@ -328,7 +328,7 @@ class HREmployeeInfoController extends BaseController
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
-            $data = $this->request->all();
+            $data = $this->formData();
 
             $stmt = $this->pdo->prepare("INSERT INTO employee_vaccinations (employee_id, vaccine_name, dose_number, vaccination_date, certificate_no, dose_status, center_name) VALUES (?, ?, ?, ?, ?, ?, ?)");
             $stmt->execute([
@@ -366,7 +366,7 @@ class HREmployeeInfoController extends BaseController
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
-            $data = $this->request->all();
+            $data = $this->formData();
 
             $stmt = $this->pdo->prepare("INSERT INTO employee_health_records (employee_id, blood_group, height_cm, weight_kg, medical_conditions, allergies, doctor_clearance_date, checkup_date, insurance_no) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
             $stmt->execute([
@@ -406,7 +406,7 @@ class HREmployeeInfoController extends BaseController
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyCsrf();
-            $data = $this->request->all();
+            $data = $this->formData();
 
             $stmt = $this->pdo->prepare("INSERT INTO employee_tax_certificates (employee_id, tin_number, tax_circle, tax_zone, assessment_year, tax_amount, tds_deducted, submission_status, submission_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
             $stmt->execute([
